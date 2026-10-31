@@ -42,8 +42,21 @@ jobs:
     - name: Install dependencies
       run: npm ci
 
-    - name: Setup Android SDK
-      uses: android-actions/setup-android@v3
+    - name: Prepare Android SDK
+      # The runner image ships the SDK. setup-android@v3 fails on it (its sdkmanager cannot
+      # install the "tools" package), so install only the platform the app compiles against.
+      run: |
+        SDK_PATH="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+        echo "Android SDK: $SDK_PATH"
+        if [ ! -d "$SDK_PATH/platforms/android-34" ]; then
+          SDKMANAGER="$SDK_PATH/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            echo "sdkmanager not found at $SDKMANAGER" >&2
+            exit 1
+          fi
+          yes | "$SDKMANAGER" --sdk_root="$SDK_PATH" --licenses > /dev/null
+          "$SDKMANAGER" --sdk_root="$SDK_PATH" "platforms;android-34" "build-tools;34.0.0"
+        fi
 
     - name: Create local.properties
       run: |
