@@ -512,9 +512,15 @@
      * Validate session with backend
      * @returns {Promise<boolean>} True if session is valid
      */
+    function readStoredToken() {
+        const raw = localStorage.getItem('accessToken') || sessionStorage.getItem('accessToken');
+        if (!raw) return null;
+        try { const v = JSON.parse(raw); return typeof v === 'string' ? v : raw; } catch (e) { return raw; }
+    }
+
     async function validateSessionWithBackend() {
         try {
-            const accessToken = localStorage.getItem('accessToken');
+            const accessToken = readStoredToken();
             if (!accessToken) return false;
             
             const response = await fetch('/api/auth/validate-session', {

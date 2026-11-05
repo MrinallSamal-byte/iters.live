@@ -30,7 +30,7 @@ document.addEventListener('DOMContentLoaded', () => {
 function assignmentsAuthHeaders() {
     let token = '';
     try {
-        token = localStorage.getItem('accessToken') || sessionStorage.getItem('accessToken') || '';
+        token = (window.APP && APP.Storage && APP.Storage.get('accessToken')) || '';
     } catch (_) {}
     const headers = { 'Content-Type': 'application/json' };
     if (token) headers.Authorization = `Bearer ${token}`;

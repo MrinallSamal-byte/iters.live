@@ -5,26 +5,26 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="Create an ITERasn hub account as a student or teacher at ITER, SOA University.">
     <meta name="theme-color" content="#0f0b0b">
-    <title>Register - ITERasn hub</title>
+    <title>Create account · ITERasn hub</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Doto:wght@400;600;700;800;900&family=IBM+Plex+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="css/site/tokens.css">
-    <link rel="stylesheet" href="css/site/base.css">
-    <link rel="stylesheet" href="css/site/site.css">
+    <link rel="stylesheet" href="/css/site/tokens.css">
+    <link rel="stylesheet" href="/css/site/base.css">
+    <link rel="stylesheet" href="/css/site/site.css">
     <link rel="manifest" href="/manifest.json">
     <link rel="icon" href="/assets/icon.png">
     <link rel="apple-touch-icon" href="/assets/icon.png">
 </head>
 <body class="nothing-home public-auth-page register-page">
-    <div class="auth-grid">
+    <main class="auth-grid">
         <aside class="auth-brand" aria-label="ITERasn hub">
             <a href="/index.html" class="auth-wordmark" aria-label="ITERasn hub home">
-                <img class="brand-logo" src="assets/soa-logo.png" alt="Siksha 'O' Anusandhan University">
+                <img class="brand-logo" src="/assets/soa-logo.png" alt="Siksha 'O' Anusandhan University">
                 <span>ITERasn hub</span>
             </a>
             <div class="auth-brand-copy">
-                <h1 class="brand-title">ITERasn hub</h1>
+                <p class="brand-title">ITERasn hub</p>
                 <p class="brand-subtitle">Import your official SOA portal data once. Attendance, marks, timetable, checked in seconds.</p>
                 <ul class="register-highlights">
                     <li><strong>Students</strong> can get attendance, marks, timetable, notes, events, and payments in one place.</li>
@@ -43,7 +43,7 @@
             </div>
 
             <div class="mobile-brand-header">
-                <img class="mobile-brand-logo" src="assets/soa-logo.png" alt="SOA Logo">
+                <img class="mobile-brand-logo" src="/assets/soa-logo.png" alt="SOA Logo">
                 <h2 class="mobile-brand-title">ITERasn hub</h2>
             </div>
 
@@ -61,20 +61,20 @@
                 <input type="hidden" name="role" id="selectedRole" value="student">
                 <div class="form-group">
                     <label for="name">Full Name</label>
-                    <input type="text" id="name" name="name" placeholder="Enter your full name" required>
+                    <input type="text" id="name" name="name" placeholder="Enter your full name" autocomplete="name" required>
                 </div>
                 <div class="form-group">
                     <label for="email">Email Address</label>
-                    <input type="email" id="email" name="email" placeholder="your.email@example.com" required>
+                    <input type="email" id="email" name="email" placeholder="your.email@example.com" autocomplete="email" required>
                 </div>
                 <div class="form-row">
                     <div class="form-group">
                         <label for="registration_number">Registration Number</label>
-                        <input type="text" id="registration_number" name="registration_number" placeholder="STU20250001" required>
+                        <input type="text" id="registration_number" name="registration_number" placeholder="STU20250001" autocomplete="username" required>
                     </div>
                     <div class="form-group">
                         <label for="phone">Phone Number</label>
-                        <input type="tel" id="phone" name="phone" placeholder="+91 1234567890" required>
+                        <input type="tel" id="phone" name="phone" placeholder="+91 1234567890" autocomplete="tel" required>
                     </div>
                 </div>
                 <div class="form-group">
@@ -92,7 +92,7 @@
                     <div class="form-group">
                         <label for="year">Year</label>
                         <select id="year" name="year" required>
-                            <option value="">Select Year</option>
+                            <option value="">Select</option>
                             <option value="1">1st Year</option>
                             <option value="2">2nd Year</option>
                             <option value="3">3rd Year</option>
@@ -102,7 +102,7 @@
                     <div class="form-group">
                         <label for="section">Section</label>
                         <select id="section" name="section" required>
-                            <option value="">Select Section</option>
+                            <option value="">Select</option>
                             <option value="A">Section A</option>
                             <option value="B">Section B</option>
                             <option value="C">Section C</option>
@@ -113,7 +113,7 @@
                 <div class="form-group">
                     <label for="password">Password</label>
                     <div class="password-field">
-                        <input type="password" id="password" name="password" placeholder="Enter strong password" required>
+                        <input type="password" id="password" name="password" placeholder="Enter strong password" autocomplete="new-password" required>
                         <button type="button" class="password-toggle-btn" data-password-toggle="password"
                             aria-label="Toggle password visibility" aria-pressed="false">Show</button>
                     </div>
@@ -122,7 +122,7 @@
                 <div class="form-group">
                     <label for="confirm_password">Confirm Password</label>
                     <div class="password-field">
-                        <input type="password" id="confirm_password" name="confirm_password" placeholder="Re-enter password" required>
+                        <input type="password" id="confirm_password" name="confirm_password" placeholder="Re-enter password" autocomplete="new-password" required>
                         <button type="button" class="password-toggle-btn" data-password-toggle="confirm_password"
                             aria-label="Toggle password visibility" aria-pressed="false">Show</button>
                     </div>
@@ -137,7 +137,7 @@
                 <p>Already have an account? <a href="/login.html" data-public-nav="login">Login here</a></p>
             </div>
         </div>
-    </div>
+    </main>
 
     <script defer src="/js/mobile-fixes.js"></script>
     <script defer src="/js/prevent-empty-hash.js"></script>

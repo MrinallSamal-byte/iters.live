@@ -639,7 +639,7 @@ class Chatbot {
 
         // Try API call if available (works for both authenticated and guest users)
         try {
-            const token = localStorage.getItem('accessToken');
+            const token = (window.APP && APP.Storage && APP.Storage.get('accessToken')) || null;
             const headers = {
                 'Content-Type': 'application/json'
             };

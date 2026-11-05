@@ -49,15 +49,27 @@
     window.addEventListener('pagehide', releaseActiveSession);
     window.addEventListener('beforeunload', releaseActiveSession);
 
+    // Remember where the guest was headed so login returns them here
+    // (login.html honours a same-origin 'loginRedirect' in sessionStorage).
+    function redirectToLogin() {
+        try {
+            sessionStorage.setItem('loginRedirect', '/connect-portal');
+            sessionStorage.setItem('loginMessage', 'Please log in to connect your SOA portal.');
+        } catch (e) {
+            // Storage unavailable: fall back to plain login redirect
+        }
+        window.location.href = '/login.html';
+    }
+
     function init() {
         if (typeof APP === 'undefined') {
-            window.location.href = '/login.html';
+            redirectToLogin();
             return;
         }
 
         const user = APP.Storage.get('user');
         if (!user || !APP.isAuthenticated()) {
-            window.location.href = '/login.html';
+            redirectToLogin();
             return;
         }
 

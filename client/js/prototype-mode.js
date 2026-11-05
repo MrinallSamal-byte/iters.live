@@ -14,7 +14,9 @@
 
     if (!forced && !(onAnyStudentPage || onTeacherPage || onAdminPage)) return;
 
-    if (forced || !hasAnyToken) {
+    // Never overwrite a real session: a local-demo login already stored its own
+    // token and user. Seed demo credentials only when nothing is stored yet.
+    if (!hasAnyToken) {
       // Demo user profile
       // Determine demo role
       const demoRole = (localStorage.getItem('demoRole') || '').toLowerCase() || (onAdminPage ? 'admin' : onTeacherPage ? 'teacher' : 'student');

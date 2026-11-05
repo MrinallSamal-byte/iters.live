@@ -47,14 +47,19 @@ class TeacherStudentsPage {
       window.TeacherStudentsPageInstance.renderAttention();
     } catch (err) {
       console.error('Load students failed:', err);
-      if (typeof DummyData !== 'undefined' && DummyData.getTeacherStudents) {
+      // Sample roster only in explicit prototype/demo mode. A real teacher must
+      // never see invented students as if they were their own.
+      if (window.PROTOTYPE_MODE && typeof DummyData !== 'undefined' && DummyData.getTeacherStudents) {
         const result = DummyData.getTeacherStudents({ limit: 50 });
         this.students = result?.data || [];
         this.applyLocalFilters();
-        console.log('Loaded dummy student data');
+        console.log('Loaded dummy student data (prototype mode)');
       } else {
+        this.students = [];
+        this.applyLocalFilters();
         const body = document.getElementById('studentsTableBody');
-        if (body) body.innerHTML = '<tr><td colspan="10" class="loading-text">Failed to load students</td></tr>';
+        if (body) body.innerHTML = '<tr><td colspan="10" class="loading-text">Could not load your students. Check your connection and refresh.</td></tr>';
+        if (window.APP && typeof APP.showToast === 'function') APP.showToast('Could not load students', 'error');
       }
     }
   }

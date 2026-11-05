@@ -29,7 +29,7 @@ async function loadAnalytics() {
         totalFiles: res.data.totalFiles,
         totalAssignments: res.data.totalAssignments,
         totalEvents: res.data.totalEvents,
-        avgAttendance: res.data.avgAttendance + '%'
+        avgAttendance: (res.data.avgAttendance === null || res.data.avgAttendance === undefined) ? '—' : res.data.avgAttendance + '%'
     };
     ids.forEach(id => { const el = document.getElementById(id); if (el) el.textContent = map[id] ?? '--'; });
 
