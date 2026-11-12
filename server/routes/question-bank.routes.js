@@ -25,7 +25,7 @@ const upload = multer({
   storage: multer.memoryStorage(),
   fileFilter: (req, file, cb) => {
     const ok = ['text/csv', 'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'];
-    if (ok.includes(file.mimetype)) cb(null, true); else cb(new Error('Invalid file type'));
+    if (ok.includes(file.mimetype)) cb(null, true); else cb(Object.assign(new Error('Invalid file type'), { statusCode: 400 }));
   },
   limits: { fileSize: 5 * 1024 * 1024 }
 });
@@ -93,6 +93,7 @@ router.post(
 router.get(
   '/',
   authMiddleware,
+  roleMiddleware('teacher', 'admin'),
   [
     query('subject_id').optional().isInt({ min: 1 }),
     query('difficulty').optional().isIn(['easy', 'medium', 'hard']),
@@ -147,11 +148,14 @@ router.get(
   }
 );
 
-router.get('/:id', authMiddleware, [param('id').isString().notEmpty()], async (req, res) => {
+router.get('/:id', authMiddleware, roleMiddleware('teacher', 'admin'), [param('id').isString().notEmpty()], async (req, res) => {
   const err = handleValidation(req, res); if (err) return;
   try {
     const row = await getRecord('question_bank', req.params.id);
     if (!row) return res.status(404).json({ success: false, message: 'Not found' });
+    if (req.user.role === 'teacher' && String(row.teacher_id) !== String(req.user.id)) {
+      return res.status(404).json({ success: false, message: 'Not found' });
+    }
     res.json({ success: true, data: normalizeQuestion(row) });
   } catch (error) {
     console.error('Error context:', error);

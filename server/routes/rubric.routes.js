@@ -29,6 +29,16 @@ router.post(
   async (req, res) => {
     const err = handleValidation(req, res); if (err) return;
     try {
+      // A rubric is attached to an assignment: it must exist, and a teacher may only
+      // grade against their own assignments (admins may use any).
+      const assignment = await getRecord('assignments', String(req.body.assignment_id));
+      if (!assignment) {
+        return res.status(404).json({ success: false, message: 'Assignment not found' });
+      }
+      if (req.user.role !== 'admin' && String(assignment.created_by) !== String(req.user.id)) {
+        return res.status(403).json({ success: false, message: 'You can only create rubrics for your own assignments' });
+      }
+
       const record = await createRecord('rubrics', {
         assignment_id: req.body.assignment_id,
         name: req.body.name,
@@ -68,6 +78,9 @@ router.put('/:id', authMiddleware, roleMiddleware('teacher', 'admin'), [
   try {
     const existing = await getRecord('rubrics', req.params.id);
     if (!existing) return res.status(404).json({ success: false, message: 'Rubric not found' });
+    if (req.user.role !== 'admin' && String(existing.created_by) !== String(req.user.id)) {
+      return res.status(403).json({ success: false, message: 'You can only edit your own rubrics' });
+    }
 
     const payload = {};
     if (typeof req.body.name !== 'undefined') payload.name = req.body.name;

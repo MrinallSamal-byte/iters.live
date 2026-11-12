@@ -65,7 +65,7 @@
             answers: answerCount,
             createdAt: raw.created_at,
             lastActivity: raw.updated_at || raw.created_at,
-            userId: raw.user_id || null
+            isAuthor: raw.isAuthor === true
         };
     }
 
@@ -471,8 +471,7 @@
 
         document.getElementById('modalQuestionTitle').textContent = question.title;
 
-        const uid = getCurrentUserId();
-        const isAuthor = Boolean(uid && question.userId && String(uid) === String(question.userId));
+        const isAuthor = question.isAuthor === true;
 
         body.innerHTML = `
             <div class="question-detail">

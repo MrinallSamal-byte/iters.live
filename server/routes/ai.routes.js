@@ -3,6 +3,18 @@ const router = express.Router();
 const { verifyToken, optionalAuth } = require('../middleware/auth');
 const aiService = require('../services/ai.service');
 const { db, isFirebaseAdminReady } = require('../database/firebase');
+const rateLimit = require('express-rate-limit');
+
+// Anonymous visitors can use the public landing-page chatbot, but each LLM call
+// costs money, so they get a much tighter budget than signed-in users.
+const guestChatLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 20,
+    standardHeaders: true,
+    legacyHeaders: false,
+    skip: (req) => Boolean(req.user && (req.user.id || req.user.uid)),
+    message: { success: false, message: 'Too many chat requests. Please sign in or try again later.' }
+});
 
 /**
  * AI Routes for Educational Assistance
@@ -138,10 +150,13 @@ router.get('/recommendations', verifyToken, async (req, res) => {
  * @desc    AI chatbot for student questions
  * @access  Public (authentication optional)
  */
-router.post('/chat', optionalAuth, async (req, res) => {
+router.post('/chat', optionalAuth, guestChatLimiter, async (req, res) => {
     try {
         // Accept both 'message' (primary) and 'question' (fallback for backward compatibility)
-        const { message, question, context, systemPrompt } = req.body;
+        const { message, question, context } = req.body;
+        // Guests may not supply their own system prompt (guardrail override / free LLM proxy).
+        const isSignedIn = Boolean(req.user && (req.user.id || req.user.uid));
+        const systemPrompt = isSignedIn ? req.body.systemPrompt : null;
         const userMessage = message || question;
         
         // Validate input - check for empty/whitespace-only strings

@@ -109,3 +109,8 @@ soa-student-scraper/backend/.env
 soa-student-scraper/backend/venv/
 soa-student-scraper/frontend/node_modules/
 soa-student-scraper/frontend/dist/
+
+# Test / tooling artifacts
+test-results/
+playwright-report/
+.playwright-mcp/

@@ -703,6 +703,35 @@
     
 </head>
 <body>
+    <script>
+        // Model output and error text are untrusted: always escape before innerHTML.
+        function escHtml(value) {
+            return String(value == null ? '' : value)
+                .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+        }
+        // theme-bootstrap: apply the saved preference before the first paint
+        (function () {
+            try {
+                var raw = localStorage.getItem('theme');
+                if (raw === null) raw = sessionStorage.getItem('theme');
+                var theme = raw;
+                if (raw !== null) {
+                    try { theme = JSON.parse(raw); } catch (error) { theme = raw.replace(/"/g, ''); }
+                } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
+                    theme = 'light';
+                }
+                if (theme !== 'light' && theme !== 'dark') return;
+                var isLight = theme === 'light';
+                document.body.classList.toggle('light-theme', isLight);
+                document.documentElement.style.colorScheme = isLight ? 'light' : 'dark';
+                var meta = document.querySelector('meta[name="theme-color"]');
+                if (meta) meta.setAttribute('content', isLight ? '#f8f7f4' : '#0f0b0b');
+            } catch (error) {
+                // Theme must never block the page.
+            }
+        })();
+    </script>
     <div class="dashboard-container">
         <!-- Navigation will be injected here -->
         <div id="nav-placeholder"></div>
@@ -873,7 +902,7 @@
                 }
             } catch (error) {
                 console.error('Prediction error:', error);
-                resultsDiv.innerHTML = `<p class="error-line">Error: ${error.message}</p>`;
+                resultsDiv.innerHTML = `<p class="error-line">Error: ${escHtml(error.message)}</p>`;
             }
         }
 
@@ -901,11 +930,11 @@
             Object.keys(prediction.factors).forEach(key => {
                 const factor = prediction.factors[key];
                 const factorDiv = document.createElement('div');
-                factorDiv.className = 'factor-item ' + factor.status;
+                factorDiv.className = 'factor-item ' + String(factor.status).replace(/[^a-z-]/gi, '');
                 factorDiv.innerHTML = `
-                    <h4>${key}</h4>
-                    <p><strong>${factor.score}%</strong></p>
-                    <p>Impact: ${factor.impact}</p>
+                    <h4>${escHtml(key)}</h4>
+                    <p><strong>${escHtml(factor.score)}%</strong></p>
+                    <p>Impact: ${escHtml(factor.impact)}</p>
                 `;
                 factorGrid.appendChild(factorDiv);
             });
@@ -954,7 +983,7 @@
                 }
             } catch (error) {
                 console.error('Tutor recommendations error:', error);
-                resultsDiv.innerHTML = `<p class="error-line">Error: ${error.message}</p>`;
+                resultsDiv.innerHTML = `<p class="error-line">Error: ${escHtml(error.message)}</p>`;
             }
         }
 
@@ -968,11 +997,11 @@
                 html += '<div class="week-container">';
                 html += '<h4>Week 1</h4><ul>';
                 recommendations.actionPlan.week1.forEach(item => {
-                    html += `<li>${item}</li>`;
+                    html += `<li>${escHtml(item)}</li>`;
                 });
                 html += '</ul><h4>Week 2</h4><ul>';
                 recommendations.actionPlan.week2.forEach(item => {
-                    html += `<li>${item}</li>`;
+                    html += `<li>${escHtml(item)}</li>`;
                 });
                 html += '</ul></div>';
             }
@@ -984,9 +1013,9 @@
                 recommendations.timeAllocation.forEach(alloc => {
                     html += `
                         <div class="factor-item ${alloc.priority === 'high' ? 'negative' : 'neutral'}">
-                            <h4>${alloc.subject}</h4>
-                            <p><strong>${alloc.hoursPerWeek} hours/week</strong></p>
-                            <p>Priority: ${alloc.priority}</p>
+                            <h4>${escHtml(alloc.subject)}</h4>
+                            <p><strong>${escHtml(alloc.hoursPerWeek)} hours/week</strong></p>
+                            <p>Priority: ${escHtml(alloc.priority)}</p>
                         </div>
                     `;
                 });
@@ -997,7 +1026,7 @@
             if (recommendations.motivation) {
                 html += '<h3>Motivation Tips</h3><ul class="recommendations-list">';
                 recommendations.motivation.forEach(tip => {
-                    html += `<li>${tip}</li>`;
+                    html += `<li>${escHtml(tip)}</li>`;
                 });
                 html += '</ul>';
             }
@@ -1006,9 +1035,9 @@
             if (recommendations.resources && recommendations.resources.length > 0) {
                 html += '<h3>Recommended Resources</h3>';
                 recommendations.resources.forEach(resource => {
-                    html += `<h4>${resource.subject}</h4><ul>`;
+                    html += `<h4>${escHtml(resource.subject)}</h4><ul>`;
                     resource.resources.forEach(res => {
-                        html += `<li>${res}</li>`;
+                        html += `<li>${escHtml(res)}</li>`;
                     });
                     html += '</ul>';
                 });
@@ -1048,7 +1077,7 @@
                 }
             } catch (error) {
                 console.error('Study plan error:', error);
-                resultsDiv.innerHTML = `<p class="error-line">Error: ${error.message}</p>`;
+                resultsDiv.innerHTML = `<p class="error-line">Error: ${escHtml(error.message)}</p>`;
             }
         }
 
@@ -1060,7 +1089,7 @@
             if (plan.overallStrategy) {
                 html += `<div class="strategy-block">
                     <h4>Overall Strategy</h4>
-                    <p>${plan.overallStrategy}</p>
+                    <p>${escHtml(plan.overallStrategy)}</p>
                 </div>`;
             }
 
@@ -1068,7 +1097,7 @@
             if (plan.weeklyGoals) {
                 html += '<h3>Weekly Goals</h3><ul class="recommendations-list">';
                 plan.weeklyGoals.forEach(goal => {
-                    html += `<li>${goal}</li>`;
+                    html += `<li>${escHtml(goal)}</li>`;
                 });
                 html += '</ul>';
             }
@@ -1077,18 +1106,18 @@
             if (plan.weeks) {
                 plan.weeks.forEach(week => {
                     html += `<div class="week-container">
-                        <h3>Week ${week.weekNumber}</h3>`;
+                        <h3>Week ${escHtml(week.weekNumber)}</h3>`;
                     
                     week.days.forEach(day => {
                         html += `<div class="day-schedule">
-                            <h4>${day.day}</h4>`;
+                            <h4>${escHtml(day.day)}</h4>`;
                         
                         if (day.sessions) {
                             day.sessions.forEach(session => {
                                 html += `<div class="session-item">
                                     <div>
-                                        <strong>${session.time}</strong> - ${session.subject}
-                                        <br><small>${session.technique || ''}</small>
+                                        <strong>${escHtml(session.time)}</strong> - ${escHtml(session.subject)}
+                                        <br><small>${escHtml(session.technique || '')}</small>
                                     </div>
                                 </div>`;
                             });
@@ -1097,7 +1126,7 @@
                         if (day.goals) {
                             html += '<h5>Daily Goals:</h5><ul>';
                             day.goals.forEach(goal => {
-                                html += `<li>${goal}</li>`;
+                                html += `<li>${escHtml(goal)}</li>`;
                             });
                             html += '</ul>';
                         }

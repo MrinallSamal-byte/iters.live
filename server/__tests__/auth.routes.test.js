@@ -75,6 +75,50 @@ describe('auth routes', () => {
       const res = await api.post('/api/auth/register-student', valid);
       expect(res.status).toBe(409);
     });
+
+    test('an email already used by another account is a 409 (no pre-registering someone else\'s email)', async () => {
+      await api.post('/api/auth/register-student', valid);
+      const res = await api.post('/api/auth/register-student', { ...valid, registration_number: 'STU777' });
+      expect(res.status).toBe(409);
+      expect(firebase.__read('users', 'STU777')).toBeUndefined();
+    });
+  });
+
+  describe('POST /register-teacher', () => {
+    const valid = {
+      name: 'New Teacher',
+      registration_number: 'TCH900',
+      email: 'newteacher@iter.edu',
+      password: 'secret12',
+      department: 'CSE'
+    };
+
+    test('creates an inactive, pending teacher and issues no session', async () => {
+      const res = await api.post('/api/auth/register-teacher', valid);
+
+      expect(res.status).toBe(201);
+      expect(res.body.pendingApproval).toBe(true);
+      expect(res.body.data).toBeUndefined();
+
+      const stored = firebase.__read('users', 'TCH900');
+      expect(stored).toMatchObject({ role: 'teacher', is_active: false, approval_status: 'pending' });
+      await expect(bcrypt.compare('secret12', stored.password)).resolves.toBe(true);
+    });
+
+    test('a pending teacher cannot sign in until an admin activates the account', async () => {
+      await api.post('/api/auth/register-teacher', valid);
+      const res = await api.post('/api/auth/login', { registration_number: 'TCH900', password: 'secret12' });
+      expect([401, 403]).toContain(res.status);
+      expect(res.body.data?.appAccessToken).toBeUndefined();
+    });
+
+    test('requires a department and rejects duplicates', async () => {
+      const missing = await api.post('/api/auth/register-teacher', { ...valid, department: '' });
+      expect(missing.status).toBe(400);
+
+      await api.post('/api/auth/register-teacher', valid);
+      expect((await api.post('/api/auth/register-teacher', valid)).status).toBe(409);
+    });
   });
 
   describe('POST /login', () => {

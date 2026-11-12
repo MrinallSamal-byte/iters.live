@@ -182,7 +182,10 @@
                 'pageAccessTokenTimestamp',
                 'pageAccessTokenPath',
                 'loginRedirect',
-                'loginMessage'
+                'loginMessage',
+                'firebaseIdToken',
+                'profilePicture',
+                'recentDownloads'
             ].forEach((key) => {
                 try { localStorage.removeItem(key); } catch (e) {}
                 if (key !== 'logoutReason') {
@@ -535,8 +538,24 @@
                 })
             });
             
-            const data = await response.json();
-            
+            // Only an explicit auth rejection ends the session. A 429/5xx (rate limit,
+            // deploy, upstream hiccup) says nothing about the session itself and must
+            // not log the user out; the next periodic check retries.
+            if (response.status === 401 || response.status === 403) {
+                return false;
+            }
+
+            let data = null;
+            try {
+                data = await response.json();
+            } catch (parseError) {
+                data = null;
+            }
+
+            if (!response.ok || !data) {
+                return !isSessionTimedOut();
+            }
+
             if (!data.success) {
                 return false;
             }

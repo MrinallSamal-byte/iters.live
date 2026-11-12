@@ -127,7 +127,7 @@ class TeacherStudentsPage {
     return `
       <tr>
         <td>
-          <img src="../assets/default-avatar.png"
+          <img src="/assets/default-avatar.svg"
                alt="${this.escape(s.name)}"
                class="student-photo">
         </td>
@@ -168,7 +168,7 @@ class TeacherStudentsPage {
     const pageItems = this.filtered.slice((this.page - 1) * this.pageSize, this.page * this.pageSize);
     grid.innerHTML = pageItems.map(s => `
       <div class="student-card" onclick="viewStudent('${this.jsId(s.id)}')" style="cursor:pointer;">
-        <img src="../assets/default-avatar.png" alt="${this.escape(s.name)}" class="student-card-photo">
+        <img src="/assets/default-avatar.svg" alt="${this.escape(s.name)}" class="student-card-photo">
         <div class="student-card-name">${this.escape(s.name || '-')}</div>
         <small style="color: var(--text-secondary);">${this.escape(s.registration_number || '-')}</small>
         <div class="student-card-info">

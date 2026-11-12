@@ -1,0 +1,25 @@
+# Never bake local secrets, VCS history or host build output into the image.
+.env
+.env.*
+!.env.example
+.git
+.github
+node_modules
+npm-debug.log*
+
+# Runtime / generated data
+uploads/*
+!uploads/.gitkeep
+backups
+logs
+coverage
+test-results
+playwright-report
+.playwright-mcp
+
+# Not part of the server image
+android-app
+electron
+e2e
+__tests__
+server/__tests__

@@ -690,7 +690,10 @@ router.post('/:id/grade', authMiddleware, roleMiddleware('teacher', 'admin'), as
       return res.status(403).json({ success: false, message: 'Only the teacher who created this assignment can grade it' });
     }
 
-    const { student_id, marks_obtained, feedback } = req.body || {};
+    const { marks_obtained, feedback } = req.body || {};
+    // Ids are strings everywhere else (notification and socket rooms compare strictly),
+    // so a numeric id from the request body must not leak through as a number.
+    const student_id = req.body && req.body.student_id != null ? String(req.body.student_id) : req.body && req.body.student_id;
 
     if (!student_id || !isValidDocId(student_id)) {
       return res.status(400).json({ success: false, message: 'student_id is required' });

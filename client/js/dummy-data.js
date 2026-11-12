@@ -57,7 +57,7 @@ const DEMO_ACCOUNTS = {
         section: 'A',
         semester: 3,
         blood_group: 'O+',
-        profile_picture: '/uploads/avatars/default-avatar.svg'
+        profile_picture: '/assets/default-avatar.svg'
     },
     teacher: {
         id: 20001,
@@ -67,7 +67,7 @@ const DEMO_ACCOUNTS = {
         role: 'teacher',
         department: 'CSE',
         subjects_taught: 'Data Structures, Algorithms, Database Management',
-        profile_picture: '/uploads/avatars/default-avatar.svg'
+        profile_picture: '/assets/default-avatar.svg'
     },
     admin: {
         id: 30001,
@@ -88,11 +88,13 @@ const DummyData = {
         return DEMO_ACCOUNTS[role] || DEMO_ACCOUNTS.student;
     },
 
+    // Passwords are deliberately not shipped in client code: this file is served to
+    // every visitor. Demo credentials live with the server's demo-auth/seed scripts.
     getDemoCredentials() {
         return [
-            { role: 'student', registration_number: 'STU20250001', password: 'Student@123' },
-            { role: 'teacher', registration_number: 'TCH2025001', password: 'Teacher@123' },
-            { role: 'admin', registration_number: 'ADM2025001', password: 'Admin@123456' }
+            { role: 'student', registration_number: 'STU20250001' },
+            { role: 'teacher', registration_number: 'TCH2025001' },
+            { role: 'admin', registration_number: 'ADM2025001' }
         ];
     },
 

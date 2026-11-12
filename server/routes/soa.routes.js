@@ -12,12 +12,19 @@ const {
   serializeDate
 } = require('../services/soa-data.service');
 
+const { rateLimitKey } = require('../middleware/request-context');
+
+const asyncHandler = require('../utils/async-handler');
+
 const router = express.Router();
 const OFFICIAL_PORTAL_URL = 'https://soaportals.com/StudentPortalSOA/';
 
+// Keyed per signed-in user (see rateLimitKey) so a shared campus NAT does not
+// exhaust a single common budget.
 const captchaLimiter = rateLimit({
   windowMs: 10 * 60 * 1000,
   max: 12,
+  keyGenerator: rateLimitKey,
   standardHeaders: true,
   legacyHeaders: false,
   message: {
@@ -30,6 +37,7 @@ const captchaLimiter = rateLimit({
 const importLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 8,
+  keyGenerator: rateLimitKey,
   standardHeaders: true,
   legacyHeaders: false,
   message: {
@@ -182,7 +190,7 @@ router.get('/me', authMiddleware, requireStudent, async (req, res) => {
   }
 });
 
-router.get('/captcha', authMiddleware, requireStudent, captchaLimiter, async (req, res) => {
+router.get('/captcha', authMiddleware, requireStudent, captchaLimiter, asyncHandler(async (req, res) => {
   if (!isPortalEnabled()) {
     try {
       const snapshot = await loadSnapshot(req);
@@ -268,9 +276,9 @@ router.get('/captcha', authMiddleware, requireStudent, captchaLimiter, async (re
       officialPortalUrl: OFFICIAL_PORTAL_URL
     });
   }
-});
+}));
 
-router.post('/refresh-captcha', authMiddleware, requireStudent, captchaLimiter, async (req, res) => {
+router.post('/refresh-captcha', authMiddleware, requireStudent, captchaLimiter, asyncHandler(async (req, res) => {
   if (!isPortalEnabled()) {
     try {
       const snapshot = await loadSnapshot(req);
@@ -298,7 +306,7 @@ router.post('/refresh-captcha', authMiddleware, requireStudent, captchaLimiter, 
       });
     }
 
-    const result = await soaScraperService.refreshCaptcha(sessionId);
+    const result = await soaScraperService.refreshCaptcha(sessionId, { userId: req.user.id });
 
     if (!result.success) {
       return res.status(
@@ -318,7 +326,7 @@ router.post('/refresh-captcha', authMiddleware, requireStudent, captchaLimiter, 
       message: 'Failed to refresh the SOA CAPTCHA.'
     });
   }
-});
+}));
 
 async function handleImport(req, res) {
   if (!isPortalEnabled()) {
@@ -357,8 +365,10 @@ async function handleImport(req, res) {
 
     if (!result.success) {
       const snapshot = await loadSnapshot(req);
+      // 422, not 401: a wrong portal password/CAPTCHA is not an expired app session,
+      // and the client logs the user out of the whole app on any 401.
       const statusCode = result.status === 'AUTH_FAILED'
-        ? 401
+        ? 422
         : result.status === 'SESSION_EXPIRED'
           ? 410
           : result.status === 'PORTAL_UNREACHABLE'
@@ -454,8 +464,8 @@ async function handleImport(req, res) {
   }
 }
 
-router.post('/login', authMiddleware, requireStudent, importLimiter, handleImport);
-router.post('/resync', authMiddleware, requireStudent, importLimiter, handleImport);
+router.post('/login', authMiddleware, requireStudent, importLimiter, asyncHandler(handleImport));
+router.post('/resync', authMiddleware, requireStudent, importLimiter, asyncHandler(handleImport));
 
 router.post('/disconnect', authMiddleware, requireStudent, async (req, res) => {
   try {

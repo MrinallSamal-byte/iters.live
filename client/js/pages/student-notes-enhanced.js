@@ -1667,21 +1667,34 @@
             const note = this.findNote(noteId);
             if (!note) return;
 
+            // Open the tab synchronously (inside the click) so popup blockers allow it,
+            // then point it at the blob once the authenticated fetch completes.
+            const previewWindow = window.open('', '_blank');
+            if (!previewWindow) {
+                if (typeof Toast !== 'undefined') Toast.error('Allow pop-ups for this site to preview files.');
+                return;
+            }
+            previewWindow.opener = null;
+
             try {
                 const token = APP.Storage.get('accessToken');
-                const response = await fetch(`/api/notes/${noteId}/view`, {
+                const response = await fetch(`/api/notes/${encodeURIComponent(noteId)}/view`, {
                     headers: {
                         'Authorization': `Bearer ${token}`
                     }
                 });
 
-                if (response.ok) {
-                    const data = await response.json();
-                    window.open(data.viewUrl, '_blank');
-                } else {
+                if (!response.ok) {
                     throw new Error('View failed');
                 }
+
+                const blob = await response.blob();
+                const objectUrl = URL.createObjectURL(blob);
+                previewWindow.location.href = objectUrl;
+                // Keep the URL alive long enough for the tab to load it.
+                setTimeout(() => URL.revokeObjectURL(objectUrl), 60000);
             } catch (error) {
+                previewWindow.close();
                 console.error('View error:', error);
                 if (typeof Toast !== 'undefined') {
                     Toast.error('Failed to open file preview.');

@@ -241,8 +241,27 @@ describe('forum routes', () => {
       expect(stats).toEqual({ total_questions: 2, answered_questions: 1, active_users: 3, total_answers: 2 });
 
       const contributors = (await api.get('/api/forum/contributors')).body.contributors;
-      expect(contributors[0]).toMatchObject({ id: 'STU2', name: 'Ravi Student', answer_count: 1, total_upvotes: 2 });
-      expect(contributors[1]).toMatchObject({ id: 'TCH1', name: 'Dr Teacher' });
+      expect(contributors[0]).toMatchObject({ name: 'Ravi Student', answer_count: 1, total_upvotes: 2 });
+      expect(contributors[1]).toMatchObject({ name: 'Dr Teacher' });
+      // Registration numbers double as login ids, so the public list must not expose them.
+      contributors.forEach((entry) => expect(entry).not.toHaveProperty('id'));
+    });
+  });
+
+  describe('author identity', () => {
+    test('public payloads hide user_id and flag only the viewer\'s own posts', async () => {
+      const q1 = await askId();
+
+      const anonymous = (await api.get(`/api/forum/questions/${q1}`)).body.question;
+      expect(anonymous).not.toHaveProperty('user_id');
+      expect(anonymous.isAuthor).toBe(false);
+
+      const asAuthor = (await api.get(`/api/forum/questions/${q1}`, { token: tokens.asha })).body.question;
+      expect(asAuthor).not.toHaveProperty('user_id');
+      expect(asAuthor.isAuthor).toBe(true);
+
+      const asOther = (await api.get(`/api/forum/questions/${q1}`, { token: tokens.ravi })).body.question;
+      expect(asOther.isAuthor).toBe(false);
     });
   });
 });

@@ -54,7 +54,11 @@ const AUTH_STORAGE_KEYS = [
     'pageAccessTokenTimestamp',
     'pageAccessTokenPath',
     'loginRedirect',
-    'loginMessage'
+    'loginMessage',
+    // Per-user data that must not survive into the next person's session.
+    'firebaseIdToken',
+    'profilePicture',
+    'recentDownloads'
 ];
 
 function getRawStorageItem(storageObject, key) {
@@ -229,6 +233,29 @@ function clearAppCaches() {
     return Promise.allSettled(cacheTasks);
 }
 
+/**
+ * IndexedDB holds the offline data cache and the persisted Firebase Auth user.
+ * Both belong to whoever just signed out, so drop them with the session.
+ */
+function clearUserScopedBrowserData() {
+    try {
+        if (window.OfflineCache && typeof window.OfflineCache.clearAll === 'function') {
+            Promise.resolve(window.OfflineCache.clearAll()).catch(() => {});
+        }
+    } catch (e) {
+        // Ignore: offline cache is optional.
+    }
+
+    try {
+        if (window.indexedDB && typeof window.indexedDB.deleteDatabase === 'function') {
+            // Firebase Auth's persisted sign-in; equivalent to signOut() for later page loads.
+            window.indexedDB.deleteDatabase('firebaseLocalStorageDb');
+        }
+    } catch (e) {
+        // Ignore: nothing to clear or storage blocked.
+    }
+}
+
 function clearClientState(options = {}) {
     authExpiryHandled = false;
 
@@ -273,6 +300,13 @@ function clearClientState(options = {}) {
         (key) => key.startsWith('portal') || key.startsWith('soa') || key.includes('retry'),
         sessionPreserveKeys
     );
+
+    // Dashboard caches (attendance, marks, assignments ...) are not user-scoped,
+    // so a shared browser would show the previous user's data after sign-in.
+    const isUserDataKey = (key) => key.startsWith('dashboard_');
+    clearMatchingStorageKeys(localStorage, isUserDataKey, localPreserveKeys);
+    clearMatchingStorageKeys(sessionStorage, isUserDataKey, sessionPreserveKeys);
+    clearUserScopedBrowserData();
 
     if (!preservePostLogoutRedirect) {
         clearPostLogoutRedirect();
@@ -367,7 +401,9 @@ function resetAuthExpiryHandled() {
 // non-sensitive UI state goes to sessionStorage only. Reads check both stores
 // during the transition so pre-existing entries keep working.
 const AUTH_LOCAL_ONLY_KEYS = new Set(['accessToken', 'refreshToken', 'user', 'token', 'firebaseIdToken']);
-const UI_SESSION_ONLY_KEYS = new Set(['theme', 'prototypeMode', 'demoRole', 'rememberedUser']);
+// Theme is a durable preference, not a session value: it must survive new
+// tabs and browser restarts exactly like the user chose it.
+const UI_SESSION_ONLY_KEYS = new Set(['prototypeMode', 'demoRole', 'rememberedUser']);
 const Storage = {
     get(key) {
         // Try localStorage first
@@ -676,7 +712,10 @@ const Socket = {
     connect() {
         const token = Storage.get('accessToken');
         if (!token) return;
-        if (socket && socket.connected) return socket;
+        // Reuse any live-or-connecting socket. Checking only `connected` let two
+        // callers racing the socket.io script load each create a connection, and the
+        // orphaned one survived logout holding the old token.
+        if (socket) return socket;
 
         if (typeof io === 'undefined') {
             loadSocketClient().then(() => {
@@ -838,12 +877,14 @@ function initThemeToggle() {
         const currentTheme = resolveInitialTheme();
         document.body.classList.toggle('light-theme', currentTheme === 'light');
         updateThemeIcon(currentTheme);
+        updateThemeColor(currentTheme);
         return;
     }
 
     const currentTheme = resolveInitialTheme();
     document.body.classList.toggle('light-theme', currentTheme === 'light');
     updateThemeIcon(currentTheme);
+    updateThemeColor(currentTheme);
 
     themeToggle.addEventListener('click', () => {
         const isDark = !document.body.classList.contains('light-theme');
@@ -852,9 +893,39 @@ function initThemeToggle() {
         document.body.classList.toggle('light-theme');
         Storage.set('theme', newTheme);
         updateThemeIcon(newTheme);
+        updateThemeColor(newTheme);
+    });
+
+    // A choice made in one tab is the choice everywhere; keep other tabs in sync.
+    window.addEventListener('storage', (event) => {
+        if (event.key !== 'theme' || event.newValue === null) return;
+        let nextTheme = event.newValue;
+        try {
+            nextTheme = JSON.parse(event.newValue);
+        } catch (error) {
+            nextTheme = event.newValue.replace(/"/g, '');
+        }
+        if (nextTheme !== 'light' && nextTheme !== 'dark') return;
+        document.body.classList.toggle('light-theme', nextTheme === 'light');
+        updateThemeIcon(nextTheme);
+        updateThemeColor(nextTheme);
     });
 
     themeToggle.dataset.bound = 'true';
+}
+
+function updateThemeColor(theme) {
+    // Native controls and scrollbars follow color-scheme; the page bootstrap sets it
+    // once at load, so it has to be kept in step whenever the theme is toggled.
+    try {
+        document.documentElement.style.colorScheme = theme === 'light' ? 'light' : 'dark';
+    } catch (e) {
+        // Ignore: purely cosmetic.
+    }
+
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (!meta) return;
+    meta.setAttribute('content', theme === 'light' ? '#f8f7f4' : '#0f0b0b');
 }
 
 function updateThemeIcon(theme) {
@@ -1011,7 +1082,8 @@ function checkAuth() {
 }
 
 // Logout
-function logout() {
+function logout(reason) {
+    const logoutReason = typeof reason === 'string' && reason ? reason : 'user_initiated';
     const refreshToken = Storage.get('refreshToken');
 
     if (refreshToken) {
@@ -1020,16 +1092,16 @@ function logout() {
 
     // Use SessionTimeout.logout if available (ensures proper cleanup)
     if (window.SessionTimeout && typeof window.SessionTimeout.logout === 'function') {
-        window.SessionTimeout.logout('user_initiated');
+        window.SessionTimeout.logout(logoutReason);
     } else {
         // Fallback: manual cleanup and redirect
         try {
-            sessionStorage.setItem('logoutReason', 'user_initiated');
+            sessionStorage.setItem('logoutReason', logoutReason);
         } catch (e) {
             // Ignore
         }
 
-        setPostLogoutRedirect('/index.html', 'user_initiated');
+        setPostLogoutRedirect('/index.html', logoutReason);
         clearClientState({
             preserveTheme: true,
             preserveLogoutReason: true,
@@ -1136,7 +1208,8 @@ function requirePageRole(requiredRole) {
             teacher: '/dashboard/teacher.html',
             admin: '/dashboard/admin.html'
         };
-        const target = dashboards[requiredRole] || '/index.html';
+        // Send the user to their OWN dashboard; the required role's page is the one they were denied.
+        const target = dashboards[role] || '/index.html';
         setTimeout(() => {
             try {
                 if (window.LinkEncoding && typeof window.LinkEncoding.navigateTo === 'function') {

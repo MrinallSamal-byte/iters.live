@@ -284,10 +284,14 @@ const { getUploadsBaseDir } = require('./utils/uploads-dir.util');
 // they are NOT served statically anymore — clients must use the auth-checked
 // download routes (/api/admitcard/:studentId/download, /api/notes/:id/download).
 const uploadsBaseDir = getUploadsBaseDir();
-app.use('/static/uploads/avatars', express.static(path.join(uploadsBaseDir, 'avatars')));
-if (IS_SERVERLESS) {
-  app.use('/static/uploads/avatars', express.static(path.join(__dirname, '../uploads/avatars')));
-}
+// '/uploads/avatars' is the legacy public path older profile records still store,
+// so it stays as an alias of the canonical '/static/uploads/avatars'.
+['/static/uploads/avatars', '/uploads/avatars'].forEach((mountPath) => {
+  app.use(mountPath, express.static(path.join(uploadsBaseDir, 'avatars')));
+  if (IS_SERVERLESS) {
+    app.use(mountPath, express.static(path.join(__dirname, '../uploads/avatars')));
+  }
+});
 
 // Serve client static assets (CSS, JS, images) - needed for pages served from /web/:sessionId
 const assetsLimiter = rateLimit({
@@ -557,6 +561,14 @@ app.use((err, req, res, next) => {
       message,
       requestId: req.id
     });
+    return;
+  }
+
+  // Headers already went out (e.g. an error while streaming a PDF/download):
+  // neither handler can send a JSON error now, and doing nothing would leave the
+  // client hanging on a half-written response. Terminate it.
+  if (!res.writableEnded) {
+    res.end();
   }
 });
 

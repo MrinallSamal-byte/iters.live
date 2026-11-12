@@ -51,6 +51,29 @@
 </head>
 
 <body>
+    <script>
+        // theme-bootstrap: apply the saved preference before the first paint
+        (function () {
+            try {
+                var raw = localStorage.getItem('theme');
+                if (raw === null) raw = sessionStorage.getItem('theme');
+                var theme = raw;
+                if (raw !== null) {
+                    try { theme = JSON.parse(raw); } catch (error) { theme = raw.replace(/"/g, ''); }
+                } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
+                    theme = 'light';
+                }
+                if (theme !== 'light' && theme !== 'dark') return;
+                var isLight = theme === 'light';
+                document.body.classList.toggle('light-theme', isLight);
+                document.documentElement.style.colorScheme = isLight ? 'light' : 'dark';
+                var meta = document.querySelector('meta[name="theme-color"]');
+                if (meta) meta.setAttribute('content', isLight ? '#f8f7f4' : '#0f0b0b');
+            } catch (error) {
+                // Theme must never block the page.
+            }
+        })();
+    </script>
     <!-- Main Content -->
     <main class="dashboard-main" aria-label="Student Payment History main content" id="main-content">
         <!-- Page Hero -->

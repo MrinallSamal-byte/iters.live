@@ -8,6 +8,13 @@
     <meta name="keywords" content="Mrinall Samal, ITERasn hub, ITER, SOA University, full-stack developer, product designer, portfolio">
     <meta name="author" content="Mrinall Samal">
     <meta name="theme-color" content="#0f0b0b">
+    <meta property="og:type" content="profile">
+    <meta property="og:site_name" content="ITERasn hub">
+    <meta property="og:title" content="Creator · Mrinall Samal">
+    <meta property="og:description" content="The student builder behind ITERasn hub: product design, full-stack engineering and the details that make campus software trustworthy.">
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="Creator · Mrinall Samal">
+    <meta name="twitter:description" content="Product design and full-stack engineering behind ITERasn hub.">
     <title>Creator · ITERasn hub</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -22,6 +29,31 @@
 </head>
 
 <body class="landing-page nothing-home public-creator-page creator-page">
+    <script>
+        // theme-bootstrap: apply the saved preference before the first paint
+        (function () {
+            try {
+                var raw = localStorage.getItem('theme');
+                if (raw === null) raw = sessionStorage.getItem('theme');
+                var theme = raw;
+                if (raw !== null) {
+                    try { theme = JSON.parse(raw); } catch (error) { theme = raw.replace(/"/g, ''); }
+                } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
+                    theme = 'light';
+                }
+                if (theme !== 'light' && theme !== 'dark') return;
+                var isLight = theme === 'light';
+                document.body.classList.toggle('light-theme', isLight);
+                document.documentElement.style.colorScheme = isLight ? 'light' : 'dark';
+                var meta = document.querySelector('meta[name="theme-color"]');
+                if (meta) meta.setAttribute('content', isLight ? '#f8f7f4' : '#0f0b0b');
+            } catch (error) {
+                // Theme must never block the page.
+            }
+        })();
+    </script>
+
+    <a class="skip-link" href="#creator-main">Skip to content</a>
 
     <nav class="navbar" aria-label="Primary">
         <div class="container nav-container">
@@ -55,11 +87,11 @@
         </div>
     </nav>
 
-    <main class="creator-content-wrapper">
+    <main class="creator-content-wrapper" id="creator-main" tabindex="-1">
         <section class="hero-section creator-hero">
             <div class="container creator-hero-grid">
                 <div class="creator-copy creator-story">
-                    
+                    <p class="creator-eyebrow">Creator · Independent builder</p>
                     <h1 class="creator-title">About the creator</h1>
                     <p class="creator-lead">Mrinall Samal builds campus software with product taste and engineering discipline.</p>
                     <div class="hero-buttons">
@@ -129,14 +161,23 @@
             </div>
         </section>
 
-        <section class="creator-overview-section" aria-label="Quick creator overview">
+        <section class="creator-overview-section" aria-labelledby="quick-map-title">
             <div class="container">
                 <div class="creator-overview-shell">
-                        <div class="creator-note-strip">
+                    <div class="creator-overview-copy">
+                        <h2 class="creator-overview-title" id="quick-map-title">Quick map</h2>
+                        <p class="section-lead">A cleaner way to scan the work, focus, and collaboration fit.</p>
+                        <p class="creator-overview-text">
+                            Start with the key signals below, then jump straight to the part of the page that matters to you.
+                        </p>
+                    </div>
+
+                    <div class="creator-note-strip">
                         <span class="creator-note-label">Current direction</span>
                         <p>Refining student software into a product experience that feels deliberate instead of improvised.</p>
                     </div>
-                        <div class="creator-proof-points" aria-label="Core strengths">
+
+                    <div class="creator-proof-points" aria-label="Core strengths">
                         <article class="creator-proof-card">
                             <span class="creator-proof-label">Product lens</span>
                             <p>Translating student workflows into interfaces that feel clear, premium, and usable.</p>
@@ -149,23 +190,6 @@
                             <span class="creator-proof-label">Priority</span>
                             <p>Making every screen feel intentional, from wide desktops to narrow mobile devices.</p>
                         </article>
-                    </div>
-                    <div class="creator-metric-band">
-                        <div class="creator-metric">
-                            <strong>1</strong>
-                            <span>flagship student platform in active development</span>
-                        </div>
-                        <div class="creator-metric">
-                            <strong>3</strong>
-                            <span>core lanes: UI, backend, deployment</span>
-                        </div>
-                    </div>
-                        <div class="creator-overview-copy">
-                        <h2 class="creator-overview-title">Quick map</h2>
-                        <p class="section-lead">A cleaner way to scan the work, focus, and collaboration fit.</p>
-                        <p class="creator-overview-text">
-                            Start with the key signals below, then jump straight to the part of the page that matters to you.
-                        </p>
                     </div>
 
                     <div class="creator-glance-grid" aria-label="Creator summary">
@@ -181,6 +205,17 @@
                             <span>Current goal</span>
                             <strong>Make ITERasn hub feel dependable on every screen size</strong>
                         </article>
+                    </div>
+
+                    <div class="creator-metric-band">
+                        <div class="creator-metric">
+                            <strong>1</strong>
+                            <span>flagship student platform in active development</span>
+                        </div>
+                        <div class="creator-metric">
+                            <strong>3</strong>
+                            <span>core lanes: UI, backend, deployment</span>
+                        </div>
                     </div>
 
                     <nav class="creator-section-nav" aria-label="Jump to creator page sections">

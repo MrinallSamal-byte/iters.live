@@ -223,6 +223,33 @@ describe('bulk operations', () => {
 
     afterAll(() => api.close());
 
+    describe('export scoping for teachers', () => {
+      beforeEach(() => {
+        firebase.__seed('users', 'OTHER1', { id: 'OTHER1', registration_number: 'OTHER1', name: 'Other Dept Student', role: 'student', department: 'ECE', year: 2, section: 'A' });
+        firebase.__seed('attendance', 'a-cse', { student_id: 'STU1', subject: 'Maths', date: '2025-02-01', status: 'present', marked_by: 'TCH1' });
+        firebase.__seed('attendance', 'a-ece', { student_id: 'OTHER1', subject: 'Circuits', date: '2025-02-01', status: 'absent', marked_by: 'TCH1' });
+      });
+
+      test('a teacher cannot export the user directory', async () => {
+        const res = await api.get('/api/bulk/export?type=users&format=csv', { token: tokens.teacher, raw: true });
+        expect(res.status).toBe(403);
+      });
+
+      test('a teacher\'s attendance export is limited to their own department even if another is requested', async () => {
+        const res = await api.get('/api/bulk/export?type=attendance&format=csv&department=ECE', { token: tokens.teacher, raw: true });
+        expect(res.status).toBe(200);
+        expect(res.text).toContain('STU1');
+        expect(res.text).not.toContain('OTHER1');
+      });
+
+      test('an admin can still export the user directory and any department', async () => {
+        expect((await api.get('/api/bulk/export?type=users&format=csv', { token: tokens.admin, raw: true })).status).toBe(200);
+        const ece = await api.get('/api/bulk/export?type=attendance&format=csv&department=ECE', { token: tokens.admin, raw: true });
+        expect(ece.text).toContain('OTHER1');
+        expect(ece.text).not.toContain('STU1');
+      });
+    });
+
     test('admin-only and teacher/admin endpoints now actually admit those roles (array-style role arguments)', async () => {
       const csv = 'username,email,password,full_name,role\nNEWADM,na@iter.edu,GoodPass123,New Admin,admin\n';
       const upload = multipart('file', 'users.csv', csv);

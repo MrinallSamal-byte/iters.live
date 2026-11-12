@@ -37,7 +37,8 @@
         TOKEN_TIMESTAMP_KEY,
         TOKEN_PATH_KEY,
         'loginRedirect',
-        'loginMessage'
+        'loginMessage',
+        'firebaseIdToken'
     ];
 
     function getStorageItem(storageObject, key) {

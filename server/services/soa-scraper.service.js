@@ -15,6 +15,7 @@
  */
 
 const fs = require('fs');
+const crypto = require('crypto');
 const { chromium } = require('playwright');
 const dns = require('dns');
 const https = require('https');
@@ -601,7 +602,7 @@ async function collectVisibleInputDiagnostics(page) {
  * Generate a unique session ID
  */
 function generateSessionId() {
-    return `soa_${Date.now()}_${Math.random().toString(36).substring(2, 15)}`;
+    return `soa_${Date.now()}_${crypto.randomBytes(16).toString('hex')}`;
 }
 
 function escapeRegex(text) {
@@ -1825,6 +1826,10 @@ async function loginAndScrape(sessionId, regNo, password, captcha, options = {})
 
     const { browser, page } = session;
 
+    // An in-progress login/crawl must not be reaped by the idle cleanup that
+    // other students' CAPTCHA requests trigger.
+    session.lastActivity = Date.now();
+
     try {
         console.log(`[SOA Scraper] Attempting login for session: ${sessionId}`);
 
@@ -2688,10 +2693,12 @@ async function scrapeNotifications(page) {
 /**
  * Refresh captcha for an existing session
  */
-async function refreshCaptcha(sessionId) {
+async function refreshCaptcha(sessionId, options = {}) {
+    const requestUserId = options?.userId || null;
     const session = activeSessions.get(sessionId);
 
-    if (!session) {
+    if (!session || (session.userId && requestUserId && session.userId !== requestUserId)) {
+        // Same answer for "missing" and "someone else's" so session ids can't be probed.
         return {
             success: false,
             status: STATUS_SESSION_EXPIRED,

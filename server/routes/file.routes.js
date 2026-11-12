@@ -134,8 +134,9 @@ router.post('/upload', authMiddleware, upload.single('file'), async (req, res, n
     // Calculate checksum
     const checksum = await calculateChecksum(req.file.path);
 
-    // Determine approval status (teacher uploads need approval)
-    const approved = req.user.role === 'student' ? true : false;
+    // Determine approval status: only admin uploads are published immediately;
+    // teacher and student uploads wait for admin approval.
+    const approved = req.user.role === 'admin';
 
     const record = await createRecord('files', {
       original_name: req.file.originalname,

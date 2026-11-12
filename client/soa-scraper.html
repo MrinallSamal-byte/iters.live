@@ -17,10 +17,47 @@
     <link rel="apple-touch-icon" href="/assets/icon.png">
 </head>
 <body class="notice-page">
-    <main class="notice">
-        <h1>SOA portal import moved</h1>
-        <p>The old SOA scraper test page has been folded into the main student-facing connection flow. If you are not redirected automatically, open <a href="/connect-portal.html">Connect SOA Portal</a>.</p>
-        <p class="notice-meta">soa-scraper.html has moved to connect-portal.html</p>
+    <script>
+        // theme-bootstrap: apply the saved preference before the first paint
+        (function () {
+            try {
+                var raw = localStorage.getItem('theme');
+                if (raw === null) raw = sessionStorage.getItem('theme');
+                var theme = raw;
+                if (raw !== null) {
+                    try { theme = JSON.parse(raw); } catch (error) { theme = raw.replace(/"/g, ''); }
+                } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
+                    theme = 'light';
+                }
+                if (theme !== 'light' && theme !== 'dark') return;
+                var isLight = theme === 'light';
+                document.body.classList.toggle('light-theme', isLight);
+                document.documentElement.style.colorScheme = isLight ? 'light' : 'dark';
+                var meta = document.querySelector('meta[name="theme-color"]');
+                if (meta) meta.setAttribute('content', isLight ? '#f8f7f4' : '#0f0b0b');
+            } catch (error) {
+                // Theme must never block the page.
+            }
+        })();
+    </script>
+    <main class="notice" aria-labelledby="notice-title">
+        <a class="notice-brand" href="/index.html" aria-label="ITERasn hub home">
+            <img src="/assets/soa-logo.png" alt="" width="40" height="40">
+            <span>ITERasn hub</span>
+        </a>
+
+        <div class="notice-copy">
+            <p class="notice-eyebrow">Moved</p>
+            <h1 id="notice-title">SOA portal import moved</h1>
+            <p>The old SOA scraper test page now lives inside the main student connection flow. It is the same secure import, with the CAPTCHA and portal steps kept in one place.</p>
+        </div>
+
+        <div class="notice-actions">
+            <a class="btn btn-primary" href="/connect-portal.html">Continue to Connect SOA Portal</a>
+            <a class="btn btn-outline" href="/index.html">Back to home</a>
+        </div>
+
+        <p class="notice-meta">Redirecting automatically. If nothing happens, use the button above.</p>
     </main>
 </body>
 </html>

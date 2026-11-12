@@ -12,9 +12,15 @@
     <meta name="author" content="ITER - Institute of Technical Education & Research">
     <meta name="theme-color" content="#0f0b0b">
     <meta property="og:type" content="website">
+    <meta property="og:site_name" content="ITERasn hub">
     <meta property="og:title" content="ITERasn hub | Attendance. Marks. Timetable. One quiet place.">
     <meta property="og:description"
         content="Import your official SOA portal data once - ITERasn hub keeps attendance, marks, timetable, notes and deadlines in a fast, distraction-free dashboard built for daily use.">
+    <meta property="og:image" content="/assets/icon.png">
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="ITERasn hub | One quiet place for the campus day">
+    <meta name="twitter:description"
+        content="Attendance, marks, timetable, notes and deadlines from the official SOA portal, checked in seconds.">
     <title>ITERasn hub · The simplified campus portal</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -180,6 +186,31 @@
 </head>
 
 <body class="landing-page nothing-home">
+    <script>
+        // theme-bootstrap: apply the saved preference before the first paint
+        (function () {
+            try {
+                var raw = localStorage.getItem('theme');
+                if (raw === null) raw = sessionStorage.getItem('theme');
+                var theme = raw;
+                if (raw !== null) {
+                    try { theme = JSON.parse(raw); } catch (error) { theme = raw.replace(/"/g, ''); }
+                } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
+                    theme = 'light';
+                }
+                if (theme !== 'light' && theme !== 'dark') return;
+                var isLight = theme === 'light';
+                document.body.classList.toggle('light-theme', isLight);
+                document.documentElement.style.colorScheme = isLight ? 'light' : 'dark';
+                var meta = document.querySelector('meta[name="theme-color"]');
+                if (meta) meta.setAttribute('content', isLight ? '#f8f7f4' : '#0f0b0b');
+            } catch (error) {
+                // Theme must never block the page.
+            }
+        })();
+    </script>
+    <a class="skip-link" href="#main-content">Skip to content</a>
+
     <div id="logoutNotification" class="logout-notification" style="display: none;" role="status" aria-live="polite">
         <span id="logoutMessage"></span>
     </div>
@@ -197,6 +228,7 @@
             <div class="nav-links">
                 <a href="#about" class="nav-link">About</a>
                 <a href="#features" class="nav-link">Features</a>
+                <a href="#how" class="nav-link">How it works</a>
                 <a href="#academics" class="nav-link">Programs</a>
                 <a href="/creator.html" class="nav-link">Creator</a>
                 <a href="#contact" class="nav-link">Contact</a>
@@ -216,7 +248,7 @@
         </div>
     </nav>
 
-    <main id="main-content" class="home-main" aria-label="Home main content">
+    <main id="main-content" class="home-main" aria-label="Home main content" tabindex="-1">
         <section class="hero" aria-labelledby="hero-title">
             <div class="container intro-grid">
                 <div class="intro-copy">
@@ -231,6 +263,11 @@
                         <a href="/register.html" class="btn btn-primary btn-lg">Register</a>
                         <a href="/login.html" class="btn btn-outline btn-lg">Portal Login</a>
                     </div>
+                    <p class="hero-meta">
+                        <span>For ITER students, faculty and staff</span>
+                        <span>No install required</span>
+                        <span>Works offline</span>
+                    </p>
                 </div>
 
                 <figure class="flow">
@@ -256,31 +293,67 @@
                     <h2 id="features-title">Daily tools</h2>
                     <p class="section-lead">Import once. Check in seconds.</p>
                 </header>
-                <div class="rows">
-                    <div class="row reveal-on-scroll">
+                <div class="rows feature-rows">
+                    <div class="row feature-row reveal-on-scroll">
+                        <span class="row-index" aria-hidden="true">01</span>
                         <h3>Offline after first load</h3>
                         <p>Attendance, marks and timetable stay on your device, even without Wi-Fi.</p>
                     </div>
-                    <div class="row reveal-on-scroll">
+                    <div class="row feature-row reveal-on-scroll">
+                        <span class="row-index" aria-hidden="true">02</span>
                         <h3>One-click SOA import</h3>
                         <p>Your credentials pass straight through and never touch our servers.</p>
                     </div>
-                    <div class="row reveal-on-scroll">
+                    <div class="row feature-row reveal-on-scroll">
+                        <span class="row-index" aria-hidden="true">03</span>
                         <h3>AI study assistant</h3>
                         <p>Summaries, revision plans and plain explanations, beside your notes and deadlines.</p>
                     </div>
-                    <div class="row reveal-on-scroll">
+                    <div class="row feature-row reveal-on-scroll">
+                        <span class="row-index" aria-hidden="true">04</span>
                         <h3>Forum, clubs and events</h3>
                         <p>Student forum, club pages, event listings and the weekly mess menu.</p>
                     </div>
-                    <div class="row reveal-on-scroll">
+                    <div class="row feature-row reveal-on-scroll">
+                        <span class="row-index" aria-hidden="true">05</span>
                         <h3>Notes and PYQs</h3>
                         <p>Approved study material and previous-year papers, by subject, shared by faculty and seniors.</p>
                     </div>
-                    <div class="row reveal-on-scroll">
+                    <div class="row feature-row reveal-on-scroll">
+                        <span class="row-index" aria-hidden="true">06</span>
                         <h3>Payments and dues</h3>
                         <p>Fees, receipts and payment history, without the queue.</p>
                     </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="how" class="section" aria-labelledby="how-title">
+            <div class="container">
+                <header class="section-head reveal-on-scroll">
+                    <h2 id="how-title">How it works</h2>
+                    <p class="section-lead">Three steps, then it stays out of your way.</p>
+                </header>
+                <ol class="steps reveal-on-scroll">
+                    <li>
+                        <span class="step-index" aria-hidden="true">01</span>
+                        <h3>Register with your institute details</h3>
+                        <p>Your name, registration number, department and role. Students add a year and section.</p>
+                    </li>
+                    <li>
+                        <span class="step-index" aria-hidden="true">02</span>
+                        <h3>Connect the SOA portal once</h3>
+                        <p>You solve the CAPTCHA yourself. Credentials pass straight through and are never stored on our servers.</p>
+                    </li>
+                    <li>
+                        <span class="step-index" aria-hidden="true">03</span>
+                        <h3>Check the day in seconds</h3>
+                        <p>Attendance, marks, timetable, notes and deadlines on any device, even without a connection.</p>
+                    </li>
+                </ol>
+                <div class="steps-actions reveal-on-scroll">
+                    <a href="/register.html" class="btn btn-primary">Create an account</a>
+                    <a href="/login.html" class="btn btn-outline">Sign in</a>
                 </div>
             </div>
         </section>
@@ -370,6 +443,33 @@
             </div>
         </section>
 
+        <section id="faq" class="section" aria-labelledby="faq-title">
+            <div class="container faq-grid">
+                <header class="section-head reveal-on-scroll">
+                    <h2 id="faq-title">Questions</h2>
+                    <p class="section-note">Short answers to the usual ones</p>
+                </header>
+                <div class="faq-list reveal-on-scroll">
+                    <details class="faq-item">
+                        <summary>Does ITERasn hub replace the SOA portal?</summary>
+                        <p>No. The official SOA portal remains the source of record. ITERasn hub mirrors the parts you check every day, so you do not have to sign in to the portal for a quick look.</p>
+                    </details>
+                    <details class="faq-item">
+                        <summary>Is my SOA portal password stored?</summary>
+                        <p>No. Credentials pass straight through during an import and are never stored on our servers. You solve the CAPTCHA yourself, on the official portal.</p>
+                    </details>
+                    <details class="faq-item">
+                        <summary>What works without a connection?</summary>
+                        <p>After the first load, attendance, marks and timetable stay on your device. Notes and deadlines are available too once they have been opened.</p>
+                    </details>
+                    <details class="faq-item">
+                        <summary>How current is the data?</summary>
+                        <p>It reflects your last import. When the portal changes, import again and the dashboard catches up. Nothing is changed on the portal from here.</p>
+                    </details>
+                </div>
+            </div>
+        </section>
+
         <section class="section" aria-labelledby="cta-title">
             <div class="container statement reveal-on-scroll">
                 <h2 id="cta-title">Ready when you are.</h2>
@@ -396,6 +496,10 @@
                         <h3>Jagamohan Nagar, Khandagiri</h3>
                         <p>Bhubaneswar, Odisha 751030.</p>
                     </div>
+                    <a class="row" href="https://www.soa.ac.in/" target="_blank" rel="noopener noreferrer">
+                        <h3>soa.ac.in <span aria-hidden="true">↗</span></h3>
+                        <p>Official university site for admissions, notices and results.</p>
+                    </a>
                 </div>
             </div>
         </section>
@@ -406,11 +510,14 @@
             <p class="footer-mast">ITERasn hub</p>
             <p class="footer-lede">ITERasn hub keeps attendance, marks, timetable, notes and deadlines in one fast, distraction-free dashboard built for daily use.</p>
             <p class="footer-note">Imported once from the SOA portal. Checked in seconds.</p>
+            <p class="footer-legal">An independent student project at ITER. Not an official SOA publication. Official records remain on the SOA portal.</p>
             <nav aria-label="Footer">
                 <ul class="footer-links">
                     <li><a href="#about">About</a></li>
                     <li><a href="#features">Features</a></li>
+                    <li><a href="#how">How it works</a></li>
                     <li><a href="#academics">Programs</a></li>
+                    <li><a href="#faq">FAQ</a></li>
                     <li><a href="/creator.html">Creator</a></li>
                     <li><a href="#contact">Contact</a></li>
                 </ul>

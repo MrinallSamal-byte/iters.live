@@ -51,7 +51,8 @@ const upload = multer({
     if (Object.prototype.hasOwnProperty.call(NOTE_MIME_EXT, file.mimetype)) {
       return cb(null, true);
     }
-    cb(new Error('Only PDF, DOC, DOCX, PPT, PPTX, and TXT files are allowed!'));
+    // A rejected upload is the client's mistake: 400, not a masked 500.
+    cb(Object.assign(new Error('Only PDF, DOC, DOCX, PPT, PPTX, and TXT files are allowed!'), { statusCode: 400 }));
   }
 });
 
@@ -215,6 +216,18 @@ router.get('/:id/download', authMiddleware, async (req, res) => {
   }
 });
 
+// Types a browser can render safely in a tab. Anything else is sent as a download.
+const INLINE_PREVIEW_TYPES = {
+  '.pdf': 'application/pdf',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.txt': 'text/plain; charset=utf-8'
+};
+
+// Notes are not served statically (gated content), so previews stream through
+// this authenticated route. The client opens the response via a blob URL.
 router.get('/:id/view', authMiddleware, async (req, res) => {
   try {
     const note = await getRecord('notes', req.params.id);
@@ -222,10 +235,25 @@ router.get('/:id/view', authMiddleware, async (req, res) => {
       return res.status(404).json({ success: false, message: 'Note not found' });
     }
 
-    res.json({
-      success: true,
-      viewUrl: `/uploads/notes/${path.basename(note.file_path)}`
-    });
+    const filePath = path.join(getUploadsBaseDir(), 'notes', path.basename(note.file_path));
+    try {
+      await fs.access(filePath);
+    } catch (_) {
+      return res.status(404).json({ success: false, message: 'File not found on server' });
+    }
+
+    const extension = path.extname(filePath).toLowerCase();
+    const contentType = INLINE_PREVIEW_TYPES[extension];
+    if (!contentType) {
+      return res.download(filePath, `${note.title}${extension}`);
+    }
+
+    // Uploaded content is same-origin: never let it run script or be sniffed as HTML.
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:");
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Content-Disposition', 'inline');
+    res.sendFile(filePath);
   } catch (error) {
     console.error('Error viewing note:', error);
     res.status(500).json({ success: false, message: 'Failed to view note' });

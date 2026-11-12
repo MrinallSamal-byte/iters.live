@@ -165,8 +165,14 @@ const portalLogin = async (req, res) => {
   }
 
   try {
-    const { reg_number, password } = req.body;
+    const { password } = req.body;
     const userId = req.user ? (req.user.id || req.user.uid) : null;
+
+    // IDOR fix: only admins may act on a caller-supplied registration number;
+    // everyone else is pinned to their own account.
+    const reg_number = (req.user && req.user.role === 'admin' && req.body.reg_number)
+      ? String(req.body.reg_number)
+      : (req.user && req.user.registration_number) || null;
 
     // Validate required fields
     if (!reg_number || !password) {
@@ -174,6 +180,14 @@ const portalLogin = async (req, res) => {
         success: false,
         status: STATUS_SCRAPE_ERROR,
         message: 'Registration number and password are required'
+      });
+    }
+
+    if (!/^[A-Za-z0-9_-]{3,40}$/.test(reg_number)) {
+      return res.status(400).json({
+        success: false,
+        status: STATUS_SCRAPE_ERROR,
+        message: 'Invalid registration number'
       });
     }
 

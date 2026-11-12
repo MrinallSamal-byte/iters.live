@@ -5,6 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="Create an ITERasn hub account as a student or teacher at ITER, SOA University.">
     <meta name="theme-color" content="#0f0b0b">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="Create an account · ITERasn hub">
+    <meta property="og:description" content="Register as a student or teacher at ITER, SOA University, and keep attendance, marks and timetable in one quiet place.">
     <title>Create account · ITERasn hub</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -17,6 +20,30 @@
     <link rel="apple-touch-icon" href="/assets/icon.png">
 </head>
 <body class="nothing-home public-auth-page register-page">
+    <script>
+        // theme-bootstrap: apply the saved preference before the first paint
+        (function () {
+            try {
+                var raw = localStorage.getItem('theme');
+                if (raw === null) raw = sessionStorage.getItem('theme');
+                var theme = raw;
+                if (raw !== null) {
+                    try { theme = JSON.parse(raw); } catch (error) { theme = raw.replace(/"/g, ''); }
+                } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
+                    theme = 'light';
+                }
+                if (theme !== 'light' && theme !== 'dark') return;
+                var isLight = theme === 'light';
+                document.body.classList.toggle('light-theme', isLight);
+                document.documentElement.style.colorScheme = isLight ? 'light' : 'dark';
+                var meta = document.querySelector('meta[name="theme-color"]');
+                if (meta) meta.setAttribute('content', isLight ? '#f8f7f4' : '#0f0b0b');
+            } catch (error) {
+                // Theme must never block the page.
+            }
+        })();
+    </script>
+    <a class="skip-link" href="#register-panel">Skip to registration form</a>
     <main class="auth-grid">
         <aside class="auth-brand" aria-label="ITERasn hub">
             <a href="/index.html" class="auth-wordmark" aria-label="ITERasn hub home">
@@ -24,22 +51,47 @@
                 <span>ITERasn hub</span>
             </a>
             <div class="auth-brand-copy">
-                <p class="brand-title">ITERasn hub</p>
-                <p class="brand-subtitle">Import your official SOA portal data once. Attendance, marks, timetable, checked in seconds.</p>
-                <ul class="register-highlights">
-                    <li><strong>Students</strong> can get attendance, marks, timetable, notes, events, and payments in one place.</li>
-                    <li><strong>Teachers</strong> can handle attendance, marks, assignments, materials, and rubrics faster.</li>
-                    <li><strong>Designed for flow</strong> with a lighter, cleaner interface that matches ITERasn hub everywhere.</li>
-                </ul>
+                <p class="auth-eyebrow">Student · Teacher</p>
+                <p class="brand-title">Join the hub.</p>
+                <p class="brand-subtitle">One account for the work you actually do every day. The official SOA record stays exactly where it belongs.</p>
+                <ol class="auth-brand-flow" aria-label="What each role can do">
+                    <li>
+                        <span class="auth-brand-flow-index" aria-hidden="true">01</span>
+                        <span class="auth-brand-flow-body">
+                            <span class="auth-brand-flow-label">Student workspace</span>
+                            <span class="auth-brand-flow-copy">Attendance, marks, timetable, notes, events and payments in one place.</span>
+                        </span>
+                    </li>
+                    <li>
+                        <span class="auth-brand-flow-index" aria-hidden="true">02</span>
+                        <span class="auth-brand-flow-body">
+                            <span class="auth-brand-flow-label">Teacher workspace</span>
+                            <span class="auth-brand-flow-copy">Attendance, marks, assignments, materials and rubrics without the busywork.</span>
+                        </span>
+                    </li>
+                    <li>
+                        <span class="auth-brand-flow-index" aria-hidden="true">03</span>
+                        <span class="auth-brand-flow-body">
+                            <span class="auth-brand-flow-label">One quiet system</span>
+                            <span class="auth-brand-flow-copy">The same clear interface on desktop, tablet and phone.</span>
+                        </span>
+                    </li>
+                </ol>
             </div>
-            <p class="auth-brand-foot">Institute of Technical Education &amp; Research, SOA</p>
+            <div class="auth-brand-foot">
+                <p>Institute of Technical Education &amp; Research, SOA</p>
+                <p class="auth-brand-meta">Register once. Import your portal later.</p>
+            </div>
         </aside>
 
-        <div class="auth-panel">
+        <div class="auth-panel" id="register-panel">
             <div class="auth-topbar">
                 <a href="/" class="back-link" data-public-nav="home" data-replace-history="true">Back to home</a>
-                <button type="button" class="theme-toggle" id="themeToggle" title="Toggle theme"
-                    aria-label="Toggle dark and light theme"><span class="theme-icon" aria-hidden="true"></span></button>
+                <div class="auth-topbar-actions">
+                    <span class="auth-secure">Secure sign-up</span>
+                    <button type="button" class="theme-toggle" id="themeToggle" title="Toggle theme"
+                        aria-label="Toggle dark and light theme"><span class="theme-icon" aria-hidden="true"></span></button>
+                </div>
             </div>
 
             <div class="mobile-brand-header">
@@ -48,29 +100,34 @@
             </div>
 
             <div class="login-header">
-                <h1>Create Account</h1>
-                <p>Register for ITERasn hub and choose the role that fits your workspace.</p>
+                <p class="auth-eyebrow">New account</p>
+                <h1>Create your account</h1>
+                <p>Students and teachers register once. You will connect the official SOA portal after your first sign-in.</p>
             </div>
 
+            <div class="error-message" id="errorMessage" role="alert" style="display: none;"></div>
+            <div class="status-message" id="statusMessage" role="status" aria-live="polite" style="display: none;"></div>
+
             <div class="role-selection" role="group" aria-label="Account role">
-                <button type="button" class="btn btn-outline role-btn active" data-role="student" onclick="selectRole('student')">Student</button>
-                <button type="button" class="btn btn-outline role-btn" data-role="teacher" onclick="selectRole('teacher')">Teacher</button>
+                <button type="button" class="btn btn-outline role-btn active" data-role="student" aria-pressed="true" onclick="selectRole('student')">Student</button>
+                <button type="button" class="btn btn-outline role-btn" data-role="teacher" aria-pressed="false" onclick="selectRole('teacher')">Teacher</button>
             </div>
+            <p class="auth-field-note" id="roleHint">Student accounts also need a year and section.</p>
 
             <form id="registerForm" class="login-form">
                 <input type="hidden" name="role" id="selectedRole" value="student">
                 <div class="form-group">
                     <label for="name">Full Name</label>
-                    <input type="text" id="name" name="name" placeholder="Enter your full name" autocomplete="name" required>
+                    <input type="text" id="name" name="name" placeholder="Enter your full name" autocomplete="name" spellcheck="false" required>
                 </div>
                 <div class="form-group">
                     <label for="email">Email Address</label>
-                    <input type="email" id="email" name="email" placeholder="your.email@example.com" autocomplete="email" required>
+                    <input type="email" id="email" name="email" placeholder="your.email@example.com" autocomplete="email" spellcheck="false" required>
                 </div>
                 <div class="form-row">
                     <div class="form-group">
                         <label for="registration_number">Registration Number</label>
-                        <input type="text" id="registration_number" name="registration_number" placeholder="STU20250001" autocomplete="username" required>
+                        <input type="text" id="registration_number" name="registration_number" placeholder="STU20250001" autocomplete="username" spellcheck="false" required>
                     </div>
                     <div class="form-group">
                         <label for="phone">Phone Number</label>
@@ -82,10 +139,15 @@
                     <select id="department" name="department" required>
                         <option value="">Select Department</option>
                         <option value="CSE">Computer Science &amp; Engineering</option>
+                        <option value="IT">Information Technology</option>
+                        <option value="CSE-AIML">CSE — AI &amp; Machine Learning</option>
+                        <option value="CSE-DS">CSE — Data Science</option>
                         <option value="ECE">Electronics &amp; Communication</option>
+                        <option value="EEE">Electrical Engineering</option>
                         <option value="MECH">Mechanical Engineering</option>
                         <option value="CIVIL">Civil Engineering</option>
-                        <option value="EEE">Electrical Engineering</option>
+                        <option value="CHEM">Chemical Engineering</option>
+                        <option value="BIOTECH">Biotechnology</option>
                     </select>
                 </div>
                 <div class="form-row" id="studentFields">
@@ -113,28 +175,43 @@
                 <div class="form-group">
                     <label for="password">Password</label>
                     <div class="password-field">
-                        <input type="password" id="password" name="password" placeholder="Enter strong password" autocomplete="new-password" required>
+                        <input type="password" id="password" name="password" placeholder="Create a strong password" autocomplete="new-password" minlength="10" aria-describedby="passwordRules" required>
                         <button type="button" class="password-toggle-btn" data-password-toggle="password"
                             aria-label="Toggle password visibility" aria-pressed="false">Show</button>
                     </div>
-                    <small class="form-hint">Min 10 characters, with uppercase, lowercase, number and at least one of these symbols: @$!%*?&amp;</small>
+                    <ul class="password-rules" id="passwordRules">
+                        <li data-rule="length">10+ characters</li>
+                        <li data-rule="case">Upper and lowercase</li>
+                        <li data-rule="number">At least one number</li>
+                        <li data-rule="symbol">One of @$!%*?&amp;</li>
+                    </ul>
+                    <div class="password-meter" id="passwordMeter" data-score="0" aria-hidden="true">
+                        <span></span><span></span><span></span><span></span>
+                    </div>
                 </div>
                 <div class="form-group">
                     <label for="confirm_password">Confirm Password</label>
                     <div class="password-field">
-                        <input type="password" id="confirm_password" name="confirm_password" placeholder="Re-enter password" autocomplete="new-password" required>
+                        <input type="password" id="confirm_password" name="confirm_password" placeholder="Re-enter password" autocomplete="new-password" aria-describedby="passwordMatch" required>
                         <button type="button" class="password-toggle-btn" data-password-toggle="confirm_password"
                             aria-label="Toggle password visibility" aria-pressed="false">Show</button>
                     </div>
+                    <p class="field-match form-hint" id="passwordMatch" aria-live="polite"></p>
                 </div>
                 <button type="submit" class="btn btn-primary btn-large btn-block" id="registerBtn">
-                    Register
+                    <span class="btn-label">Create account</span>
+                    <span class="btn-spinner" aria-hidden="true"></span>
                 </button>
-                <div class="error-message" id="errorMessage" role="alert" style="display: none;"></div>
+                <p class="auth-field-note">By registering, you agree that official academic records remain on the SOA portal. ITERasn hub only mirrors what you choose to import.</p>
             </form>
 
+            <div class="auth-help">
+                <h2>What you need</h2>
+                <p>Your registration number, institute email, department, and — for students — year and section. Your SOA portal password is asked later, only when you import data.</p>
+            </div>
+
             <div class="login-footer">
-                <p>Already have an account? <a href="/login.html" data-public-nav="login">Login here</a></p>
+                <p>Already have an account? <a href="/login.html" data-public-nav="login">Sign in here</a></p>
             </div>
         </div>
     </main>
@@ -145,30 +222,52 @@
     <script defer src="/js/main.js"></script>
     <script defer src="/js/mobile-nav.js"></script>
     <script>
+        const ROLE_HINTS = {
+            student: 'Student accounts also need a year and section.',
+            teacher: 'Teacher accounts skip year and section; your department is still required.'
+        };
+        const PASSWORD_PATTERN = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{10,}$/;
+        const PASSWORD_CHECKS = {
+            length: (value) => value.length >= 10,
+            case: (value) => /[a-z]/.test(value) && /[A-Z]/.test(value),
+            number: (value) => /\d/.test(value),
+            symbol: (value) => /[@$!%*?&]/.test(value)
+        };
+
         function selectRole(role) {
-            document.getElementById('selectedRole').value = role;
-            
-            // Update button states
-            document.querySelectorAll('.role-btn').forEach(btn => {
-                btn.classList.remove('active');
+            const selectedRole = document.getElementById('selectedRole');
+            if (!selectedRole) return;
+            selectedRole.value = role;
+
+            document.querySelectorAll('.role-btn').forEach((btn) => {
+                const isActive = btn.dataset.role === role;
+                btn.classList.toggle('active', isActive);
+                btn.setAttribute('aria-pressed', String(isActive));
             });
-            document.querySelector(`[data-role="${role}"]`).classList.add('active');
 
-            // Show/hide fields based on role (Department stays visible for both roles)
+            const roleHint = document.getElementById('roleHint');
+            if (roleHint) {
+                roleHint.textContent = ROLE_HINTS[role] || '';
+            }
+
+            // Show/hide fields based on role (department stays visible for both roles)
             const studentFields = document.getElementById('studentFields');
+            const year = document.getElementById('year');
+            const section = document.getElementById('section');
+            const isStudent = role === 'student';
 
-            if (role === 'student') {
-                studentFields.style.display = 'grid';
-                document.getElementById('year').required = true;
-                document.getElementById('section').required = true;
-            } else {
-                studentFields.style.display = 'none';
-                document.getElementById('year').required = false;
-                document.getElementById('section').required = false;
+            if (studentFields) studentFields.style.display = isStudent ? 'grid' : 'none';
+            if (year) {
+                year.required = isStudent;
+                if (!isStudent) year.value = '';
+            }
+            if (section) {
+                section.required = isStudent;
+                if (!isStudent) section.value = '';
             }
         }
 
-        // Make selectRole global
+        // Make selectRole global for the inline role buttons
         window.selectRole = selectRole;
 
         function initPasswordToggles() {
@@ -193,65 +292,137 @@
 
                 const registerForm = document.getElementById('registerForm');
                 const errorMessage = document.getElementById('errorMessage');
+                const statusMessage = document.getElementById('statusMessage');
                 const registerBtn = document.getElementById('registerBtn');
+                const registerLabel = registerBtn ? registerBtn.querySelector('.btn-label') : null;
+                const passwordInput = document.getElementById('password');
+                const confirmInput = document.getElementById('confirm_password');
+                const passwordMeter = document.getElementById('passwordMeter');
+                const passwordRules = document.querySelectorAll('#passwordRules [data-rule]');
+                const passwordMatch = document.getElementById('passwordMatch');
 
                 function showError(message) {
                     if (!errorMessage) return;
-                    errorMessage.textContent = message;
-                    errorMessage.style.display = 'block';
+                    errorMessage.textContent = message || '';
+                    errorMessage.style.display = message ? 'block' : 'none';
                 }
+
+                function showStatus(message) {
+                    if (!statusMessage) return;
+                    statusMessage.textContent = message || '';
+                    statusMessage.style.display = message ? 'block' : 'none';
+                }
+
+                function setBusy(isBusy) {
+                    if (!registerBtn) return;
+                    registerBtn.disabled = isBusy;
+                    registerBtn.classList.toggle('is-loading', isBusy);
+                    registerBtn.setAttribute('aria-busy', String(isBusy));
+                    if (registerLabel) {
+                        registerLabel.textContent = isBusy ? 'Creating account…' : 'Create account';
+                    }
+                }
+
+                function updatePasswordMatch() {
+                    if (!passwordMatch || !passwordInput || !confirmInput) return;
+                    const confirmValue = confirmInput.value;
+                    if (!confirmValue) {
+                        passwordMatch.textContent = '';
+                        passwordMatch.classList.remove('is-match', 'is-mismatch');
+                        return;
+                    }
+                    const matches = confirmValue === passwordInput.value;
+                    passwordMatch.textContent = matches ? 'Passwords match.' : 'Passwords do not match yet.';
+                    passwordMatch.classList.toggle('is-match', matches);
+                    passwordMatch.classList.toggle('is-mismatch', !matches);
+                }
+
+                function updatePasswordUI() {
+                    if (!passwordInput) return;
+                    const value = passwordInput.value;
+                    let score = 0;
+
+                    passwordRules.forEach((rule) => {
+                        const check = PASSWORD_CHECKS[rule.dataset.rule];
+                        const met = Boolean(check && check(value));
+                        rule.classList.toggle('is-met', met);
+                        if (met) score += 1;
+                    });
+
+                    if (passwordMeter) {
+                        passwordMeter.dataset.score = String(value ? score : 0);
+                    }
+
+                    updatePasswordMatch();
+                }
+
+                if (passwordInput) passwordInput.addEventListener('input', updatePasswordUI);
+                if (confirmInput) confirmInput.addEventListener('input', updatePasswordMatch);
+                updatePasswordUI();
 
                 if (registerForm && registerBtn) {
                     registerForm.addEventListener('submit', async (e) => {
-            e.preventDefault();
+                        e.preventDefault();
+                        showError('');
+                        showStatus('');
 
-            const formData = new FormData(e.target);
-            const data = Object.fromEntries(formData);
+                        const formData = new FormData(e.target);
+                        const data = Object.fromEntries(formData);
 
-            // Validate passwords match
-            if (data.password !== data.confirm_password) {
-                showError('Passwords do not match');
-                return;
-            }
+                        // Validate passwords match before asking the server
+                        if (data.password !== data.confirm_password) {
+                            showError('Passwords do not match.');
+                            if (confirmInput) confirmInput.focus();
+                            return;
+                        }
 
-            // Validate password strength (symbols allowed: @$!%*?&)
-            const passwordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{10,}$/;
-            if (!passwordRegex.test(data.password)) {
-                showError('Password must be at least 10 characters with uppercase, lowercase, number and at least one of these symbols: @$!%*?&');
-                return;
-            }
+                        // Validate password strength (symbols allowed: @$!%*?&)
+                        if (!PASSWORD_PATTERN.test(data.password)) {
+                            showError('Password must be at least 10 characters with uppercase, lowercase, number and at least one of these symbols: @$!%*?&');
+                            if (passwordInput) passwordInput.focus();
+                            return;
+                        }
 
-            // Remove confirm_password from data
-            delete data.confirm_password;
+                        delete data.confirm_password;
+                        if (data.role !== 'student') {
+                            delete data.year;
+                            delete data.section;
+                        }
 
-            // Show loading
-            const originalText = registerBtn.textContent;
-            registerBtn.textContent = 'Registering...';
-            registerBtn.disabled = true;
-            errorMessage.style.display = 'none';
+                        setBusy(true);
 
-            try {
-                const endpoint = data.role === 'student' ? '/auth/register-student' : '/auth/register-teacher';
-                const response = await APP.API.post(endpoint, data);
+                        try {
+                            const endpoint = data.role === 'student' ? '/auth/register-student' : '/auth/register-teacher';
+                            const response = await APP.API.post(endpoint, data);
 
-                if (response.success) {
-                    APP.showToast('Registration successful! Redirecting to login...', 'success');
-                    // Use encoded URL for navigation
-                    if (window.LinkEncoding && typeof window.LinkEncoding.navigateTo === 'function') {
-                        window.LinkEncoding.navigateTo('/login.html');
-                    } else {
-                        window.location.href = '/login.html';
-                    }
-                } else {
-                    showError(response.message || response.error || 'Registration failed');
-                }
-            } catch (error) {
-                showError(error.message || 'Registration failed. Please try again.');
-            } finally {
-                registerBtn.textContent = originalText;
-                registerBtn.disabled = false;
-            }
-        });
+                            if (response.success) {
+                                const pending = response.pendingApproval === true;
+                                showStatus(pending
+                                    ? 'Request received. An administrator must approve your teacher account before you can sign in.'
+                                    : 'Account created. Taking you to sign in…');
+                                if (typeof APP.showToast === 'function') {
+                                    APP.showToast(pending
+                                        ? 'Teacher account submitted for approval.'
+                                        : 'Registration successful! Redirecting to login...', 'success');
+                                }
+                                // Give the status a beat to be read before navigation
+                                // (longer when the user has to read the approval notice).
+                                window.setTimeout(() => {
+                                    if (window.LinkEncoding && typeof window.LinkEncoding.navigateTo === 'function') {
+                                        window.LinkEncoding.navigateTo('/login.html');
+                                    } else {
+                                        window.location.href = '/login.html';
+                                    }
+                                }, pending ? 3500 : 450);
+                            } else {
+                                showError(response.message || response.error || 'Registration failed. Please try again.');
+                            }
+                        } catch (error) {
+                            showError(error.message || 'Registration failed. Please try again.');
+                        } finally {
+                            setBusy(false);
+                        }
+                    });
                 } else {
                     console.warn('Register page: missing form or button elements; submit handler not bound.');
                 }

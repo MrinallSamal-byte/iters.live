@@ -14,7 +14,7 @@
  */
 const express = require('express');
 const router = express.Router();
-const { authMiddleware, optionalAuth } = require('../middleware/auth');
+const { authMiddleware } = require('../middleware/auth');
 const portalController = require('../controllers/portal.controller');
 const rateLimit = require('express-rate-limit');
 
@@ -46,7 +46,9 @@ const loginLimiter = rateLimit({
  * Response (Success):
  * { success: true, status: "SUCCESS", data: {...} }
  */
-router.post('/login', loginLimiter, optionalAuth, portalController.portalLogin);
+// Authentication is required: the lockout fallback returns the stored backup for
+// the registration number, so it must never be reachable anonymously.
+router.post('/login', loginLimiter, authMiddleware, portalController.portalLogin);
 
 /**
  * GET /api/portal/demo

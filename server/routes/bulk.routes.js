@@ -230,7 +230,21 @@ router.get('/export',
         });
       }
 
-      const { type, format, department, year, section, startDate, endDate } = req.query;
+      const { type, format, year, section, startDate, endDate } = req.query;
+      let department = req.query.department;
+
+      if (req.user.role === 'teacher') {
+        // The user directory (emails, phones) is admin-only, and a teacher's marks and
+        // attendance exports are limited to their own department regardless of the query.
+        if (type === 'users') {
+          return res.status(403).json({ success: false, message: 'Only administrators can export the user directory' });
+        }
+        if (!req.user.department) {
+          return res.status(403).json({ success: false, message: 'Your account has no department, so exports are unavailable' });
+        }
+        department = req.user.department;
+      }
+
       const filters = { department, year, section, startDate, endDate };
 
       let data, contentType, filename;

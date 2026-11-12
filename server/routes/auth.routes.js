@@ -11,7 +11,9 @@ const { revokeUserSessions } = require('../services/session-guard.service');
 const { isValidDocId } = require('../services/firebase-data.service');
 const bcrypt = require('bcrypt');
 
-const allowLocalDemoAuth = process.env.ALLOW_LOCAL_DEMO_AUTH === 'true' || process.env.NODE_ENV !== 'production';
+// Demo accounts ship with publicly known passwords, so they are opt-in only and never
+// in production. (Previously any host with NODE_ENV unset got them whenever Firebase failed to init.)
+const allowLocalDemoAuth = process.env.ALLOW_LOCAL_DEMO_AUTH === 'true' && process.env.NODE_ENV !== 'production';
 
 // Strict limiter for credential endpoints (brute-force protection)
 const loginLimiter = rateLimit({
@@ -302,6 +304,15 @@ router.post('/login', loginLimiter, [
 });
 
 /**
+ * Whether any account already uses this email. Registration is open, and Google
+ * sign-in later links accounts by email, so an email must belong to one account.
+ */
+async function isEmailInUse(email) {
+  const existing = await db.collection('users').where('email', '==', email).limit(1).get();
+  return !existing.empty;
+}
+
+/**
  * POST /api/auth/register-student
  * Register a new student
  */
@@ -363,6 +374,10 @@ router.post('/register-student', registerLimiter, [
     }
 
     const { name, registration_number, email, password, department, year, section } = req.body;
+
+    if (await isEmailInUse(email)) {
+      return res.status(409).json({ success: false, message: 'An account with this email already exists' });
+    }
 
     const hashedPassword = await bcrypt.hash(password, 12);
 
@@ -437,6 +452,71 @@ router.post('/register-student', registerLimiter, [
       }
     });
 
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * POST /api/auth/register-teacher
+ * Request a teacher account. Teachers can write marks and attendance, so the
+ * account is created inactive and an admin must activate it (admin users page);
+ * no session is issued here.
+ */
+router.post('/register-teacher', registerLimiter, [
+  body('name').trim().notEmpty().withMessage('Name is required').isLength({ max: 120 }).withMessage('Name is too long'),
+  body('registration_number').trim()
+    .matches(REGISTRATION_NUMBER_PATTERN)
+    .withMessage('Registration number must be 3-40 letters, digits, hyphens or underscores'),
+  body('email').trim().isEmail().withMessage('A valid email address is required').normalizeEmail({ gmail_remove_dots: false }),
+  body('password').isLength({ min: 6, max: 128 }).withMessage('Password must be 6-128 characters'),
+  body('department').trim().notEmpty().withMessage('Department is required').isLength({ max: 60 })
+], async (req, res, next) => {
+  try {
+    if (sendValidationErrors(req, res)) return;
+
+    if (!isFirebaseAdminReady) {
+      return res.status(503).json({
+        success: false,
+        message: 'Teacher registration requires Firebase Admin configuration.'
+      });
+    }
+
+    const { name, registration_number, email, password, department } = req.body;
+
+    if (await isEmailInUse(email)) {
+      return res.status(409).json({ success: false, message: 'An account with this email already exists' });
+    }
+
+    const newUser = {
+      name,
+      registration_number,
+      email,
+      password: await bcrypt.hash(password, 12),
+      department,
+      year: null,
+      section: null,
+      role: 'teacher',
+      is_active: false,
+      approval_status: 'pending',
+      created_at: new Date(),
+      last_login: null
+    };
+
+    try {
+      await db.collection('users').doc(registration_number).create(newUser);
+    } catch (createError) {
+      if (createError?.code === 6 || /ALREADY_EXISTS/i.test(createError?.message || '')) {
+        return res.status(409).json({ success: false, message: 'User already exists' });
+      }
+      throw createError;
+    }
+
+    res.status(201).json({
+      success: true,
+      pendingApproval: true,
+      message: 'Teacher account request received. An administrator must approve it before you can sign in.'
+    });
   } catch (error) {
     next(error);
   }

@@ -85,7 +85,7 @@ test.describe('Student Dashboard', () => {
     
     const [download] = await Promise.all([
       page.waitForEvent('download'),
-      page.click('.download-btn').first()
+      page.locator('.download-btn').first().click()
     ]);
     
     expect(download.suggestedFilename()).toMatch(/.pdf$/);
@@ -111,7 +111,7 @@ test.describe('Teacher Dashboard', () => {
       buffer: Buffer.from('Test PDF content')
     });
     
-    await page.fill('select[name="category"]', 'note');
+    await page.selectOption('select[name="category"]', 'note');
     await page.click('button[type="submit"]');
     
     await expect(page.locator('.success-message')).toBeVisible();

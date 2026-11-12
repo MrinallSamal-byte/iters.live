@@ -40,6 +40,8 @@ const initializeSocket = (socketIo) => {
       socket.userRole = sessionUser.role;
       socket.userName = sessionUser.name || 'User';
       socket.userDepartment = sessionUser.department || null;
+      socket.userYear = sessionUser.year ?? null;
+      socket.userSection = sessionUser.section || null;
       return next();
     }
 
@@ -103,8 +105,15 @@ const initializeSocket = (socketIo) => {
       socket.join(`dept-${requested}`);
       
       if (data.year && data.section) {
-        socket.join(`class:${requested}-${data.year}${data.section}`);
-        socket.join(`dept-${requested}-year-${data.year}`);
+        // Class rooms carry per-student attendance events, so students may only
+        // join their own year/section; staff may join any class in their department.
+        const isStudent = socket.userRole === 'student';
+        const ownClass = String(data.year) === String(socket.userYear)
+          && String(data.section).toLowerCase() === String(socket.userSection || '').toLowerCase();
+        if (!isStudent || ownClass) {
+          socket.join(`class:${requested}-${data.year}${data.section}`);
+          socket.join(`dept-${requested}-year-${data.year}`);
+        }
       }
     });
 

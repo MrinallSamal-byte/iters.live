@@ -40,10 +40,13 @@ function increment(by) {
 
 /** Never expose who voted: only whether the caller did. */
 function toPublicPost(post, viewerId) {
-  const { upvotedBy, ...rest } = post;
+  // user_id is the author's registration number (also their login id), so it is
+  // never exposed; callers get a boolean for "is this my post" instead.
+  const { upvotedBy, user_id: authorId, ...rest } = post;
   const voters = Array.isArray(upvotedBy) ? upvotedBy : [];
   return {
     ...rest,
+    isAuthor: Boolean(viewerId && authorId && String(authorId) === String(viewerId)),
     userHasUpvoted: viewerId ? voters.includes(viewerId) : false
   };
 }
@@ -192,7 +195,6 @@ router.get('/contributors', async (req, res, next) => {
 
     const users = await lookupUsers(top.map(([userId]) => userId));
     const contributors = top.map(([userId, entry]) => ({
-      id: userId,
       name: users.get(String(userId))?.name || 'Unknown user',
       role: users.get(String(userId))?.role || null,
       ...entry

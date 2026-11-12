@@ -186,7 +186,7 @@ const uploadPhoto = async (req, res) => {
 
         const userId = req.user.id;
         const file = req.file;
-        const publicUrl = `/uploads/avatars/${file.filename}`;
+        const publicUrl = `/static/uploads/avatars/${file.filename}`;
 
         // Update user profile_pic in Firestore
         await db.collection('users').doc(userId).update({
@@ -228,7 +228,7 @@ const uploadPhoto = async (req, res) => {
 const deletePhoto = async (req, res) => {
     try {
         const userId = req.user.id;
-        const defaultPic = '/uploads/avatars/default-avatar.png';
+        const defaultPic = '/assets/default-avatar.svg';
 
         await db.collection('users').doc(userId).update({
             profile_picture: defaultPic,

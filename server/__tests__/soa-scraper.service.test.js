@@ -235,6 +235,32 @@ describe('soa-scraper.service session lifecycle', () => {
         expect(service.__private.activeSessions.has('foreign-session')).toBe(false);
     });
 
+    it('refreshCaptcha does not reveal or touch another user\'s session', async () => {
+        const service = require('../services/soa-scraper.service');
+        const page = { goto: jest.fn(), click: jest.fn(), $: jest.fn() };
+
+        service.__private.activeSessions.set('owned-session', {
+            browser: { close: async () => {} },
+            context: { close: async () => {} },
+            page,
+            createdAt: Date.now(),
+            lastActivity: Date.now(),
+            userId: 'user-1'
+        });
+
+        const result = await service.refreshCaptcha('owned-session', { userId: 'user-2' });
+
+        // Indistinguishable from a missing session, and the page was never driven.
+        expect(result).toMatchObject({ success: false, status: service.STATUS_SESSION_EXPIRED });
+        expect(page.goto).not.toHaveBeenCalled();
+        expect(page.click).not.toHaveBeenCalled();
+        expect(page.$).not.toHaveBeenCalled();
+        // The owner's session must survive someone else probing it.
+        expect(service.__private.activeSessions.has('owned-session')).toBe(true);
+
+        service.__private.activeSessions.clear();
+    });
+
     it('hasSnapshotContent is true only for snapshots with tables or fields', () => {
         const service = require('../services/soa-scraper.service');
 

@@ -206,9 +206,30 @@ function buildFirestoreQuery(collectionName, pushable) {
   return query;
 }
 
+// Credential-bearing fields must never leave Firestore: the Realtime Database
+// mirror has its own (often looser) access rules.
+const MIRROR_EXCLUDED_FIELDS = new Set([
+  'password',
+  'password_hash',
+  'passwordhash',
+  'sessions_revoked_at',
+  'refresh_token',
+  'refreshtoken'
+]);
+
+function sanitizeForMirror(payload) {
+  const normalized = normalizeStoredValue(payload);
+  if (!normalized || typeof normalized !== 'object' || Array.isArray(normalized)) return normalized;
+  const safe = {};
+  for (const [key, value] of Object.entries(normalized)) {
+    if (!MIRROR_EXCLUDED_FIELDS.has(key.toLowerCase())) safe[key] = value;
+  }
+  return safe;
+}
+
 async function mirrorToRealtime(collectionName, id, payload) {
   if (!isRealtimeDbReady || !isValidRealtimeKey(id)) return;
-  await realtimeDb.ref(`app_data/${collectionName}/${id}`).set(normalizeStoredValue(payload));
+  await realtimeDb.ref(`app_data/${collectionName}/${id}`).set(sanitizeForMirror(payload));
 }
 
 async function removeRealtimeMirror(collectionName, id) {
@@ -450,7 +471,7 @@ async function syncRealtimeMirror(collectionName) {
   const payload = {};
   for (const record of records) {
     if (isValidRealtimeKey(record.id)) {
-      payload[record.id] = normalizeStoredValue(record);
+      payload[record.id] = sanitizeForMirror(record);
     }
   }
 

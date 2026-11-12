@@ -6,6 +6,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="Log in to ITERasn hub, the campus portal for students, teachers and admins at ITER, SOA University.">
     <meta name="theme-color" content="#0f0b0b">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="Sign in · ITERasn hub">
+    <meta property="og:description" content="Sign in to see your attendance, marks, timetable, notes and deadlines in one quiet place.">
     <title>Login · ITERasn hub</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -19,6 +22,30 @@
 </head>
 
 <body class="nothing-home public-auth-page login-page">
+    <script>
+        // theme-bootstrap: apply the saved preference before the first paint
+        (function () {
+            try {
+                var raw = localStorage.getItem('theme');
+                if (raw === null) raw = sessionStorage.getItem('theme');
+                var theme = raw;
+                if (raw !== null) {
+                    try { theme = JSON.parse(raw); } catch (error) { theme = raw.replace(/"/g, ''); }
+                } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
+                    theme = 'light';
+                }
+                if (theme !== 'light' && theme !== 'dark') return;
+                var isLight = theme === 'light';
+                document.body.classList.toggle('light-theme', isLight);
+                document.documentElement.style.colorScheme = isLight ? 'light' : 'dark';
+                var meta = document.querySelector('meta[name="theme-color"]');
+                if (meta) meta.setAttribute('content', isLight ? '#f8f7f4' : '#0f0b0b');
+            } catch (error) {
+                // Theme must never block the page.
+            }
+        })();
+    </script>
+    <a class="skip-link" href="#login-panel">Skip to sign in</a>
     <main class="auth-grid">
         <aside class="auth-brand" aria-label="ITERasn hub">
             <a href="/index.html" class="auth-wordmark" aria-label="ITERasn hub home">
@@ -26,17 +53,47 @@
                 <span>ITERasn hub</span>
             </a>
             <div class="auth-brand-copy">
+                <p class="auth-eyebrow">Student · Teacher · Admin</p>
                 <p class="brand-title">ITERasn hub</p>
-                <p class="brand-subtitle">Import your official SOA portal data once. Attendance, marks, timetable, checked in seconds.</p>
+                <p class="brand-subtitle">One import from the official SOA portal. Everything you actually check, ready in seconds.</p>
+                <ol class="auth-brand-flow" aria-label="What you can check after signing in">
+                    <li>
+                        <span class="auth-brand-flow-index" aria-hidden="true">01</span>
+                        <span class="auth-brand-flow-body">
+                            <span class="auth-brand-flow-label">Attendance &amp; marks</span>
+                            <span class="auth-brand-flow-copy">Your standing, subject by subject, without the portal hunt.</span>
+                        </span>
+                    </li>
+                    <li>
+                        <span class="auth-brand-flow-index" aria-hidden="true">02</span>
+                        <span class="auth-brand-flow-body">
+                            <span class="auth-brand-flow-label">Timetable</span>
+                            <span class="auth-brand-flow-copy">The next class, the room, and what comes after it.</span>
+                        </span>
+                    </li>
+                    <li>
+                        <span class="auth-brand-flow-index" aria-hidden="true">03</span>
+                        <span class="auth-brand-flow-body">
+                            <span class="auth-brand-flow-label">Notes &amp; deadlines</span>
+                            <span class="auth-brand-flow-copy">Approved material and due submissions in one quiet place.</span>
+                        </span>
+                    </li>
+                </ol>
             </div>
-            <p class="auth-brand-foot">Institute of Technical Education &amp; Research, SOA</p>
+            <div class="auth-brand-foot">
+                <p>Institute of Technical Education &amp; Research, SOA</p>
+                <p class="auth-brand-meta">Official records stay on the SOA portal.</p>
+            </div>
         </aside>
 
-        <div class="auth-panel">
+        <div class="auth-panel" id="login-panel">
             <div class="auth-topbar">
                 <a href="/" class="back-link" data-public-nav="home" data-replace-history="true">Back to home</a>
-                <button type="button" class="theme-toggle" id="themeToggle" title="Toggle theme"
-                    aria-label="Toggle dark and light theme"><span class="theme-icon" aria-hidden="true"></span></button>
+                <div class="auth-topbar-actions">
+                    <span class="auth-secure">Secure sign-in</span>
+                    <button type="button" class="theme-toggle" id="themeToggle" title="Toggle theme"
+                        aria-label="Toggle dark and light theme"><span class="theme-icon" aria-hidden="true"></span></button>
+                </div>
             </div>
 
             <div class="mobile-brand-header">
@@ -45,54 +102,71 @@
             </div>
 
             <div class="login-header">
-                <h1>Welcome Back</h1>
-                <p>Please login to your account</p>
+                <p class="auth-eyebrow">Welcome back</p>
+                <h1>Sign in to your hub</h1>
+                <p>Use your registration number and campus password. Everything else stays where it belongs.</p>
             </div>
+
+            <div class="error-message" id="errorMessage" role="alert" style="display: none;"></div>
+            <div class="status-message" id="statusMessage" role="status" aria-live="polite" style="display: none;"></div>
 
             <form id="loginForm" class="login-form">
                 <div class="form-group">
                     <label for="registration_number">Registration Number</label>
                     <input type="text" id="registration_number" name="registration_number"
-                        placeholder="e.g. STU20250001" required autocomplete="username">
+                        placeholder="e.g. STU20250001" required autocomplete="username" spellcheck="false">
+                    <p class="auth-field-note">The number printed on your institute ID card.</p>
                 </div>
 
                 <div class="form-group">
                     <label for="password">Password</label>
                     <div class="password-field">
-                        <input type="password" id="password" name="password" placeholder="Enter your password" autocomplete="current-password"
-                            required autocomplete="current-password">
+                        <input type="password" id="password" name="password" placeholder="Enter your password" autocomplete="current-password" required>
                         <button type="button" class="password-toggle-btn" data-password-toggle="password"
                             aria-label="Toggle password visibility" aria-pressed="false">Show</button>
                     </div>
+                    <p class="form-hint is-alert" id="capsLockHint" hidden>Caps Lock is on.</p>
                 </div>
 
                 <div class="form-options">
                     <label class="checkbox-label">
-                        <input type="checkbox" name="remember"> Remember me
+                        <input type="checkbox" name="remember" id="rememberMe"> Remember me
                     </label>
                     <button type="button" id="forgotPasswordBtn" class="forgot-link forgot-link-btn">Forgot
                         Password?</button>
                 </div>
                 <p class="forgot-hint" id="forgotPasswordHint" hidden>Password resets are handled by the college
-                    admin office.</p>
+                    admin office. Call <a href="tel:+916742350171">+91 674 2350171</a> or visit the institute office.</p>
 
                 <button type="submit" class="btn btn-primary btn-block" id="loginBtn">
-                    Login
+                    <span class="btn-label">Sign in</span>
+                    <span class="btn-spinner" aria-hidden="true"></span>
                 </button>
 
                 <div class="divider">
-                    <span>or</span>
+                    <span>or continue with</span>
                 </div>
 
-                <button type="button" class="btn btn-outline btn-block" id="googleLoginBtn">
-                    <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" alt="" width="18" height="18">
-                    Sign in with Google
+                <button type="button" class="btn btn-google btn-block" id="googleLoginBtn" aria-busy="false">
+                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                        <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47a5.54 5.54 0 0 1-2.4 3.63v3h3.86c2.26-2.09 3.56-5.17 3.56-8.87z"/>
+                        <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09A11.99 11.99 0 0 0 12 24z"/>
+                        <path fill="#FBBC05" d="M5.27 14.29A7.2 7.2 0 0 1 4.89 12c0-.8.14-1.58.38-2.29V6.62H1.29A11.99 11.99 0 0 0 0 12c0 1.93.46 3.76 1.29 5.38l3.98-3.09z"/>
+                        <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.69 1.29 6.62l3.98 3.09C6.22 6.86 8.87 4.75 12 4.75z"/>
+                    </svg>
+                    <span class="btn-label">Continue with Google</span>
+                    <span class="btn-spinner" aria-hidden="true"></span>
                 </button>
-
-                <div class="error-message" id="errorMessage" role="alert" style="display: none;"></div>
-                <div class="status-message" id="statusMessage" role="status" aria-live="polite"
-                    style="display: none;"></div>
+                <p class="auth-provider-note">
+                    Use the Google account linked to your campus profile. First time here?
+                    <a href="/register.html" data-public-nav="register">Create an account</a>.
+                </p>
             </form>
+
+            <div class="auth-help">
+                <h2>Trouble signing in?</h2>
+                <p>If your password or Google account is not recognised, the institute admin office can confirm your registration record. Password resets are never handled by ITERasn hub.</p>
+            </div>
 
             <div class="login-footer">
                 <p>Don’t have an account? <a href="/register.html" data-public-nav="register">Register here</a></p>
@@ -109,7 +183,17 @@
     <!-- Firebase SDKs -->
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
-        import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+        import {
+            getAuth,
+            GoogleAuthProvider,
+            signInWithPopup,
+            signInWithRedirect,
+            getRedirectResult,
+            setPersistence,
+            browserLocalPersistence,
+            browserSessionPersistence,
+            signInWithCustomToken
+        } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
 
         const firebaseConfig = {
             apiKey: "AIzaSyD6I1kc9kJxIzKOOxkS6hDuSNH5ODzDP10",
@@ -121,69 +205,201 @@
             measurementId: "G-C2E80TXNFP"
         };
 
-        // Initialize Firebase
-        const app = initializeApp(firebaseConfig);
-        const auth = getAuth(app);
-        const provider = new GoogleAuthProvider();
-
-        // Expose auth to window for custom token login
-        window.firebaseAuth = auth;
-        window.signInWithCustomToken = signInWithCustomToken;
-
-        // Google Login Handler - Cases A & B
         const googleLoginBtn = document.getElementById('googleLoginBtn');
-        if (googleLoginBtn) {
-            googleLoginBtn.addEventListener('click', async () => {
+        const googleLabel = googleLoginBtn ? googleLoginBtn.querySelector('.btn-label') : null;
+        const rememberMe = document.getElementById('rememberMe');
+        const DEFAULT_GOOGLE_LABEL = 'Continue with Google';
+        let auth = null;
+        let authReady = false;
+
+        function setGoogleBusy(isBusy, label) {
+            if (!googleLoginBtn) return;
+            googleLoginBtn.disabled = isBusy || !authReady;
+            googleLoginBtn.setAttribute('aria-busy', String(isBusy));
+            googleLoginBtn.classList.toggle('is-loading', isBusy);
+            if (label && googleLabel) googleLabel.textContent = label;
+        }
+
+        function showGoogleError(message) {
+            if (typeof window.showError === 'function') {
+                window.showError(message);
+                return;
+            }
+            const errorEl = document.getElementById('errorMessage');
+            if (errorEl) {
+                errorEl.textContent = message;
+                errorEl.style.display = 'block';
+            }
+        }
+
+        function googleErrorMessage(error) {
+            const code = error && error.code ? error.code : '';
+            const messages = {
+                'auth/popup-closed-by-user': 'Google sign-in was cancelled. You can try again whenever you are ready.',
+                'auth/cancelled-popup-request': 'A previous Google sign-in window is still open. Close it and try again.',
+                'auth/popup-blocked': 'Your browser blocked the Google window. Allow pop-ups for this site, then try again.',
+                'auth/unauthorized-domain': 'Google sign-in is not authorised for this domain yet. Add this site under Firebase Authentication → Settings → Authorized domains.',
+                'auth/operation-not-allowed': 'Google sign-in is not enabled for this Firebase project. Turn it on under Firebase Authentication → Sign-in method.',
+                'auth/network-request-failed': 'Google sign-in could not reach the network. Check your connection and try again.',
+                'auth/operation-not-supported-in-this-environment': 'Google sign-in is not supported in this browser. Try a normal browser window.'
+            };
+            return messages[code] || (error && error.message) || 'Google sign-in could not be completed. Please try again.';
+        }
+
+        function waitForApp(timeoutMs = 8000) {
+            return new Promise((resolve, reject) => {
+                const startedAt = Date.now();
+                (function poll() {
+                    if (window.APP && window.APP.API) {
+                        resolve(window.APP);
+                        return;
+                    }
+                    if (Date.now() - startedAt >= timeoutMs) {
+                        reject(new Error('The application did not finish loading. Refresh the page and try again.'));
+                        return;
+                    }
+                    window.setTimeout(poll, 100);
+                })();
+            });
+        }
+
+        async function completeGoogleSignIn(user) {
+            setGoogleBusy(true, 'Connecting…');
+            try {
+                const app = await waitForApp();
+                const idToken = await user.getIdToken(true);
+                const response = await app.API.post('/auth/google-login', { idToken });
+
+                if (!response || !response.success || !response.data || !response.data.user) {
+                    throw new Error((response && response.message) || 'Google sign-in was not accepted by the server.');
+                }
+
+                const userRole = response.data.user.role;
+                if (!['student', 'teacher', 'admin'].includes(userRole)) {
+                    if (app.Storage) app.Storage.clear();
+                    throw new Error('This account has an unsupported role. Please contact the admin office.');
+                }
+
+                const appAccessToken = response.data.appAccessToken || idToken;
+                app.Storage.set('accessToken', appAccessToken);
+                app.Storage.set('firebaseIdToken', idToken);
                 try {
-                    const result = await signInWithPopup(auth, provider);
-                    const user = result.user;
-                    const idToken = await user.getIdToken();
+                    localStorage.setItem('token', appAccessToken);
+                    sessionStorage.setItem('token', appAccessToken);
+                } catch (storageError) {
+                    console.warn('Failed to persist legacy token key:', storageError);
+                }
+                app.Storage.set('user', response.data.user);
 
-                    // Send to backend
-                    const response = await APP.API.post('/auth/google-login', { idToken });
+                if (typeof app.resetAuthExpiryHandled === 'function') {
+                    app.resetAuthExpiryHandled();
+                }
 
-                    if (response.success) {
-                        // Store user data
-                        const appAccessToken = response.data.appAccessToken || idToken;
-                        APP.Storage.set('accessToken', appAccessToken);
-                        APP.Storage.set('firebaseIdToken', idToken);
-                        try {
-                            localStorage.setItem('token', appAccessToken);
-                            sessionStorage.setItem('token', appAccessToken);
-                        } catch (storageError) {
-                            console.warn('Failed to persist legacy token key:', storageError);
-                        }
-                        APP.Storage.set('user', response.data.user);
+                if (typeof window.showStatus === 'function') {
+                    window.showStatus('Signed in with Google. Opening your dashboard…', 'success');
+                }
 
-                        // All users go directly to their respective dashboards
-                        // (honoring any pending post-login redirect target)
-                        const userRole = response.data.user.role;
-                        if (!['student', 'teacher', 'admin'].includes(userRole)) {
-                            console.error('Unknown user role:', userRole);
-                            if (typeof APP.Storage !== 'undefined') {
-                                APP.Storage.clear();
-                            }
-                            if (typeof APP.showToast === 'function') {
-                                APP.showToast('Invalid user role. Please contact support.', 'error');
-                            }
+                if (typeof window.navigateAfterLogin === 'function' && typeof window.resolvePostLoginTarget === 'function') {
+                    window.navigateAfterLogin(window.resolvePostLoginTarget(userRole));
+                } else {
+                    const dashboardUrls = {
+                        student: '/dashboard/student.html',
+                        teacher: '/dashboard/teacher.html',
+                        admin: '/dashboard/admin.html'
+                    };
+                    window.location.href = dashboardUrls[userRole] || '/dashboard/student.html';
+                }
+            } catch (error) {
+                console.error('Google Sign-In Error:', error);
+                const message = error && error.status === 503
+                    ? 'Google sign-in is not configured on this server yet. Use your registration number and password, or ask the admin office to finish Firebase setup.'
+                    : (error && error.message) || 'Google sign-in could not be completed. Please try again.';
+                showGoogleError(message);
+            } finally {
+                setGoogleBusy(false, DEFAULT_GOOGLE_LABEL);
+            }
+        }
+
+        try {
+            const app = initializeApp(firebaseConfig);
+            auth = getAuth(app);
+            authReady = true;
+
+            // Expose auth to window for custom token login
+            window.firebaseAuth = auth;
+            window.signInWithCustomToken = signInWithCustomToken;
+
+            // Complete a sign-in that came back through the redirect fallback.
+            getRedirectResult(auth)
+                .then((result) => {
+                    if (result && result.user) {
+                        return completeGoogleSignIn(result.user);
+                    }
+                    return null;
+                })
+                .catch((error) => {
+                    console.error('Google redirect result error:', error);
+                    showGoogleError(googleErrorMessage(error));
+                });
+        } catch (error) {
+            console.error('Firebase initialization failed:', error);
+            if (googleLoginBtn) {
+                googleLoginBtn.disabled = true;
+                googleLoginBtn.title = 'Google sign-in is unavailable right now.';
+                if (googleLabel) googleLabel.textContent = 'Google unavailable';
+            }
+        }
+
+        if (googleLoginBtn) {
+            googleLoginBtn.disabled = !authReady;
+
+            googleLoginBtn.addEventListener('click', async () => {
+                if (!auth) {
+                    showGoogleError('Google sign-in could not start. Refresh the page and try again.');
+                    return;
+                }
+
+                if (typeof window.showError === 'function') {
+                    window.showError('');
+                }
+                const errorEl = document.getElementById('errorMessage');
+                if (errorEl) errorEl.style.display = 'none';
+
+                setGoogleBusy(true, 'Connecting…');
+
+                try {
+                    const persistence = rememberMe && rememberMe.checked
+                        ? browserLocalPersistence
+                        : browserSessionPersistence;
+                    await setPersistence(auth, persistence);
+
+                    const provider = new GoogleAuthProvider();
+                    provider.setCustomParameters({ prompt: 'select_account' });
+
+                    let result;
+                    try {
+                        result = await signInWithPopup(auth, provider);
+                    } catch (popupError) {
+                        if (
+                            popupError &&
+                            (popupError.code === 'auth/popup-blocked' ||
+                                popupError.code === 'auth/operation-not-supported-in-this-environment')
+                        ) {
+                            await signInWithRedirect(auth, provider);
                             return;
                         }
-
-                        if (typeof APP.resetAuthExpiryHandled === 'function') {
-                            APP.resetAuthExpiryHandled();
-                        }
-
-                        navigateAfterLogin(resolvePostLoginTarget(userRole));
-                    } else {
-                        if (typeof APP.showToast === 'function') {
-                            APP.showToast('Login failed: ' + response.message, 'error');
-                        }
+                        throw popupError;
                     }
+
+                    if (!result || !result.user) {
+                        throw new Error('Google did not return an account. Please try again.');
+                    }
+
+                    await completeGoogleSignIn(result.user);
                 } catch (error) {
                     console.error('Google Sign-In Error:', error);
-                    if (typeof APP.showToast === 'function') {
-                        APP.showToast('Google Sign-In failed. Please try again.', 'error');
-                    }
+                    showGoogleError(googleErrorMessage(error));
+                    setGoogleBusy(false, DEFAULT_GOOGLE_LABEL);
                 }
             });
         }
@@ -206,8 +422,13 @@
             let target = null;
             try {
                 const stored = sessionStorage.getItem('loginRedirect');
-                if (stored && stored.startsWith('/') && !stored.startsWith('//')) {
-                    target = stored;
+                if (stored && stored.startsWith('/') && !stored.startsWith('//') && !stored.includes('\\')) {
+                    // A dashboard page that belongs to another role would bounce the user
+                    // straight back to login (redirect loop), so only honour matching pages.
+                    const dashboardMatch = stored.match(/^\/dashboard\/(student|teacher|admin)(?:[-.]|$)/);
+                    if (!dashboardMatch || dashboardMatch[1] === userRole) {
+                        target = stored;
+                    }
                 }
                 sessionStorage.removeItem('loginRedirect');
             } catch (storageError) {
@@ -236,6 +457,20 @@
             const errorMessage = document.getElementById('errorMessage');
             const statusMessage = document.getElementById('statusMessage');
             const loginBtn = document.getElementById('loginBtn');
+            const registrationInput = document.getElementById('registration_number');
+            const rememberMeInput = document.getElementById('rememberMe');
+            const REMEMBERED_REGISTRATION_KEY = 'rememberedRegistrationNumber';
+
+            // Prefill only the registration number; the password is never stored.
+            try {
+                const rememberedRegistration = localStorage.getItem(REMEMBERED_REGISTRATION_KEY);
+                if (rememberedRegistration && registrationInput) {
+                    registrationInput.value = rememberedRegistration;
+                    if (rememberMeInput) rememberMeInput.checked = true;
+                }
+            } catch (storageError) {
+                console.warn('Could not read remembered registration number:', storageError);
+            }
 
             // Check for logout reason and display appropriate message
             const logoutReason = sessionStorage.getItem('logoutReason');
@@ -265,6 +500,20 @@
 
             initPasswordToggles();
 
+            const passwordInput = document.getElementById('password');
+            const capsLockHint = document.getElementById('capsLockHint');
+            if (passwordInput && capsLockHint) {
+                const updateCapsLockHint = (event) => {
+                    if (!event.getModifierState) return;
+                    capsLockHint.hidden = !event.getModifierState('CapsLock');
+                };
+                passwordInput.addEventListener('keydown', updateCapsLockHint);
+                passwordInput.addEventListener('keyup', updateCapsLockHint);
+                passwordInput.addEventListener('blur', () => {
+                    capsLockHint.hidden = true;
+                });
+            }
+
             const forgotPasswordBtn = document.getElementById('forgotPasswordBtn');
             const forgotPasswordHint = document.getElementById('forgotPasswordHint');
             if (forgotPasswordBtn && forgotPasswordHint) {
@@ -286,8 +535,10 @@
                 }
 
                 // Show loading
-                const originalText = loginBtn.textContent;
-                loginBtn.textContent = 'Logging in...';
+                const loginLabel = loginBtn.querySelector('.btn-label');
+                const originalText = loginLabel ? loginLabel.textContent : loginBtn.textContent;
+                if (loginLabel) loginLabel.textContent = 'Signing in…';
+                loginBtn.classList.add('is-loading');
                 loginBtn.disabled = true;
                 errorMessage.style.display = 'none';
                 statusMessage.style.display = 'none';
@@ -372,7 +623,8 @@
                             if (typeof APP.showToast === 'function') {
                                 APP.showToast('Invalid user role. Please contact support.', 'error');
                             }
-                            loginBtn.textContent = 'Login';
+                            if (loginLabel) loginLabel.textContent = originalText;
+                            loginBtn.classList.remove('is-loading');
                             loginBtn.disabled = false;
                             return;
                         }
@@ -380,6 +632,16 @@
                         if (typeof APP.resetAuthExpiryHandled === 'function') {
                             APP.resetAuthExpiryHandled();
                         }
+                        try {
+                            if (rememberMeInput && rememberMeInput.checked) {
+                                localStorage.setItem(REMEMBERED_REGISTRATION_KEY, registration_number.trim());
+                            } else {
+                                localStorage.removeItem(REMEMBERED_REGISTRATION_KEY);
+                            }
+                        } catch (storageError) {
+                            console.warn('Could not save remembered registration number:', storageError);
+                        }
+
                         if (typeof APP.showToast === 'function') {
                             APP.showToast('Login successful!', 'success');
                         }
@@ -390,13 +652,15 @@
                         navigateAfterLogin(redirectUrl);
                     } else {
                         showError(response.message || 'Login failed');
-                        loginBtn.textContent = originalText;
+                        if (loginLabel) loginLabel.textContent = originalText;
+                        loginBtn.classList.remove('is-loading');
                         loginBtn.disabled = false;
                     }
                 } catch (error) {
                     console.error('Login error:', error);
                     showError(error.message || 'Login failed. Please check your credentials.');
-                    loginBtn.textContent = originalText;
+                    if (loginLabel) loginLabel.textContent = originalText;
+                    loginBtn.classList.remove('is-loading');
                     loginBtn.disabled = false;
                 }
             });
@@ -461,6 +725,11 @@
             }
             const errorEl = document.getElementById('errorMessage');
             if (!errorEl) return;
+            if (!message) {
+                errorEl.textContent = '';
+                errorEl.style.display = 'none';
+                return;
+            }
             errorEl.textContent = message;
             errorEl.style.display = 'block';
         }

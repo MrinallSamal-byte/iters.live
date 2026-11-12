@@ -51,7 +51,7 @@
           section: 'A',
           semester: '1',
           blood_group: 'O+',
-          profile_pic: '/uploads/avatars/default-avatar.svg'
+          profile_pic: '/assets/default-avatar.svg'
         };
       }
 
