@@ -40,6 +40,8 @@ function createFirebaseMock() {
     return collections.get(name);
   }
 
+  let queryLatencyMs = 0;
+
   function snapshotOf(collection, id) {
     const data = bucket(collection).get(id);
     return {
@@ -114,7 +116,12 @@ function createFirebaseMock() {
         return query(collection, filters, count);
       },
       async get() {
-        return querySnapshot(collection, filters, limitN);
+        const snapshot = querySnapshot(collection, filters, limitN);
+        // Real Firestore answers after a network round trip, so a read can be stale by
+        // the time the caller writes. __setLatency() reproduces that window; it is what
+        // lets a test make two "find, then create" requests genuinely interleave.
+        if (queryLatencyMs > 0) await new Promise((resolve) => setTimeout(resolve, queryLatencyMs));
+        return snapshot;
       },
       count() {
         return {
@@ -177,14 +184,20 @@ function createFirebaseMock() {
     admin: {
       firestore: {
         FieldPath: { documentId: () => DOCUMENT_ID },
-        FieldValue: { increment: (amount) => ({ __increment: amount }) }
+        FieldValue: {
+          increment: (amount) => ({ __increment: amount }),
+          // Stored as an ISO string; real Firestore resolves this to a Timestamp on the server.
+          serverTimestamp: () => new Date().toISOString()
+        }
       }
     },
     db,
     auth: {
       verifyIdToken: jest.fn(),
       createCustomToken: jest.fn(async (uid) => `custom-${uid}`),
-      createUser: jest.fn(async () => ({}))
+      createUser: jest.fn(async () => ({})),
+      updateUser: jest.fn(async () => ({})),
+      revokeRefreshTokens: jest.fn(async () => undefined)
     },
     storage: {},
     realtimeDb: null,
@@ -192,7 +205,11 @@ function createFirebaseMock() {
     isRealtimeDbReady: false,
 
     // ---- test helpers ----
+    __setLatency(ms) {
+      queryLatencyMs = Number(ms) || 0;
+    },
     __reset() {
+      queryLatencyMs = 0;
       collections.clear();
       autoId = 0;
       stats.queries = 0;

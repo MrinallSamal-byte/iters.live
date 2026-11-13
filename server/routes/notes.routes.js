@@ -32,9 +32,14 @@ function sanitizeNoteFilename(originalname = '') {
 
 const storage = multer.diskStorage({
   destination: async (req, file, cb) => {
-    const uploadDir = path.join(getUploadsBaseDir(), 'notes');
-    await fs.mkdir(uploadDir, { recursive: true });
-    cb(null, uploadDir);
+    try {
+      const uploadDir = path.join(getUploadsBaseDir(), 'notes');
+      await fs.mkdir(uploadDir, { recursive: true });
+      cb(null, uploadDir);
+    } catch (error) {
+      // An unhandled rejection here would leave the request hanging forever.
+      cb(error);
+    }
   },
   filename: (req, file, cb) => {
     const uniqueSuffix = `${Date.now()}-${Math.round(Math.random() * 1e9)}`;
@@ -275,12 +280,20 @@ router.post('/upload', authMiddleware, upload.single('file'), async (req, res) =
       return res.status(400).json({ success: false, message: 'No file uploaded' });
     }
 
+    // Without a title/subject the note shows as "null.pdf" and cannot be found by
+    // subject; branch is optional but, when given, must be plain text.
+    const isText = (value, max) => typeof value === 'string' && value.trim().length > 0 && value.trim().length <= max;
+    if (!isText(title, 200) || !isText(subject, 100) || (branch !== undefined && branch !== '' && !isText(branch, 60))) {
+      await fs.unlink(req.file.path).catch(() => {});
+      return res.status(400).json({ success: false, message: 'title (max 200) and subject (max 100) are required; branch must be at most 60 characters' });
+    }
+
     const stats = await fs.stat(req.file.path);
     const fileSizeMB = `${(stats.size / (1024 * 1024)).toFixed(2)} MB`;
     const note = await createRecord('notes', {
-      title,
-      subject,
-      branch,
+      title: title.trim(),
+      subject: subject.trim(),
+      branch: branch ? String(branch).trim() : null,
       semester: toNumber(semester, null),
       type,
       description: description || '',

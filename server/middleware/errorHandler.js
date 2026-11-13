@@ -38,7 +38,7 @@ const errorHandler = (err, req, res, next) => {
   } else if (err.code === 'ER_ACCESS_DENIED_ERROR') {
     statusCode = 503;
     message = 'Database authentication error';
-  } else if (err.code && err.code.startsWith('ER_')) {
+  } else if (typeof err.code === 'string' && err.code.startsWith('ER_')) {
     statusCode = 500;
     message = 'Database error occurred';
   }
@@ -66,6 +66,7 @@ const errorHandler = (err, req, res, next) => {
     res.status(statusCode).json({
       success: false,
       message,
+      requestId: req.id,
       ...(process.env.NODE_ENV === 'development' && { 
         stack: err.stack,
         error: err.toString()

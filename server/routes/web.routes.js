@@ -13,7 +13,7 @@ const urlRouter = require('../utils/url-router.util');
 // Rate limiter for web routes - prevents abuse
 const webRouteLimiter = rateLimit({
     windowMs: 1 * 60 * 1000, // 1 minute
-    max: 100, // 100 requests per minute per IP
+    max: 600, // per IP; many students share one campus address
     message: { success: false, message: 'Too many requests, please try again later.' }
 });
 

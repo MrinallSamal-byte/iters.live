@@ -183,7 +183,7 @@
                         <li data-rule="length">10+ characters</li>
                         <li data-rule="case">Upper and lowercase</li>
                         <li data-rule="number">At least one number</li>
-                        <li data-rule="symbol">One of @$!%*?&amp;</li>
+                        <li data-rule="symbol">One symbol (for example @ # $ ! %)</li>
                     </ul>
                     <div class="password-meter" id="passwordMeter" data-score="0" aria-hidden="true">
                         <span></span><span></span><span></span><span></span>
@@ -226,12 +226,14 @@
             student: 'Student accounts also need a year and section.',
             teacher: 'Teacher accounts skip year and section; your department is still required.'
         };
-        const PASSWORD_PATTERN = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{10,}$/;
+        // Any non-space characters are allowed, and any symbol counts: restricting the set to
+        // @$!%*?& rejected passwords like "Passw0rd#12345" while the message promised "a symbol".
+        const PASSWORD_PATTERN = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z\d\s])\S{10,128}$/;
         const PASSWORD_CHECKS = {
             length: (value) => value.length >= 10,
             case: (value) => /[a-z]/.test(value) && /[A-Z]/.test(value),
             number: (value) => /\d/.test(value),
-            symbol: (value) => /[@$!%*?&]/.test(value)
+            symbol: (value) => /[^A-Za-z\d\s]/.test(value)
         };
 
         function selectRole(role) {
@@ -376,9 +378,9 @@
                             return;
                         }
 
-                        // Validate password strength (symbols allowed: @$!%*?&)
+                        // Validate password strength (any symbol is allowed)
                         if (!PASSWORD_PATTERN.test(data.password)) {
-                            showError('Password must be at least 10 characters with uppercase, lowercase, number and at least one of these symbols: @$!%*?&');
+                            showError('Password must be 10-128 characters with uppercase, lowercase, a number and a symbol, and no spaces.');
                             if (passwordInput) passwordInput.focus();
                             return;
                         }

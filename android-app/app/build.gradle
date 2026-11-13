@@ -22,11 +22,29 @@ android {
         }
     }
 
+    // Release signing comes from the environment (CI secrets) or gradle properties, never
+    // from the repository. Without a keystore the release APK is unsigned and Android
+    // refuses to install it, which scripts/build-android.js reports.
+    signingConfigs {
+        release {
+            def keystorePath = System.getenv('ANDROID_KEYSTORE_PATH') ?: project.findProperty('ITER_KEYSTORE_PATH')
+            if (keystorePath) {
+                storeFile file(keystorePath)
+                storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD') ?: project.findProperty('ITER_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('ANDROID_KEY_ALIAS') ?: project.findProperty('ITER_KEY_ALIAS')
+                keyPassword System.getenv('ANDROID_KEY_PASSWORD') ?: project.findProperty('ITER_KEY_PASSWORD')
+            }
+        }
+    }
+
     buildTypes {
         release {
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (signingConfigs.release.storeFile != null) {
+                signingConfig signingConfigs.release
+            }
         }
         debug {
             minifyEnabled false

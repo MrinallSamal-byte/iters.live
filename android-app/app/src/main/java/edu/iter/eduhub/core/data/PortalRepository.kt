@@ -11,6 +11,8 @@ import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import retrofit2.HttpException
+import retrofit2.Response
 import java.io.File
 
 class PortalRepository(
@@ -255,18 +257,22 @@ class PortalRepository(
 
     override suspend fun downloadFile(fileId: String, fileName: String): Result<File> = authorized { header ->
         val response = apiService.downloadFile(header, fileId)
-        val body = response.body() ?: error("File download failed")
-        fileTransferManager.cacheResponseBody(fileName, body)
+        fileTransferManager.cacheResponseBody(fileName, response.bodyOrThrow())
     }
 
     override suspend fun downloadProtectedFile(url: String, fileName: String): Result<File> = authorized { header ->
         val response = apiService.downloadFromUrl(absoluteUrl(url), header)
-        val body = response.body() ?: error("File download failed")
-        fileTransferManager.cacheResponseBody(fileName, body)
+        fileTransferManager.cacheResponseBody(fileName, response.bodyOrThrow())
     }
 
-    override fun enqueueExternalDownload(url: String, fileName: String): Long =
-        fileTransferManager.enqueueDownload(absoluteUrl(url), fileName)
+    override fun enqueueExternalDownload(url: String, fileName: String): Long {
+        val target = absoluteUrl(url)
+        // The files behind these links need the user's token (without it the download
+        // manager saved the 401 error page as the "file"). The token is only ever sent
+        // to our own server, never to a third-party host a link might point at.
+        val authorization = if (target.startsWith("$baseUrl/")) optionalAuthorizationHeader() else null
+        return fileTransferManager.enqueueDownload(target, fileName, authorization)
+    }
 
     override fun openCachedFile(file: File, mimeType: String) {
         fileTransferManager.openCachedFile(file, mimeType)
@@ -278,7 +284,23 @@ class PortalRepository(
 
     private suspend fun <T> authorized(block: suspend (String) -> T): Result<T> = runCatching {
         val session = requireSession()
-        block(session.authorizationHeader())
+        try {
+            block(session.authorizationHeader())
+        } catch (error: HttpException) {
+            if (error.code() == 401) {
+                // The token has expired or been revoked. Keeping it only made every screen
+                // fail until the user thought to sign out by hand.
+                sessionStore.clear()
+                throw IllegalStateException("Your session has expired. Please sign in again.", error)
+            }
+            throw error
+        }
+    }
+
+    /** The body of a successful response; a 401 is surfaced as such so the session can be cleared. */
+    private fun <R> Response<R>.bodyOrThrow(): R {
+        if (code() == 401) throw HttpException(this)
+        return body() ?: error("File download failed")
     }
 
     private fun requireSession(): AppSession = currentSession() ?: error("Missing session")

@@ -7,7 +7,9 @@ const parityService = require('../services/mobile-parity.service');
 const notificationService = require('../services/notification.service');
 const { recordAudit } = require('../services/audit.service');
 const { revokeUserSessions, invalidateLiveUser } = require('../services/session-guard.service');
+const { revokeFirebaseRefreshTokens } = require('../services/firebase-auth-sync.service');
 const { toSafeCsv } = require('../utils/csv.util');
+const { normalizeEmail } = require('../utils/email.util');
 const {
   createRecord,
   listRecords,
@@ -21,6 +23,12 @@ const {
 const MAX_PAGE_SIZE = 5000;
 const IN_QUERY_CHUNK = 30;
 const ROLES = ['student', 'teacher', 'admin'];
+
+// Google sign-in links accounts by email, so one address must map to one account.
+async function emailBelongsToAnotherUser(email, exceptId = null) {
+  const matches = await listRecords('users', { filters: [{ field: 'email', value: email }], limit: 2 });
+  return matches.some((row) => String(row.id) !== String(exceptId));
+}
 const REGISTRATION_NUMBER_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{2,39}$/;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_NUMBER_PATTERN = /^[+\d][\d\s-]{0,19}$/;
@@ -86,6 +94,7 @@ async function applyActiveState(req, user, isActive) {
   if (!isActive) {
     // Also end any session issued so far, so re-activating later cannot revive old tokens.
     await revokeUserSessions(user.id);
+    await revokeFirebaseRefreshTokens(user.id);
   }
   invalidateLiveUser(user.id);
 
@@ -151,7 +160,7 @@ router.get('/stats', authMiddleware, roleMiddleware('admin'), async (req, res, n
       cancelledEvents,
       attendanceTotal,
       attendancePresent,
-      announcements,
+      announcementCount,
       users
     ] = await Promise.all([
       countRecords('users', { filters: [{ field: 'role', value: 'student' }] }),
@@ -163,7 +172,8 @@ router.get('/stats', authMiddleware, roleMiddleware('admin'), async (req, res, n
       countRecords('events', { filters: [{ field: 'is_active', value: false }] }),
       countRecords('attendance'),
       countRecords('attendance', { filters: [{ field: 'status', op: 'in', value: ['present', 'late'] }] }),
-      parityService.getAnnouncements(),
+      // A real count: the announcement list endpoint is capped at 25 rows.
+      countRecords('announcements'),
       listRecords('users')
     ]);
 
@@ -185,7 +195,7 @@ router.get('/stats', authMiddleware, roleMiddleware('admin'), async (req, res, n
       total_files: totalFiles,
       total_assignments: totalAssignments,
       total_events: Math.max(0, totalEvents - cancelledEvents),
-      total_announcements: announcements.length
+      total_announcements: announcementCount
     };
 
     res.json({
@@ -193,6 +203,7 @@ router.get('/stats', authMiddleware, roleMiddleware('admin'), async (req, res, n
       data: {
         ...data,
         totalDepartments: data.total_departments,
+        totalUsers: data.total_students + data.total_teachers + data.total_admins,
         totalStudents: data.total_students,
         totalTeachers: data.total_teachers,
         totalAdmins: data.total_admins,
@@ -331,11 +342,16 @@ router.post('/users', authMiddleware, roleMiddleware('admin'), async (req, res, 
       return res.status(400).json({ success: false, message: 'section must be a string of 1-10 characters' });
     }
 
+    const normalizedEmail = normalizeEmail(email);
+    if (normalizedEmail && await emailBelongsToAnotherUser(normalizedEmail)) {
+      return res.status(409).json({ success: false, message: 'An account with this email already exists' });
+    }
+
     const hashedPassword = await bcrypt.hash(password, 12);
     const payload = {
       name: String(name).trim(),
       registration_number: String(registration_number),
-      email: email || null,
+      email: normalizedEmail,
       password: hashedPassword,
       phone_number: phone_number || null,
       department: department || null,
@@ -357,11 +373,11 @@ router.post('/users', authMiddleware, roleMiddleware('admin'), async (req, res, 
       throw createError;
     }
 
-    if (email) {
+    if (normalizedEmail) {
       try {
         await auth.createUser({
           uid: String(registration_number),
-          email,
+          email: normalizedEmail,
           password
         });
       } catch (authError) {
@@ -462,7 +478,7 @@ router.patch('/users/:id', authMiddleware, roleMiddleware('admin'), async (req, 
       if (!EMAIL_PATTERN.test(String(email))) {
         return res.status(400).json({ success: false, message: 'Invalid email format' });
       }
-      updates.email = String(email);
+      updates.email = normalizeEmail(email);
     }
 
     if (role !== undefined) {
@@ -481,6 +497,10 @@ router.patch('/users/:id', authMiddleware, roleMiddleware('admin'), async (req, 
 
     const user = await findUserOr404(req, res);
     if (!user) return;
+
+    if (updates.email && updates.email !== user.email && await emailBelongsToAnotherUser(updates.email, user.id)) {
+      return res.status(409).json({ success: false, message: 'An account with this email already exists' });
+    }
 
     if (updates.role && updates.role !== user.role && user.role === 'admin') {
       if (String(user.id) === String(req.user.id)) {
@@ -603,8 +623,13 @@ router.get('/activity-log', authMiddleware, roleMiddleware('admin'), async (req,
     if (userId) filters.push({ field: 'user_id', value: String(userId) });
     if (entityType) filters.push({ field: 'entity_type', value: String(entityType) });
 
-    const fromTime = from ? Date.parse(from) : null;
-    const toTime = to ? Date.parse(to) : null;
+    // A bare date means that day in India Standard Time (the campus's clock); parsed
+    // as UTC, the first 5.5 hours of each IST day fell into the previous day's log.
+    const parseBound = (value) => (/^\d{4}-\d{2}-\d{2}$/.test(String(value))
+      ? Date.parse(`${value}T00:00:00+05:30`)
+      : Date.parse(value));
+    const fromTime = from ? parseBound(from) : null;
+    const toTime = to ? parseBound(to) : null;
     if ((from && Number.isNaN(fromTime)) || (to && Number.isNaN(toTime))) {
       return res.status(400).json({ success: false, message: 'from and to must be valid dates' });
     }

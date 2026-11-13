@@ -29,14 +29,15 @@ const upload = multer({
   storage: storage,
   limits: { fileSize: 10 * 1024 * 1024 }, // 10MB limit
   fileFilter: (req, file, cb) => {
-    const allowedTypes = ['.csv', '.xlsx', '.xls'];
+    // .xls (legacy binary Excel) is not readable by ExcelJS, so it is rejected up front.
+    const allowedTypes = ['.csv', '.xlsx'];
     const ext = path.extname(file.originalname).toLowerCase();
     
     if (allowedTypes.includes(ext)) {
       cb(null, true);
     } else {
       // 400 rather than 500: the caller picked the wrong file, and 5xx messages are hidden in production.
-      const error = new Error('Invalid file type. Only CSV and Excel files are allowed.');
+      const error = new Error('Invalid file type. Only CSV and Excel (.xlsx) files are allowed.');
       error.statusCode = 400;
       cb(error);
     }

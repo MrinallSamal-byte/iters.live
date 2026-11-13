@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Only files the app itself downloads into its cache are shared (FileTransferManager
+     writes them to cacheDir before opening them). The old config exposed all of external
+     storage and the app's private files directory as well. -->
 <paths>
-    <external-path name="external_files" path="." />
     <cache-path name="cache" path="." />
-    <files-path name="files" path="." />
 </paths>

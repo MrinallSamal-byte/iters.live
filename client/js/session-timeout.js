@@ -7,6 +7,26 @@
 (function() {
     'use strict';
 
+    /**
+     * The page the user sees. In production every page is served at /r/<base64 of the
+     * real path> (the address bar keeps the encoded URL), so a raw
+     * location.pathname never starts with /dashboard/ and every dashboard check
+     * silently turned itself off. Decode it the way main.js does.
+     */
+    function getVisiblePath() {
+        const pathname = window.location.pathname;
+        if (typeof pathname !== 'string' || !pathname.startsWith('/r/')) return pathname;
+        try {
+            let b64 = pathname.slice(3).replace(/-/g, '+').replace(/_/g, '/');
+            while (b64.length % 4) b64 += '=';
+            const decoded = atob(b64);
+            const cut = [decoded.indexOf('?'), decoded.indexOf('#')].filter((index) => index !== -1);
+            return decoded.slice(0, cut.length ? Math.min(...cut) : decoded.length) || pathname;
+        } catch (error) {
+            return pathname;
+        }
+    }
+
     // Configuration
     const SESSION_TIMEOUT_MS = 20 * 60 * 1000; // 20 minutes in milliseconds
     const SESSION_WARNING_MS = 2 * 60 * 1000; // Show warning 2 minutes before timeout
@@ -436,7 +456,7 @@
      */
     function checkSession() {
         // Only check on dashboard pages
-        const currentPath = window.location.pathname;
+        const currentPath = getVisiblePath();
         if (!currentPath.startsWith('/dashboard/')) {
             return;
         }
@@ -588,7 +608,7 @@
      * Initialize the session timeout system
      */
     function init() {
-        const currentPath = window.location.pathname;
+        const currentPath = getVisiblePath();
         
         // Only initialize on dashboard pages
         if (!currentPath.startsWith('/dashboard/')) {

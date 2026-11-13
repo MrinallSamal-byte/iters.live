@@ -2,8 +2,10 @@ const { db: firebaseDb, isFirebaseAdminReady } = require('../database/firebase')
 const { sanitizeUser } = require('../utils/app-session');
 const { isPortalEnabled } = require('../config/featureFlags');
 const {
+  countRecords,
   createRecord,
   getRecord,
+  isValidDocId,
   listRecords,
   setRecord
 } = require('./firebase-data.service');
@@ -12,6 +14,7 @@ const {
   buildAttendanceRouteData,
   buildMarksRouteData
 } = require('./soa-data.service');
+const { sortTimetable, isAttendedStatus, todayInIst, istDateTimeToMs } = require('../utils/date.util');
 
 const DEPARTMENTS = ['CSE', 'IT', 'ECE', 'EEE', 'MECH', 'CIVIL'];
 const SUBJECTS = [
@@ -135,7 +138,7 @@ function sortByBooleanThenDate(items, booleanField, dateField) {
 }
 
 function todayIsoDate() {
-  return new Date().toISOString().slice(0, 10);
+  return todayInIst();
 }
 
 function mapById(items = []) {
@@ -163,7 +166,7 @@ async function getUserMetricsById() {
     if (!studentId) return;
     const current = attendanceTotals.get(studentId) || { total: 0, present: 0 };
     current.total += 1;
-    if (record.status === 'present') {
+    if (isAttendedStatus(record.status)) {
       current.present += 1;
     }
     attendanceTotals.set(studentId, current);
@@ -257,7 +260,7 @@ async function queryFirebaseData(sql, params = []) {
       }
       const group = grouped.get(subject);
       group.total_classes += 1;
-      if (item.status === 'present') {
+      if (isAttendedStatus(item.status)) {
         group.present_count += 1;
       }
       group.percentage = group.total_classes
@@ -305,24 +308,28 @@ async function queryFirebaseData(sql, params = []) {
   }
 
   if (normalizedSql.includes('from timetable_view')) {
-    return listRecords('timetable', {
+    // Firestore would order the weekday names alphabetically (Friday before Monday),
+    // so sort Monday-first in code, as the web timetable does.
+    const rows = await listRecords('timetable', {
       filters: [
         { field: 'department', value: params[0] },
         { field: 'year', value: params[1] },
         { field: 'section', value: params[2] }
-      ],
-      orderBy: [
-        { field: 'day_of_week', direction: 'asc' },
-        { field: 'start_time', direction: 'asc' }
       ]
     });
+    return sortTimetable(rows);
   }
 
   if (normalizedSql.includes('from events')) {
     const events = await listCollection('events', {
       orderBy: [{ field: 'event_date', direction: 'asc' }]
     });
-    return events.filter((item) => item.is_active !== false).slice(0, 8);
+    // Upcoming only: oldest-first with no date filter filled the list with past events.
+    const today = todayIsoDate();
+    return events
+      .filter((item) => item.is_active !== false)
+      .filter((item) => !item.event_date || String(item.event_date).slice(0, 10) >= today)
+      .slice(0, 8);
   }
 
   if (normalizedSql.includes('from hostel_menu')) {
@@ -453,11 +460,22 @@ async function queryFirebaseData(sql, params = []) {
   throw new Error(`Unsupported Firebase parity query: ${normalizedSql.slice(0, 80)}`);
 }
 
+// With a live database a failed query must not be papered over with sample data:
+// a student would see invented attendance, marks and payments as their own.
+// Demo fallbacks are for when Firebase is not configured at all.
+function fallbackAfterError(fallback, error, label) {
+  if (isFirebaseAdminReady && Array.isArray(fallback)) {
+    console.warn(`[mobile-parity] ${label} failed; returning no rows instead of sample data: ${error.message}`);
+    return [];
+  }
+  return typeof fallback === 'function' ? fallback(error) : fallback;
+}
+
 async function safeQuery(sql, params, fallback) {
   try {
     return await queryFirebaseData(sql, params);
   } catch (error) {
-    return typeof fallback === 'function' ? fallback(error) : fallback;
+    return fallbackAfterError(fallback, error, `query "${String(sql).replace(/\s+/g, ' ').slice(0, 40)}"`);
   }
 }
 
@@ -469,7 +487,7 @@ async function safeFirestoreQuery(fn, fallback) {
   try {
     return await fn();
   } catch (error) {
-    return typeof fallback === 'function' ? fallback(error) : fallback;
+    return fallbackAfterError(fallback, error, 'Firestore read');
   }
 }
 
@@ -541,6 +559,8 @@ function toAnnouncementItem(item) {
     priority: item.priority || 'normal',
     target_audience: item.target_audience || 'all',
     status: item.status || 'active',
+    pinned: Boolean(item.pinned ?? item.is_pinned),
+    created_by: item.created_by || null,
     created_at: item.created_at || new Date().toISOString(),
     department: item.department || null
   };
@@ -707,6 +727,46 @@ function toSettingItem(key, value) {
     value: String(value),
     description: SETTINGS_METADATA[key] || null
   };
+}
+
+/**
+ * Settings are read by other parts of the platform, so an arbitrary key or value
+ * (attendanceThreshold: "abc") must not be stored. Unknown keys and bad values
+ * are a 400 rather than silently ignored.
+ */
+function assertValidSettings(settings) {
+  const fail = (message) => {
+    const error = new Error(message);
+    error.statusCode = 400;
+    throw error;
+  };
+
+  for (const [key, value] of Object.entries(settings)) {
+    if (!Object.prototype.hasOwnProperty.call(SETTINGS_METADATA, key)) fail(`Unknown setting: ${key}`);
+
+    switch (key) {
+      case 'announcementEmailEnabled':
+      case 'maintenanceMode':
+        if (typeof value !== 'boolean') fail(`${key} must be true or false`);
+        break;
+      case 'attendanceThreshold':
+        if (typeof value !== 'number' || !Number.isFinite(value) || value < 1 || value > 100) {
+          fail('attendanceThreshold must be a number from 1 to 100');
+        }
+        break;
+      case 'notificationDigest':
+        if (!['off', 'daily', 'weekly'].includes(value)) fail('notificationDigest must be off, daily or weekly');
+        break;
+      case 'paymentGatewayMode':
+        if (!['sandbox', 'live'].includes(value)) fail('paymentGatewayMode must be sandbox or live');
+        break;
+      case 'androidMinVersion':
+        if (typeof value !== 'string' || !/^\d+(\.\d+){1,3}$/.test(value)) fail('androidMinVersion must look like 2.0.0');
+        break;
+      default:
+        break;
+    }
+  }
 }
 
 function normalizeSettingsPatch(patch) {
@@ -999,7 +1059,7 @@ async function getClubs(userId) {
       filters: [{ field: 'user_id', value: String(userId) }]
     }, [])
   ]);
-  const effectiveRows = rows.length ? rows : demoClubs;
+  const effectiveRows = rows.length || isFirebaseAdminReady ? rows : demoClubs;
 
   const membershipIds = new Set(
     memberships
@@ -1024,7 +1084,10 @@ async function getAnnouncements() {
     [],
     demoAnnouncements
   );
-  const effectiveRows = rows.length ? rows : demoAnnouncements;
+  // Sample announcements only stand in when Firebase is not configured; an empty
+  // live collection is simply empty (the sample rows also have ids that do not
+  // exist, so the admin could neither edit nor delete them).
+  const effectiveRows = rows.length || isFirebaseAdminReady ? rows : demoAnnouncements;
 
   return effectiveRows.map((item) => toAnnouncementItem({
     ...item,
@@ -1033,26 +1096,32 @@ async function getAnnouncements() {
 }
 
 async function createAnnouncement(payload, user) {
-  const announcement = toAnnouncementItem({
+  const pinned = Boolean(payload.pinned);
+  // The stored document must not carry an `id` of its own: createRecord stores the
+  // payload's id over the real document id, after which the announcement could
+  // never be found again by PUT / DELETE.
+  const stored = {
     title: payload.title,
     content: payload.content,
     priority: payload.priority || 'normal',
     target_audience: payload.target_audience || 'all',
     department: payload.department || null,
+    target_department: payload.department || null,
     status: payload.status || 'active',
-    pinned: Boolean(payload.pinned),
+    pinned,
+    is_pinned: pinned,
     created_by: user.name || 'Admin',
     created_at: new Date().toISOString()
-  });
+  };
 
   try {
-    const record = await createRecord('announcements', announcement);
+    const record = await createRecord('announcements', stored);
     return toAnnouncementItem(record);
-  } catch (_) {
-    const fallback = {
-      ...announcement,
-      id: `ann-${Date.now()}`
-    };
+  } catch (error) {
+    // Only the "no database configured" demo mode keeps announcements in memory;
+    // any other failure must reach the admin instead of reporting a false success.
+    if (isFirebaseAdminReady) throw error;
+    const fallback = toAnnouncementItem({ ...stored, id: `ann-${Date.now()}` });
     demoAnnouncements = [fallback, ...demoAnnouncements];
     return fallback;
   }
@@ -1084,9 +1153,12 @@ async function getSettings() {
 }
 
 async function updateSettings(patch) {
+  const changes = normalizeSettingsPatch(patch);
+  assertValidSettings(changes);
+
   const merged = {
     ...(await getStoredSettings()),
-    ...normalizeSettingsPatch(patch)
+    ...changes
   };
 
   try {
@@ -1174,15 +1246,8 @@ function resolveEventDueAt(event) {
     return deadlineTimestamp;
   }
 
-  const time = String(event.event_time || '');
-  if (/^\d{1,2}:\d{2}/.test(time)) {
-    const combinedTimestamp = parseAgendaTimestamp(`${String(event.event_date)}T${time.slice(0, 5)}:00`);
-    if (combinedTimestamp !== null) {
-      return combinedTimestamp;
-    }
-  }
-
-  return parseAgendaTimestamp(event.event_date);
+  // Event date and time are entered in IST (see istDateTimeToMs).
+  return istDateTimeToMs(event.event_date, event.event_time);
 }
 
 async function buildUpcomingAgenda(user, eventRows = []) {
@@ -1708,9 +1773,26 @@ async function getAdminSnapshot() {
   const settings = await getSettings();
   const sharedFiles = await getSharedFileHub({ role: 'admin' });
 
-  const totalUsers = users.length;
-  const activeUsers = users.filter((item) => item.is_active !== false).length;
-  const pendingApprovals = approvals.length;
+  // `users` and `approvals` above are capped previews (25 / 10 rows). The headline
+  // numbers come from real counts when a database is configured.
+  const liveCounts = isFirebaseAdminReady
+    ? await safeFirestoreQuery(async () => {
+      const [total, inactive, students, teachers, admins, pending] = await Promise.all([
+        countRecords('users'),
+        countRecords('users', { filters: [{ field: 'is_active', value: false }] }),
+        countRecords('users', { filters: [{ field: 'role', value: 'student' }] }),
+        countRecords('users', { filters: [{ field: 'role', value: 'teacher' }] }),
+        countRecords('users', { filters: [{ field: 'role', value: 'admin' }] }),
+        countRecords('files', { filters: [{ field: 'approved', value: false }] })
+      ]);
+      return { total, inactive, students, teachers, admins, pending };
+    }, null)
+    : null;
+
+  const totalUsers = liveCounts ? liveCounts.total : users.length;
+  const activeUsers = liveCounts ? liveCounts.total - liveCounts.inactive : users.filter((item) => item.is_active !== false).length;
+  const pendingApprovals = liveCounts ? liveCounts.pending : approvals.length;
+  const roleCount = (role, key) => (liveCounts ? liveCounts[key] : users.filter((item) => item.role === role).length);
 
   return {
     dashboardMetrics: [
@@ -1724,9 +1806,9 @@ async function getAdminSnapshot() {
       users: users.map(toAdminUserItem),
       approvals: approvals.map(toApprovalItem),
       analytics: [
-        { title: 'Students', value: String(users.filter((item) => item.role === 'student').length), detail: 'Student accounts' },
-        { title: 'Teachers', value: String(users.filter((item) => item.role === 'teacher').length), detail: 'Teacher accounts' },
-        { title: 'Admins', value: String(users.filter((item) => item.role === 'admin').length), detail: 'Admin accounts' },
+        { title: 'Students', value: String(roleCount('student', 'students')), detail: 'Student accounts' },
+        { title: 'Teachers', value: String(roleCount('teacher', 'teachers')), detail: 'Teacher accounts' },
+        { title: 'Admins', value: String(roleCount('admin', 'admins')), detail: 'Admin accounts' },
         { title: 'Announcements', value: String(announcements.length), detail: 'Published announcements' }
       ],
       announcements,
@@ -1817,31 +1899,49 @@ async function buildSnapshot(user) {
   return snapshot;
 }
 
-async function joinClub(userId, clubId) {
+function clubError(statusCode, message) {
+  const error = new Error(message);
+  error.statusCode = statusCode;
+  return error;
+}
+
+/**
+ * With a database configured the club must exist and the write must succeed:
+ * previously any id was accepted and a failed write still answered "Club joined".
+ * Without a database (demo mode) memberships live in memory only.
+ */
+async function assertClubIsJoinable(clubId) {
+  if (!isFirebaseAdminReady) return;
+  if (!isValidDocId(String(clubId))) throw clubError(400, 'Invalid club id');
+  const club = await getRecord('clubs', String(clubId));
+  if (!club || club.is_active === false) throw clubError(404, 'Club not found');
+}
+
+async function setClubMembership(userId, clubId, isActive) {
+  await assertClubIsJoinable(clubId);
+
   const membershipId = `${userId}_${clubId}`;
   try {
     await setRecord('club_memberships', membershipId, {
       user_id: String(userId),
       club_id: String(clubId),
-      is_active: true
+      is_active: isActive
     }, { merge: true });
-  } catch (_) {
-    getMembershipSet(userId).add(toNumber(clubId, 0));
+  } catch (error) {
+    if (isFirebaseAdminReady) throw error;
+    const memberships = getMembershipSet(userId);
+    if (isActive) memberships.add(toNumber(clubId, 0));
+    else memberships.delete(toNumber(clubId, 0));
   }
+}
+
+async function joinClub(userId, clubId) {
+  await setClubMembership(userId, clubId, true);
   return getClubs(userId);
 }
 
 async function leaveClub(userId, clubId) {
-  const membershipId = `${userId}_${clubId}`;
-  try {
-    await setRecord('club_memberships', membershipId, {
-      user_id: String(userId),
-      club_id: String(clubId),
-      is_active: false
-    }, { merge: true });
-  } catch (_) {
-    getMembershipSet(userId).delete(toNumber(clubId, 0));
-  }
+  await setClubMembership(userId, clubId, false);
   return getClubs(userId);
 }
 

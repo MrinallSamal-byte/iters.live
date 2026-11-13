@@ -322,7 +322,10 @@ function exportToExcel() {
     ])
   );
   const csv = rows.map(row => row.map(cell => {
-    const val = String(cell ?? '');
+    let val = String(cell ?? '');
+    // Student names and emails are user-supplied: a leading = + - @ would run as a
+    // formula when the file is opened in Excel / Sheets. (Numbers are left alone.)
+    if (typeof cell === 'string' && /^[=+\-@\t\r]/.test(val)) val = "'" + val;
     return /[",\n]/.test(val) ? '"' + val.replace(/"/g, '""') + '"' : val;
   }).join(',')).join('\n');
   const blob = new Blob(["\ufeff" + csv], { type: 'text/csv;charset=utf-8;' });

@@ -16,16 +16,55 @@ let usersCurrentPage = 1;
 document.addEventListener('DOMContentLoaded', () => {
     const search = document.getElementById('searchUsers');
     search?.addEventListener('input', debounce(() => { usersCurrentPage = 1; loadUsers(); }, 300));
+    document.getElementById('addUserForm')?.addEventListener('submit', submitAddUser);
     loadUsers();
 });
+
+// The form had no handler, so submitting it reloaded the page as a GET request that
+// put every field - the new user's password included - into the address bar, and
+// created nobody.
+async function submitAddUser(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const values = Object.fromEntries(new FormData(form).entries());
+    const submit = form.querySelector('[type="submit"]');
+
+    if (submit) submit.disabled = true;
+    try {
+        await APP.API.post('/admin/users', {
+            name: String(values.name || '').trim(),
+            registration_number: String(values.registration_number || '').trim(),
+            email: String(values.email || '').trim(),
+            role: values.role,
+            department: values.department || undefined,
+            password: values.password
+        });
+        notify('User created', 'success');
+        form.reset();
+        closeAddUserModal();
+        // Reload the list so the new user shows up.
+        allUsers = [];
+        usersLoadFailed = false;
+        usersCurrentPage = 1;
+        await loadUsers();
+    } catch (err) {
+        notify(err?.message || 'Could not create the user', 'error');
+    } finally {
+        if (submit) submit.disabled = false;
+    }
+}
 
 function getFilteredUsers() {
     const role = document.getElementById('filterRole')?.value || '';
     const dept = document.getElementById('filterDept')?.value || '';
+    const status = document.getElementById('filterStatus')?.value || '';
     const search = (document.getElementById('searchUsers')?.value || '').toLowerCase();
     return allUsers.filter(u => {
         if (role && u.role !== role) return false;
         if (dept && u.department !== dept) return false;
+        // The Status filter was shown but never read.
+        if (status === 'active' && u.is_active === false) return false;
+        if (status === 'inactive' && u.is_active !== false) return false;
         if (search) {
             const haystack = `${u.name || ''} ${u.registration_number || ''} ${u.email || ''}`.toLowerCase();
             if (!haystack.includes(search)) return false;
@@ -234,7 +273,8 @@ function notify(message, type) {
 function escapeHtml(str) {
     const div = document.createElement('div');
     div.textContent = str == null ? '' : String(str);
-    return div.innerHTML;
+    // innerHTML does not escape quotes; this is also used inside attribute values.
+    return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
 function escapeAttr(str) {

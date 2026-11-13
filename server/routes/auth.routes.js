@@ -7,7 +7,7 @@ const rateLimit = require('express-rate-limit');
 const sessionModule = require('../middleware/session');
 const { createAppSessionToken } = require('../utils/app-session');
 const { getLocalDemoUser, getAllLocalUsers, registerLocalDemoStudent } = require('../services/demo-auth.service');
-const { revokeUserSessions } = require('../services/session-guard.service');
+const { revokeUserSessions, invalidateLiveUser } = require('../services/session-guard.service');
 const { isValidDocId } = require('../services/firebase-data.service');
 const bcrypt = require('bcrypt');
 
@@ -16,9 +16,12 @@ const bcrypt = require('bcrypt');
 const allowLocalDemoAuth = process.env.ALLOW_LOCAL_DEMO_AUTH === 'true' && process.env.NODE_ENV !== 'production';
 
 // Strict limiter for credential endpoints (brute-force protection)
+// Only failed attempts count: many students share one campus IP, and a run of
+// successful sign-ins must not lock the rest of them out.
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 10,
+  skipSuccessfulRequests: true,
   standardHeaders: true,
   legacyHeaders: false,
   message: { success: false, message: 'Too many login attempts. Please try again later.' }
@@ -39,7 +42,10 @@ const REGISTRATION_NUMBER_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{2,39}$/;
 
 // Hash compared against when the account does not exist, so response time does
 // not reveal whether a registration number is registered.
-const DUMMY_PASSWORD_HASH = bcrypt.hashSync('timing-equalisation-only', 10);
+// The dummy hash must use the same cost as real hashes or the faster response
+// would still reveal that an account does not exist.
+const BCRYPT_COST = 12;
+const DUMMY_PASSWORD_HASH = bcrypt.hashSync('timing-equalisation-only', BCRYPT_COST);
 
 function sendValidationErrors(req, res) {
   const errors = validationResult(req);
@@ -111,24 +117,49 @@ router.post('/google-login', loginLimiter, async (req, res, next) => {
       });
     }
 
-    // Check if user exists in Firestore
-    const usersSnapshot = await db.collection('users').where('email', '==', email).limit(1).get();
+    // Match on the exact address first, then the lower-cased one (registration
+    // lower-cases emails; rows written by other paths may not be).
+    let usersSnapshot = await db.collection('users').where('email', '==', email).limit(1).get();
+    const lowerEmail = String(email).trim().toLowerCase();
+    if (usersSnapshot.empty && lowerEmail !== email) {
+      usersSnapshot = await db.collection('users').where('email', '==', lowerEmail).limit(1).get();
+    }
+
+    let existingDoc = usersSnapshot.empty ? null : usersSnapshot.docs[0];
+
+    // The Firebase uid doubles as the document id for accounts created through
+    // this app. Never create over a document that already exists: that would
+    // reset the role, re-activate a deactivated user and wipe the credentials.
+    if (!existingDoc && isValidDocId(uid)) {
+      const uidDoc = await db.collection('users').doc(uid).get();
+      if (uidDoc.exists) existingDoc = uidDoc;
+    }
 
     let user;
     let userId;
     let isNewUser = false;
     let needsPortalConnection = false;
 
-    if (usersSnapshot.empty) {
+    if (!existingDoc) {
+      // An unverified address proves nothing about ownership, so it cannot
+      // create an account that later email-based linking would trust.
+      if (decodedToken.email_verified !== true) {
+        return res.status(401).json({
+          success: false,
+          message: 'The Google account email is not verified, so it cannot be used to sign in.'
+        });
+      }
+
       // New user - create account and go directly to dashboard
       // Portal fetching is suspended - users go straight to dashboard
       isNewUser = true;
       needsPortalConnection = false; // Disabled: Portal connection page is suspended
-      
+
       userId = uid; // Use Firebase UID as ID
       const newUser = {
         name: name || 'Google User',
-        email,
+        email: lowerEmail,
+        email_verified: true,
         role: 'student', // Default role
         profile_picture: picture || null,
         is_active: true,
@@ -141,11 +172,22 @@ router.post('/google-login', loginLimiter, async (req, res, next) => {
         profile: null
       };
 
-      await db.collection('users').doc(userId).set(newUser);
-      user = newUser;
-      user.id = userId;
-    } else {
-      const userDoc = usersSnapshot.docs[0];
+      try {
+        await db.collection('users').doc(userId).create(newUser);
+        user = newUser;
+        user.id = userId;
+      } catch (createError) {
+        // Lost a race with a concurrent first sign-in: fall through as existing.
+        if (!(createError?.code === 6 || /ALREADY_EXISTS/i.test(createError?.message || ''))) {
+          throw createError;
+        }
+        isNewUser = false;
+        existingDoc = await db.collection('users').doc(userId).get();
+      }
+    }
+
+    if (existingDoc) {
+      const userDoc = existingDoc;
       user = userDoc.data();
       user.id = userDoc.id;
 
@@ -174,17 +216,34 @@ router.post('/google-login', loginLimiter, async (req, res, next) => {
       }
 
       // Portal fetching is suspended - all users go directly to dashboard
-      // Commented out portal connection check:
-      // if (!user.portalConnected) {
-      //   needsPortalConnection = true;
-      // }
       needsPortalConnection = false; // Always go to dashboard
 
-      // Update last login
-      await userDoc.ref.update({ last_login: new Date() });
+      const update = { last_login: new Date() };
+
+      // Open self-registration never verifies the email. If this account was
+      // registered that way (email_verified === false), whoever registered it
+      // knows its password and may hold live sessions, while Google has now
+      // proven the real owner of the address. Hand the account to that owner:
+      // drop the password and revoke every session issued before this sign-in.
+      if (user.email_verified === false) {
+        update.email_verified = true;
+        update.password = null;
+        update.password_hash = null;
+        // Just before the current second, so the session issued below (whose
+        // iat is this second) is not itself treated as revoked.
+        update.sessions_revoked_at = new Date(Math.floor(Date.now() / 1000) * 1000 - 1).toISOString();
+        user.email_verified = true;
+        user.sessions_revoked_at = update.sessions_revoked_at;
+      } else if (user.email_verified === undefined) {
+        update.email_verified = true;
+      }
+
+      await userDoc.ref.update(update);
+      if (update.sessions_revoked_at) invalidateLiveUser(user.id);
     }
 
     delete user.password;
+    delete user.password_hash;
 
     res.json({
       success: true,
@@ -379,7 +438,7 @@ router.post('/register-student', registerLimiter, [
       return res.status(409).json({ success: false, message: 'An account with this email already exists' });
     }
 
-    const hashedPassword = await bcrypt.hash(password, 12);
+    const hashedPassword = await bcrypt.hash(password, BCRYPT_COST);
 
     const parsedYear = Number.parseInt(year, 10);
     const newUser = {
@@ -392,6 +451,9 @@ router.post('/register-student', registerLimiter, [
       section: section || null,
       role: 'student',
       is_active: true,
+      // Open registration does not verify the address; Google sign-in later
+      // hands the account to the verified owner (see /google-login).
+      email_verified: false,
       created_at: new Date(),
       last_login: null
     };
@@ -492,12 +554,13 @@ router.post('/register-teacher', registerLimiter, [
       name,
       registration_number,
       email,
-      password: await bcrypt.hash(password, 12),
+      password: await bcrypt.hash(password, BCRYPT_COST),
       department,
       year: null,
       section: null,
       role: 'teacher',
       is_active: false,
+      email_verified: false,
       approval_status: 'pending',
       created_at: new Date(),
       last_login: null
@@ -664,6 +727,26 @@ router.post('/logout-all', authMiddleware, async (req, res, next) => {
       message: 'Signed out of all devices. Please sign in again.',
       data: { revokedAt }
     });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * POST /api/auth/logout
+ * End this user's sessions server-side. The web client calls this on sign-out;
+ * previously the route did not exist, so a copied token stayed valid until it
+ * expired. Best effort: the client signs out locally either way.
+ */
+router.post('/logout', authMiddleware, async (req, res, next) => {
+  try {
+    if (!isFirebaseAdminReady || !isValidDocId(req.user.id)) {
+      // Demo / unavailable backend: nothing server-side to revoke.
+      return res.json({ success: true, message: 'Signed out' });
+    }
+
+    await revokeUserSessions(req.user.id);
+    res.json({ success: true, message: 'Signed out' });
   } catch (error) {
     next(error);
   }

@@ -4,6 +4,7 @@ const bcrypt = require('bcrypt');
 const { authMiddleware } = require('../middleware/auth');
 const { updateRecord, getRecord } = require('../services/firebase-data.service');
 const { revokeUserSessions } = require('../services/session-guard.service');
+const { setFirebaseAuthPassword, revokeFirebaseRefreshTokens } = require('../services/firebase-auth-sync.service');
 
 const MIN_PASSWORD_LENGTH = 8;
 const MAX_PASSWORD_LENGTH = 128;
@@ -77,7 +78,8 @@ router.put('/password', authMiddleware, async (req, res, next) => {
 
     const isMatch = await bcrypt.compare(typeof currentPassword === 'string' ? currentPassword : '', storedHash);
     if (!isMatch) {
-      return res.status(401).json({ success: false, message: 'Current password is incorrect' });
+      // Not 401: that code means "your session expired" to the web client and would sign the user out.
+      return res.status(400).json({ success: false, message: 'Current password is incorrect' });
     }
 
     if (await bcrypt.compare(newPassword, storedHash)) {
@@ -90,6 +92,10 @@ router.put('/password', authMiddleware, async (req, res, next) => {
     // A password change must end every other session (a stolen token should not
     // survive it). The caller signs in again with the new password.
     const revokedAt = await revokeUserSessions(req.user.id);
+
+    // The Firebase Auth credential (if any) must not keep the old password alive.
+    await setFirebaseAuthPassword(req.user.id, newPassword);
+    await revokeFirebaseRefreshTokens(req.user.id);
 
     res.json({
       success: true,

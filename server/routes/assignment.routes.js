@@ -10,6 +10,8 @@ const {
   updateRecord,
   isValidDocId
 } = require('../services/firebase-data.service');
+const { scopeViolation } = require('../utils/teacher-scope.util');
+const { compositeDocId, isAlreadyExists } = require('../utils/doc-id.util');
 const { emitToClass, emitToUser } = require('../socket/socket');
 const notificationService = require('../services/notification.service');
 const { recordAudit } = require('../services/audit.service');
@@ -128,7 +130,12 @@ function canManage(user, assignment) {
  */
 function hasValidCronSecret(req) {
   const expected = process.env.CRON_SECRET;
-  const provided = req.headers['x-cron-secret'];
+  // Vercel Cron authenticates as `Authorization: Bearer $CRON_SECRET`; other
+  // schedulers send the dedicated header.
+  const bearer = typeof req.headers.authorization === 'string' && req.headers.authorization.startsWith('Bearer ')
+    ? req.headers.authorization.slice(7)
+    : null;
+  const provided = req.headers['x-cron-secret'] || bearer;
   if (!expected || typeof provided !== 'string') return false;
 
   const left = Buffer.from(expected);
@@ -151,6 +158,10 @@ router.post('/', authMiddleware, roleMiddleware('teacher', 'admin'), async (req,
     }
     if (!department) {
       return res.status(400).json({ success: false, message: 'department is required' });
+    }
+    const violation = scopeViolation(req.user, department);
+    if (violation) {
+      return res.status(violation.status).json({ success: false, message: violation.message });
     }
     if (year === null) {
       return res.status(400).json({ success: false, message: 'year must be a whole number between 1 and 6' });
@@ -304,6 +315,20 @@ router.get('/my-assignments', authMiddleware, roleMiddleware('student'), async (
   }
 });
 
+// Vercel Cron only issues GET requests. A state-changing GET is limited to callers
+// holding the cron secret (never a browser session, which could be driven by a
+// cross-site request).
+router.get('/reminders/run', async (req, res, next) => {
+  if (!hasValidCronSecret(req)) {
+    return res.status(401).json({ success: false, message: 'A valid cron secret is required' });
+  }
+  try {
+    res.json({ success: true, data: await runDueSoonReminders({}) });
+  } catch (error) {
+    next(error);
+  }
+});
+
 // Send "due soon" reminders now (admin, or an external scheduler with CRON_SECRET)
 router.post('/reminders/run', (req, res, next) => {
   if (hasValidCronSecret(req)) return next();
@@ -330,12 +355,14 @@ router.get('/statistics', authMiddleware, roleMiddleware('student'), async (req,
   try {
     const userId = req.user.id;
     const year = parseYear(req.user.year);
-    const assignments = (!req.user.department || year === null) ? [] : await listRecords('assignments', {
+    const classAssignments = (!req.user.department || year === null) ? [] : await listRecords('assignments', {
       filters: [
         { field: 'department', value: req.user.department },
         { field: 'year', op: 'in', value: yearVariants(year) }
       ]
     });
+    // Same visibility as the student's assignment list: closed ones are not counted.
+    const assignments = classAssignments.filter((assignment) => assignment.is_active !== false);
     const allSubmissions = await listRecords('assignment_submissions', {
       filters: [{ field: 'student_id', value: userId }]
     });
@@ -619,7 +646,14 @@ router.post('/:id/submit', authMiddleware, roleMiddleware('student'), async (req
     if (existing) {
       await updateRecord('assignment_submissions', existing.id, payload);
     } else {
-      await createRecord('assignment_submissions', payload);
+      // One submission per (assignment, student) even if the form is submitted twice at once.
+      const submissionId = compositeDocId('sub', assignment.id, req.user.id);
+      try {
+        await createRecord('assignment_submissions', payload, { id: submissionId, exclusive: true });
+      } catch (createError) {
+        if (!isAlreadyExists(createError)) throw createError;
+        await updateRecord('assignment_submissions', submissionId, payload);
+      }
     }
 
     res.json({
@@ -775,6 +809,19 @@ router.post('/:id/answer-key', authMiddleware, roleMiddleware('teacher', 'admin'
       return res.status(400).json({ success: false, message: 'answerKey array is required' });
     }
 
+    // An entry with no correctAnswer can never be graded: it used to match every
+    // unanswered question (String(undefined) === String(undefined)).
+    const malformed = answerKey.findIndex((entry) => !entry || typeof entry !== 'object'
+      || entry.questionId === undefined || entry.questionId === null || entry.questionId === ''
+      || entry.correctAnswer === undefined || entry.correctAnswer === null || entry.correctAnswer === ''
+      || !Number.isFinite(Number(entry.points ?? 0)) || Number(entry.points ?? 0) < 0);
+    if (malformed !== -1) {
+      return res.status(400).json({
+        success: false,
+        message: `answerKey entry ${malformed + 1} needs a questionId, a correctAnswer and non-negative points`
+      });
+    }
+
     await updateRecord('assignment_answer_keys', assignment.id, {
       assignment_id: assignment.id,
       answer_key: answerKey,
@@ -816,6 +863,7 @@ router.post('/:id/auto-grade', authMiddleware, roleMiddleware('teacher', 'admin'
 
     let graded = 0;
     let skippedManual = 0;
+    let skippedNoAnswers = 0;
     for (const submission of submissions) {
       const manuallyGraded = submission.status === 'graded' && !(submission.feedback && submission.feedback.auto);
       if (manuallyGraded && !overwriteManual) {
@@ -824,11 +872,20 @@ router.post('/:id/auto-grade', authMiddleware, roleMiddleware('teacher', 'admin'
       }
 
       const answers = normalizeSubmissionAnswers(submission.submission_answers) || {};
+      // A written / file submission carries no per-question answers. Grading it 0
+      // here would lock it (ALREADY_GRADED) before a teacher ever read it.
+      if (Object.keys(answers).length === 0) {
+        skippedNoAnswers += 1;
+        continue;
+      }
       let score = 0;
       const results = [];
 
       for (const question of key.answer_key || []) {
-        const correct = String(answers[question.questionId]) === String(question.correctAnswer);
+        const given = answers[question.questionId];
+        const correct = given !== undefined && given !== null
+          && question.correctAnswer !== undefined && question.correctAnswer !== null
+          && String(given) === String(question.correctAnswer);
         if (correct) {
           score += toNumber(question.points, 0);
         }
@@ -860,10 +917,15 @@ router.post('/:id/auto-grade', authMiddleware, roleMiddleware('teacher', 'admin'
       entityType: 'assignment',
       entityId: assignment.id,
       summary: `${assignment.title}: ${graded} graded, ${skippedManual} manual grades kept`,
-      metadata: { graded, skippedManual, overwriteManual }
+      metadata: { graded, skippedManual, skippedNoAnswers, overwriteManual }
     });
 
-    res.json({ success: true, message: 'Auto-grading complete', data: { graded, skippedManual } });
+    res.json({
+      success: true,
+      message: 'Auto-grading complete',
+      // skippedNoAnswers only appears when there were written submissions to leave for manual grading.
+      data: { graded, skippedManual, ...(skippedNoAnswers > 0 ? { skippedNoAnswers } : {}) }
+    });
   } catch (error) {
     next(error);
   }

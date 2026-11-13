@@ -6,6 +6,8 @@
 
 class Chatbot {
     constructor() {
+        // chatbot.css keeps the panel closed/hidden unless <html> has the `js` class.
+        document.documentElement.classList.add('js');
         this.isOpen = false;
         this.isLoading = false;
         this.messages = [];
@@ -716,7 +718,11 @@ class Chatbot {
 
     isGreeting(message) {
         const greetings = ['hi', 'hello', 'hey', 'good morning', 'good afternoon', 'good evening', 'howdy', 'hola', 'namaste'];
-        return greetings.some(g => message.includes(g) || message === g);
+        // Whole words only: a plain substring test made "hi" match machine, which,
+        // this and history, so "what is machine learning" got a canned "Hello!"
+        // instead of an answer.
+        const text = String(message || '').toLowerCase();
+        return greetings.some(g => new RegExp(`(^|[^a-z])${g}([^a-z]|$)`).test(text));
     }
 
     /**
@@ -763,7 +769,9 @@ class Chatbot {
             /simultaneous/i,
             /binomial/i,
             /permutation|combination/i,
-            /sin|cos|tan|cosec|sec|cot/i,
+            // Whole words: unanchored, "sec" matched section/second and "tan" matched
+            // instance, sending ordinary website questions to the maths solver.
+            /\b(sin|cos|tan|cosec|sec|cot)\b/i,
             /arithmetic|geometric/i
         ];
         

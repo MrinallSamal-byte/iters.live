@@ -35,121 +35,6 @@
         };
     }
 
-    // Sample events data
-    const sampleEvents = [
-        {
-            id: 1,
-            title: 'Inter-College Coding Competition',
-            category: 'competition',
-            icon: '',
-            date: '2025-10-15',
-            time: '10:00 AM',
-            venue: 'Computer Lab 1',
-            description: 'Showcase your coding skills in this exciting competition with prizes worth ₹50,000!',
-            participants: 145,
-            max_participants: 200,
-            organizer: 'CSE Department',
-            registration_open: true
-        },
-        {
-            id: 2,
-            title: 'Annual Cultural Fest 2025',
-            category: 'cultural',
-            icon: '',
-            date: '2025-10-20',
-            time: '5:00 PM',
-            venue: 'Main Auditorium',
-            description: 'Join us for three days of music, dance, drama, and entertainment!',
-            participants: 523,
-            max_participants: 1000,
-            organizer: 'Cultural Committee',
-            registration_open: true
-        },
-        {
-            id: 3,
-            title: 'Web Development Workshop',
-            category: 'workshop',
-            icon: '',
-            date: '2025-10-12',
-            time: '2:00 PM',
-            venue: 'Seminar Hall',
-            description: 'Learn modern web development with React, Node.js, and MongoDB from industry experts.',
-            participants: 89,
-            max_participants: 100,
-            organizer: 'Tech Club',
-            registration_open: true
-        },
-        {
-            id: 4,
-            title: 'AI & Machine Learning Seminar',
-            category: 'seminar',
-            icon: '',
-            date: '2025-10-18',
-            time: '11:00 AM',
-            venue: 'Conference Room',
-            description: 'Explore the latest trends in AI and ML with guest speakers from top tech companies.',
-            participants: 234,
-            max_participants: 300,
-            organizer: 'AI Research Lab',
-            registration_open: true
-        },
-        {
-            id: 5,
-            title: 'Cricket Tournament 2025',
-            category: 'sports',
-            icon: '',
-            date: '2025-10-25',
-            time: '7:00 AM',
-            venue: 'Sports Ground',
-            description: 'Annual inter-department cricket tournament. Form your teams and compete!',
-            participants: 176,
-            max_participants: 200,
-            organizer: 'Sports Committee',
-            registration_open: true
-        },
-        {
-            id: 6,
-            title: 'Hackathon 24 Hours',
-            category: 'technical',
-            icon: '',
-            date: '2025-11-01',
-            time: '9:00 AM',
-            venue: 'Tech Park',
-            description: '24-hour hackathon to build innovative solutions. Prizes worth ₹1,00,000!',
-            participants: 67,
-            max_participants: 150,
-            organizer: 'Innovation Cell',
-            registration_open: true
-        },
-        {
-            id: 7,
-            title: 'Photography Exhibition',
-            category: 'cultural',
-            icon: '',
-            date: '2025-10-22',
-            time: '10:00 AM',
-            venue: 'Art Gallery',
-            description: 'Display your photography skills and view amazing work from fellow students.',
-            participants: 45,
-            max_participants: 100,
-            organizer: 'Photography Club',
-            registration_open: true
-        },
-        {
-            id: 8,
-            title: 'Career Guidance Seminar',
-            category: 'seminar',
-            icon: '',
-            date: '2025-10-14',
-            time: '3:00 PM',
-            venue: 'Auditorium',
-            description: 'Get insights into career paths, interview tips, and placement preparation.',
-            participants: 312,
-            max_participants: 500,
-            organizer: 'Placement Cell',
-            registration_open: true
-        }
-    ];
 
     async function init() {
         await Promise.all([loadUserData(), loadEvents()]);
@@ -209,12 +94,10 @@
                 registeredEvents = new Set(allEvents.filter(e => e.is_registered).map(e => String(e.id)));
             }
         } catch (error) {
-            console.log('Using sample data');
-        }
-
-        // Use sample data for demonstration
-        if (allEvents.length === 0) {
-            allEvents = sampleEvents;
+            // Sample events used to appear here (dated 2025, with ids the server does
+            // not know), and registering for one failed with "Event not found".
+            console.error('Could not load events:', error);
+            if (window.APP && window.APP.showToast) window.APP.showToast('Could not load events. Please try again later.', 'error');
         }
 
         displayEvents();

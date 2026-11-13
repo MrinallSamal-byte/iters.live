@@ -9,11 +9,14 @@ const profileController = require('../controllers/profile.controller');
 const { verifyToken } = require('../middleware/auth');
 const { avatarUpload, handleMulterError } = require('../config/multer');
 const rateLimit = require('express-rate-limit');
+const { rateLimitKey } = require('../middleware/request-context');
 
 // Rate limiter for photo uploads (5 uploads per 15 minutes)
 const uploadLimiter = rateLimit({
     windowMs: 15 * 60 * 1000, // 15 minutes
     max: 5,
+    // Per signed-in user, not per IP: many students share one campus address.
+    keyGenerator: rateLimitKey,
     message: {
         success: false,
         error: 'Too many upload attempts. Please try again later.'

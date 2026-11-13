@@ -53,6 +53,7 @@ const urlRouter = require('./utils/url-router.util');
 
 // Import middleware
 const errorHandler = require('./middleware/errorHandler');
+const apiJsonDefault = require('./middleware/api-json-default');
 const { initializeSocket } = require('./socket/socket');
 
 const app = express();
@@ -131,7 +132,7 @@ function maybeRedirectToEncodedRoute(req, res, targetPath) {
 // hold WebSocket connections; the no-op shim keeps io.emit() calls safe)
 const io = IS_SERVERLESS ? createNoopIo() : socketIo(server, {
   cors: {
-    origin: process.env.SOCKET_CORS_ORIGIN || 'http://localhost:3000',
+    origin: process.env.SOCKET_CORS_ORIGIN || process.env.CLIENT_URL || 'http://localhost:3000',
     methods: ['GET', 'POST'],
     credentials: true
   }
@@ -155,9 +156,15 @@ app.use(helmet({
 }));
 
 // CORS configuration
-const corsWhitelist = (process.env.CORS_WHITELIST || '')
-  .split(',')
-  .map((entry) => entry.trim())
+// Operator-configured origins only (no pattern matching on third-party hosts):
+// CORS_WHITELIST plus the single-origin settings render.yaml / .env.example use.
+const corsWhitelist = [
+  ...(process.env.CORS_WHITELIST || '').split(','),
+  process.env.CLIENT_URL,
+  process.env.FRONTEND_URL,
+  process.env.SOCKET_CORS_ORIGIN
+]
+  .map((entry) => (entry || '').trim().replace(/\/+$/, ''))
   .filter(Boolean);
 app.use(cors({
   origin: function (origin, callback) {
@@ -198,6 +205,8 @@ const limiter = rateLimit({
   windowMs: parseInt(process.env.RATE_LIMIT_WINDOW_MS) || 15 * 60 * 1000,
   max: parseInt(process.env.RATE_LIMIT_MAX_REQUESTS) || 600,
   keyGenerator: rateLimitKey,
+  // Liveness/readiness probes must never be throttled.
+  skip: (req) => req.path === '/health' || req.path.startsWith('/health/'),
   standardHeaders: true,
   legacyHeaders: false,
   message: { success: false, message: 'Too many requests. Please wait a moment and try again.' }
@@ -210,10 +219,7 @@ app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: true, limit: '2mb' }));
 
 // Ensure all API responses are JSON
-app.use('/api', (req, res, next) => {
-  res.setHeader('Content-Type', 'application/json');
-  next();
-});
+app.use('/api', apiJsonDefault);
 
 // Compression middleware
 app.use(compression());
@@ -317,7 +323,9 @@ app.use('/assets', assetsLimiter, express.static(path.join(__dirname, '../client
 // Rate limiter for static file routes
 const staticFileLimiter = rateLimit({
   windowMs: 1 * 60 * 1000, // 1 minute
-  max: 200, // 200 requests per minute per IP
+  // Page views carry no session header, so this is per IP; many students share one
+  // campus address, so the budget has to cover ordinary browsing.
+  max: 600,
   message: 'Too many requests, please try again later.'
 });
 

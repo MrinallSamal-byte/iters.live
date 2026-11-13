@@ -21,7 +21,7 @@
     "seed:full": "npm run seed:comprehensive",
     "seed:profile": "node server/seed/seed-profile.js",
     "seed:quick": "node server/seed/seed.js",
-    "migrate:profile": "node -e \"const fs = require('fs'); const path = require('path'); const sql = fs.readFileSync(path.join(__dirname, 'server/database/migrations/create-profile-tables.sql'), 'utf8'); console.log('Run this SQL in your MySQL client:\\n\\n' + sql);\"",
+    "seed:firebase": "node server/scripts/seed-firebase.js",
     "migrate:security": "node server/scripts/migrate-security.js",
     "migrate:performance": "node server/scripts/migrate-performance.js",
     "migrate:teacher": "node server/scripts/print-migration-sql.js",
@@ -43,7 +43,6 @@
     "build:android": "node scripts/build-android.js",
     "docker:up": "docker-compose up --build",
     "docker:down": "docker-compose down",
-    "backup": "node server/scripts/backup.js",
     "pm2:start": "pm2 start ecosystem.config.js",
     "pm2:stop": "pm2 stop ecosystem.config.js"
   },

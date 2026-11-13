@@ -76,7 +76,10 @@ const updateProfile = async (req, res) => {
         const userId = req.user.id;
         const { phone, bio, skills, social_links } = req.body;
 
-        if (phone !== undefined && (typeof phone !== 'string' || !PHONE_REGEX.test(phone))) {
+        // The phone field is optional in the UI and sent as '' when empty: that
+        // clears the stored value instead of failing the whole save.
+        const clearPhone = phone === '' || phone === null;
+        if (phone !== undefined && !clearPhone && (typeof phone !== 'string' || !PHONE_REGEX.test(phone))) {
             return res.status(400).json({
                 success: false,
                 error: 'Invalid phone: must be a string of up to 20 digits, optionally starting with +, with spaces or dashes allowed'
@@ -139,7 +142,7 @@ const updateProfile = async (req, res) => {
         }
 
         const updateData = {};
-        if (phone !== undefined) updateData.phone_number = phone;
+        if (phone !== undefined) updateData.phone_number = clearPhone ? null : phone;
         if (bio !== undefined) updateData.bio = bio;
         if (skills !== undefined) updateData.skills = normalizedSkills;
         if (social_links !== undefined) updateData.social_links = social_links;

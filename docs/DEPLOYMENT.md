@@ -83,17 +83,16 @@ The Dockerfile installs Chromium with system dependencies during the image build
 
 ## 3. Docker Compose
 
-`docker-compose.yml` starts three services:
+`docker-compose.yml` starts two services. The app stores its data in Firebase (Firestore), so there is no database container:
 
 | Service | Image | Notes |
 | --- | --- | --- |
-| `mysql` | `mysql:8.0` | Root password/database from `DB_PASSWORD`/`DB_NAME`; runs `server/database/init.sql` on first start; data in the `mysql_data` volume |
-| `app` | built from `Dockerfile` | Node 20 image with Chromium installed via Playwright; exposes `${PORT:-5000}`; mounts `./uploads`, `./backups`, `./logs`; waits for MySQL health check |
-| `nginx` | `nginx:alpine` | Serves ports 80/443 using `nginx/nginx.conf`; serves `client/` statically and `uploads/` directly |
+| `app` | built from `Dockerfile` | Node 20 image with Chromium installed via Playwright; listens on 5000 inside the container (`PORT` is set so the image healthcheck probes the right port); reads `.env`; mounts `./uploads`, `./backups`, `./logs` |
+| `nginx` | `nginx:alpine` | Port 80 only (no TLS listener); serves `/css`, `/js`, `/assets` and avatars directly and proxies pages, `/api` and `/socket.io` to the app |
 
 ### Steps
 
-1. Provide required env vars (compose reads them from your shell or an `.env` file): `JWT_SECRET`, `JWT_REFRESH_SECRET`, plus any Firebase/AI/SOA variables you need. Compose passes only `DB_*` and JWT vars into the app container by default — extend the `environment:` block if you need more.
+1. Create a `.env` file (copy `.env.example`) with `JWT_SECRET`, your Firebase credentials (`FIREBASE_SERVICE_ACCOUNT` or the `FIREBASE_*` trio) and any AI/SOA variables. The whole file is passed to the app container. Set `CLIENT_URL` to the public URL if it is not `http://localhost`.
 2. Start:
 
    ```bash

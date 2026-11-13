@@ -1778,10 +1778,15 @@ async function persistPortalDataForUser({ userId, registrationNumber, normalized
     }
   }
 
-  keys.forEach((key) => {
-    const existing = localPortalStore.get(key) || {};
-    localPortalStore.set(key, { ...existing, ...updateData });
-  });
+  // The in-process store is the fallback for when nothing durable took the write.
+  // Keeping a full copy of every import for the life of the process as well made it
+  // grow without bound (and it is only ever read when Firestore has no document).
+  if (firestoreWriteCount === 0) {
+    keys.forEach((key) => {
+      const existing = localPortalStore.get(key) || {};
+      localPortalStore.set(key, { ...existing, ...updateData });
+    });
+  }
 
   if (sqlConfigured && !sqlWriteSucceeded && !isFirebaseAdminReady) {
     const persistenceError = new Error('SOA portal data could not be saved to SQL storage.');
@@ -1842,20 +1847,24 @@ async function disconnectPortalForUser({ userId, registrationNumber }) {
     // Fall back to Firestore and in-memory cache below.
   }
 
+  let persistedDurably = false;
   if (isFirebaseAdminReady) {
     for (const key of primaryKey ? [primaryKey] : []) {
       try {
         await db.collection('users').doc(key).set(updateData, { merge: true });
+        persistedDurably = true;
       } catch (_) {
         // Fall back to local store below.
       }
     }
   }
 
-  keys.forEach((key) => {
-    const existing = localPortalStore.get(key) || {};
-    localPortalStore.set(key, { ...existing, ...updateData });
-  });
+  if (!persistedDurably) {
+    keys.forEach((key) => {
+      const existing = localPortalStore.get(key) || {};
+      localPortalStore.set(key, { ...existing, ...updateData });
+    });
+  }
 
   const snapshot = await getPortalSnapshotForUser({ userId, registrationNumber });
   return snapshot;

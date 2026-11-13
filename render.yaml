@@ -16,8 +16,10 @@ services:
         sync: false
       - key: JWT_REFRESH_SECRET
         generateValue: true
+      # The web client has no token-refresh flow, so a short expiry logs active users out
+      # mid-session. Inactivity is already enforced separately (20 minutes).
       - key: JWT_EXPIRE
-        value: 1h
+        value: 8h
       # Client origin used for links/emails and Socket.IO CORS fallback
       - key: CLIENT_URL
         value: https://iters.live

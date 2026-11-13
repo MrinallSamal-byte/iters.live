@@ -78,8 +78,10 @@ router.get('/papers', verifyToken, async (req, res) => {
 
     const sorted = sortPapers(papers, sortBy);
 
-    const pageNum = toNumber(page, 1);
-    const limitNum = toNumber(limit, 10);
+    // Clamp paging: limit=0 gave totalPages Infinity and a negative page or limit
+    // sliced with negative offsets, returning the wrong rows.
+    const pageNum = Math.max(1, Math.floor(toNumber(page, 1)) || 1);
+    const limitNum = Math.min(100, Math.max(1, Math.floor(toNumber(limit, 10)) || 10));
     const offset = (pageNum - 1) * limitNum;
     const pagePapers = sorted.slice(offset, offset + limitNum);
 

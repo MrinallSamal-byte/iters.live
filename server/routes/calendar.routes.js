@@ -1,4 +1,5 @@
 const express = require('express');
+const { istDateTimeToMs } = require('../utils/date.util');
 const router = express.Router();
 const crypto = require('crypto');
 const { authMiddleware } = require('../middleware/auth');
@@ -299,11 +300,8 @@ router.get('/', feedAuth, async (req, res, next) => {
     try {
       const events = await loadEvents();
       for (const event of events) {
-        const timeMatch = /^(\d{1,2}:\d{2})/.exec(String(event.event_time || ''));
-        const timestamp = Date.parse(timeMatch && event.event_date
-          ? `${event.event_date}T${timeMatch[1]}:00`
-          : event.event_date || '');
-        if (Number.isNaN(timestamp)) continue;
+        const timestamp = istDateTimeToMs(event.event_date, event.event_time);
+        if (timestamp === null) continue;
         eventLines.push(...buildSingleEvent(
           `event:${event.id}`,
           event.title || 'Event',

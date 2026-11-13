@@ -1442,6 +1442,19 @@ async function createSessionAndGetCaptcha(options = {}) {
         console.log(`[SOA Scraper] Creating new session: ${sessionId}`);
 
         await cleanupExpiredSessions();
+
+        // One live browser session per user: asking for a new CAPTCHA replaces the
+        // previous attempt. Otherwise one student reloading the page (or refreshing
+        // CAPTCHAs, which resets the idle clock) could hold the whole small pool and
+        // lock everyone else out with "busy".
+        if (userId) {
+            for (const [existingId, existing] of Array.from(activeSessions.entries())) {
+                if (existing.userId === userId) {
+                    await closeSession(existingId, { userId });
+                }
+            }
+        }
+
         const sessionCapacity = getSessionCapacitySnapshot();
         if (!sessionCapacity.hasCapacity) {
             return {

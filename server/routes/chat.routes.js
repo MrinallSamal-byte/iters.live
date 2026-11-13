@@ -10,12 +10,19 @@ const express = require('express');
 const router = express.Router();
 const { authMiddleware } = require('../middleware/auth');
 const ChatService = require('../services/chat.service');
+const { getChatService: getSocketChatService } = require('../socket/socket');
 
-// Standalone service instance for REST usage; on a normal server the
-// socket-bound instance (server/socket/socket.js) handles live events and
-// this one only touches the database + emits through the shared io (no-op
-// when sockets are unavailable).
-const chatService = new ChatService(null);
+// On a normal server REST calls go through the socket-bound service, so messages
+// sent over REST are broadcast to connected clients and online users are not sent
+// offline notifications. Only where Socket.IO does not exist (Vercel serverless)
+// does a standalone instance take over; its broadcasts are no-ops there.
+let standaloneChatService = null;
+function getChatService() {
+  const socketService = getSocketChatService();
+  if (socketService) return socketService;
+  if (!standaloneChatService) standaloneChatService = new ChatService(null);
+  return standaloneChatService;
+}
 
 /**
  * GET /api/chat/groups/:groupId/messages
@@ -24,7 +31,7 @@ const chatService = new ChatService(null);
 router.get('/groups/:groupId/messages', authMiddleware, async (req, res) => {
   try {
     const limit = Math.min(parseInt(req.query.limit) || 50, 100);
-    const messages = await chatService.getRecentMessages(req.params.groupId, limit, req.user.id);
+    const messages = await getChatService().getRecentMessages(req.params.groupId, limit, req.user.id);
     res.json({ success: true, messages });
   } catch (error) {
     console.error('Error fetching chat messages:', error);
@@ -48,7 +55,7 @@ router.post('/groups/:groupId/messages', authMiddleware, async (req, res) => {
       return res.status(400).json({ success: false, message: 'Message cannot be empty' });
     }
 
-    const messageData = await chatService.sendMessage({
+    const messageData = await getChatService().sendMessage({
       groupId,
       userId: req.user.id,
       message: String(message),
@@ -80,7 +87,7 @@ router.put('/messages/:messageId', authMiddleware, async (req, res) => {
       return res.status(400).json({ success: false, message: 'Message cannot be empty' });
     }
 
-    await chatService.editMessage({
+    await getChatService().editMessage({
       messageId: req.params.messageId,
       userId: req.user.id,
       newMessage: String(newMessage)
@@ -103,7 +110,7 @@ router.put('/messages/:messageId', authMiddleware, async (req, res) => {
  */
 router.delete('/messages/:messageId', authMiddleware, async (req, res) => {
   try {
-    await chatService.deleteMessage({
+    await getChatService().deleteMessage({
       messageId: req.params.messageId,
       userId: req.user.id
     });

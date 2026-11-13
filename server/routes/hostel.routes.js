@@ -1,4 +1,5 @@
 const express = require('express');
+const { todayInIst } = require('../utils/date.util');
 const router = express.Router();
 const { listRecords } = require('../services/firebase-data.service');
 
@@ -22,7 +23,7 @@ function sortMenu(items = []) {
 
 router.get('/menu', async (req, res, next) => {
   try {
-    const targetDate = req.query.date || new Date().toISOString().split('T')[0];
+    const targetDate = req.query.date || todayInIst();
     const menu = await listRecords('hostel_menu', {
       filters: [{ field: 'date', value: targetDate }]
     });
@@ -34,13 +35,9 @@ router.get('/menu', async (req, res, next) => {
 
 router.get('/menu/week', async (req, res, next) => {
   try {
-    const today = new Date();
-    const weekLater = new Date(today);
-    weekLater.setDate(weekLater.getDate() + 7);
-
     const menu = await listRecords('hostel_menu');
-    const start = today.toISOString().split('T')[0];
-    const end = weekLater.toISOString().split('T')[0];
+    const start = todayInIst();
+    const end = todayInIst(7);
 
     res.json({
       success: true,

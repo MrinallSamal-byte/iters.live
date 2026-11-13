@@ -16,6 +16,8 @@ const {
   listRecords,
   isValidDocId
 } = require('../services/firebase-data.service');
+const { scopeViolation } = require('../utils/teacher-scope.util');
+const { compositeDocId, isAlreadyExists } = require('../utils/doc-id.util');
 const { emitToUser } = require('../socket/socket');
 const notificationService = require('../services/notification.service');
 const { recordAudit } = require('../services/audit.service');
@@ -142,7 +144,12 @@ function creditsOf(record) {
 }
 
 async function invalidateMarksCaches(studentId) {
-  cacheService.invalidateMarks(studentId);
+  try {
+    // Awaited so a read right after this write cannot be served the stale copy.
+    await cacheService.invalidateMarks(studentId);
+  } catch (error) {
+    console.warn('Marks cache invalidation failed:', error.message);
+  }
   try {
     await cacheService.invalidateAnalytics();
   } catch (error) {
@@ -276,17 +283,21 @@ router.post('/upload', authMiddleware, roleMiddleware('teacher', 'admin'), async
   try {
     const {
       student_id,
-      subject,
-      exam_type,
+      subject: rawSubject,
+      exam_type: rawExamType,
       marks_obtained,
       total_marks,
       exam_date,
       remarks,
       semester
     } = req.body;
+    // upload-bulk trims these; without it " Maths" and "Maths" were two different
+    // subjects for the same exam and escaped the duplicate check.
+    const subject = typeof rawSubject === 'string' ? rawSubject.trim() : rawSubject;
+    const exam_type = typeof rawExamType === 'string' ? rawExamType.trim() : rawExamType;
 
     // --- Validation ---
-    if (!student_id || !subject || !exam_type) {
+    if (!student_id || !subject || !exam_type || typeof subject !== 'string' || typeof exam_type !== 'string') {
       return res.status(400).json({
         success: false,
         message: 'student_id, subject, and exam_type are required'
@@ -339,6 +350,10 @@ router.post('/upload', authMiddleware, roleMiddleware('teacher', 'admin'), async
         message: 'Student not found'
       });
     }
+    const violation = scopeViolation(req.user, student.department);
+    if (violation) {
+      return res.status(violation.status).json({ success: false, message: violation.message });
+    }
     const duplicate = await findOne('marks', {
       filters: [
         { field: 'student_id', value: student_id },
@@ -354,20 +369,31 @@ router.post('/upload', authMiddleware, roleMiddleware('teacher', 'admin'), async
       });
     }
 
-    const record = await createRecord('marks', {
-      student_id: student.id,
-      subject,
-      exam_type,
-      marks_obtained: parsedMarks,
-      total_marks: parsedTotal,
-      exam_date: normalizedDate,
-      semester: semester ?? student?.semester ?? null,
-      uploaded_by: req.user.id,
-      remarks: remarks || null,
-      department: student?.department || null,
-      year: student?.year ?? null,
-      section: student?.section || null
-    });
+    let record;
+    try {
+      // Deterministic id + exclusive create: two simultaneous uploads of the same
+      // (student, subject, exam, date) cannot both pass the duplicate check above.
+      record = await createRecord('marks', {
+        student_id: student.id,
+        subject,
+        exam_type,
+        marks_obtained: parsedMarks,
+        total_marks: parsedTotal,
+        exam_date: normalizedDate,
+        semester: semester ?? student?.semester ?? null,
+        uploaded_by: req.user.id,
+        remarks: remarks || null,
+        department: student?.department || null,
+        year: student?.year ?? null,
+        section: student?.section || null
+      }, { id: compositeDocId('mrk', student.id, subject, exam_type, normalizedDate), exclusive: true });
+    } catch (createError) {
+      if (!isAlreadyExists(createError)) throw createError;
+      return res.status(409).json({
+        success: false,
+        message: `A record for this student already exists for ${subject} (${exam_type}) on ${normalizedDate}`
+      });
+    }
 
     await invalidateMarksCaches(student.id);
     emitToUser(student.id, 'marks:update', { student_id: student.id, id: record.id });
@@ -490,6 +516,11 @@ router.post('/upload-bulk', authMiddleware, roleMiddleware('teacher', 'admin'), 
         rejected.push({ student_id: item.student_id, error: 'student not found' });
         continue;
       }
+      const violation = scopeViolation(req.user, student.department);
+      if (violation) {
+        rejected.push({ student_id: item.student_id, error: violation.message });
+        continue;
+      }
 
       const existing = existingByStudentId.get(student.id);
 
@@ -571,6 +602,14 @@ router.get('/student/:id', authMiddleware, async (req, res, next) => {
 
     if (!isValidDocId(studentId)) {
       return res.status(400).json({ success: false, message: 'Invalid student id' });
+    }
+
+    if (req.user.role === 'teacher') {
+      const target = await getRecord('users', studentId);
+      const violation = target ? scopeViolation(req.user, target.department) : null;
+      if (violation) {
+        return res.status(violation.status).json({ success: false, message: violation.message });
+      }
     }
 
     const cached = await cacheService.getMarks(studentId);
@@ -717,6 +756,15 @@ router.put('/:id', authMiddleware, roleMiddleware('teacher', 'admin'), async (re
     if (!existing) {
       return res.status(404).json({ success: false, message: 'Marks record not found' });
     }
+    {
+      const owner = existing.department !== undefined && existing.department !== null
+        ? existing.department
+        : (await getRecord('users', String(existing.student_id)))?.department;
+      const violation = scopeViolation(req.user, owner);
+      if (violation) {
+        return res.status(violation.status).json({ success: false, message: violation.message });
+      }
+    }
 
     const updates = {};
     const body = req.body || {};
@@ -817,6 +865,15 @@ router.delete('/:id', authMiddleware, roleMiddleware('teacher', 'admin'), async 
     const existing = await getRecord('marks', req.params.id);
     if (!existing) {
       return res.status(404).json({ success: false, message: 'Marks record not found' });
+    }
+    {
+      const owner = existing.department !== undefined && existing.department !== null
+        ? existing.department
+        : (await getRecord('users', String(existing.student_id)))?.department;
+      const violation = scopeViolation(req.user, owner);
+      if (violation) {
+        return res.status(violation.status).json({ success: false, message: violation.message });
+      }
     }
 
     await deleteRecord('marks', existing.id);

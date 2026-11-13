@@ -6,6 +6,22 @@
 (function () {
     'use strict';
 
+    // The page the user sees. In production pages are served at /r/<base64 of the real
+    // path>, so the last segment of location.pathname is base64, not the page name.
+    function getVisiblePath() {
+        const pathname = window.location.pathname;
+        if (typeof pathname !== 'string' || !pathname.startsWith('/r/')) return pathname;
+        try {
+            let b64 = pathname.slice(3).replace(/-/g, '+').replace(/_/g, '/');
+            while (b64.length % 4) b64 += '=';
+            const decoded = atob(b64);
+            const cut = [decoded.indexOf('?'), decoded.indexOf('#')].filter((index) => index !== -1);
+            return decoded.slice(0, cut.length ? Math.min(...cut) : decoded.length) || pathname;
+        } catch (error) {
+            return pathname;
+        }
+    }
+
     // Minimal inline SVG icon set (16px, viewBox 24, stroke = currentColor).
     // Keyed by nav item `page`; items without a mapping fall back to a dot.
     const SIDEBAR_ICONS = (() => {
@@ -290,7 +306,7 @@
 
         detectRole() {
             // Detect role from current page or localStorage
-            const currentPage = window.location.pathname.split('/').pop();
+            const currentPage = getVisiblePath().split('/').pop();
 
             if (currentPage.startsWith('student')) {
                 this.currentRole = 'student';
@@ -681,7 +697,7 @@
         },
 
         setActivePage() {
-            const currentPage = window.location.pathname.split('/').pop().replace('.html', '');
+            const currentPage = getVisiblePath().split('/').pop().replace('.html', '');
             const pageFiles = this.getPageFileMap();
             const links = document.querySelectorAll('.sidebar-nav-link');
 

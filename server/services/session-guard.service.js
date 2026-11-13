@@ -109,7 +109,7 @@ async function evaluateSession(sessionUser, tokenPayload = {}) {
 
   const revokedAt = Date.parse(record.sessions_revoked_at || '');
   if (!Number.isNaN(revokedAt) && Number.isFinite(tokenPayload.iat)
-    && tokenPayload.iat < Math.floor(revokedAt / 1000)) {
+    && tokenPayload.iat * 1000 < revokedAt) {
     return { allowed: false, reason: 'revoked' };
   }
 

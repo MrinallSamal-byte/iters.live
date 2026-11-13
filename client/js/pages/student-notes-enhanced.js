@@ -234,13 +234,11 @@
                 }
             } catch (error) {
                 console.error('Request error:', error);
+                // Say it failed and keep what the student typed. The form used to be
+                // cleared with "Request noted!" even though nothing had been saved.
                 if (typeof Toast !== 'undefined') {
-                    Toast.info('Request noted! We will try to add this paper to our collection.');
+                    Toast.error('Could not submit your request. Please try again.');
                 }
-                // Clear form anyway for demo
-                document.getElementById('requestSubject').value = '';
-                document.getElementById('requestYear').value = '';
-                document.getElementById('requestExamType').value = '';
             }
         },
 

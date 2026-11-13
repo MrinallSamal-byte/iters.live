@@ -53,6 +53,20 @@ describe('session guard', () => {
     await expect(guard.evaluateSession(oldPayload.user, freshPayload)).resolves.toMatchObject({ allowed: true });
   });
 
+  test('a token issued in the same second as, but before, the revocation is denied', async () => {
+    seedUser(USERS.student);
+    const payload = verifyAppSessionToken(tokenFor(USERS.student));
+
+    // Revocation lands 500ms into the second the token was issued in.
+    firebase.__seed('users', 'STU1', {
+      ...USERS.student,
+      sessions_revoked_at: new Date(payload.iat * 1000 + 500).toISOString()
+    });
+    guard.clearLiveUserCache();
+
+    await expect(guard.evaluateSession(payload.user, payload)).resolves.toMatchObject({ allowed: false, reason: 'revoked' });
+  });
+
   test('revokeUserSessions stores a timestamp and takes effect immediately in this process', async () => {
     seedUser(USERS.student);
     const payload = verifyAppSessionToken(tokenFor(USERS.student));

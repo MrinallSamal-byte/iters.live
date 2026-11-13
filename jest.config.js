@@ -1,6 +1,7 @@
 module.exports = {
-  // Use jsdom to support DOM-based component tests
-  testEnvironment: 'jsdom',
+  // Server/Express tests run in Node. A DOM test opts in with a
+  // `@jest-environment jsdom` docblock at the top of the file.
+  testEnvironment: 'node',
   setupFilesAfterEnv: ['<rootDir>/jest.setup.js'],
   coverageDirectory: 'coverage',
   collectCoverageFrom: [
@@ -21,10 +22,13 @@ module.exports = {
   ],
   coverageThreshold: {
     global: {
-      branches: 0,
-      functions: 0,
-      lines: 0,
-      statements: 0
+      // Regression floor set a few points under measured coverage (branches 42.1, functions 53.1,
+      // lines 49.4, statements 49.0). Raise it as coverage improves; never lower it to make a build pass.
+      // Raise it as coverage improves; never lower it to make a build pass.
+      branches: 39,
+      functions: 50,
+      lines: 46,
+      statements: 46
     }
   }
 };

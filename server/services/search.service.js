@@ -29,6 +29,8 @@ class SearchService {
   async globalSearch(query, options = {}) {
     const {
       userRole,
+      department = null,
+      year = null,
       types = ['all'],
       page = 1,
       pageSize = 20,
@@ -127,6 +129,14 @@ class SearchService {
 
       if ((types.includes('all') || types.includes('assignments')) && ['student', 'teacher', 'admin'].includes(userRole)) {
         results.assignments = assignments
+          // Closed (deleted) assignments never show up, and a student only sees
+          // their own department and year, as on the assignments page.
+          .filter((assignment) => assignment.is_active !== false)
+          .filter((assignment) => userRole !== 'student' || (
+            department !== null
+            && String(assignment.department) === String(department)
+            && String(assignment.year) === String(year)
+          ))
           .filter((assignment) =>
             String(assignment.title || '').toLowerCase().includes(q)
             || String(assignment.description || '').toLowerCase().includes(q)

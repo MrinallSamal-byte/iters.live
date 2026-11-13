@@ -175,11 +175,21 @@ Please provide a concise and helpful response:`;
             }
             
             console.error('❌ No AI service available - both OpenRouter and Gemini are not configured');
-            return "I'm currently unable to process questions. Please make sure the AI service is configured correctly or contact your instructor.";
+            throw this.providerUnavailableError('No AI provider is configured');
         } catch (error) {
             console.error('AI chat error:', error.message);
-            return "I'm sorry, I'm having trouble processing your question right now. Please try again later.";
+            // An apology is not an answer: returning it as text made the route report
+            // success and store it in the chat log as if the assistant had replied.
+            if (error.code === 'AI_PROVIDER_UNAVAILABLE') throw error;
+            throw this.providerUnavailableError(error.message);
         }
+    }
+
+    providerUnavailableError(reason) {
+        const error = new Error(`AI provider unavailable: ${reason}`);
+        error.code = 'AI_PROVIDER_UNAVAILABLE';
+        error.statusCode = 503;
+        return error;
     }
 
     isAvailable() {
@@ -227,16 +237,25 @@ Format as JSON.`;
 
     // Helper methods
     getFallbackStudyPlan(studentData) {
-        const { subjects, preferences } = studentData;
+        const { preferences } = studentData;
         const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-        const studyHours = preferences.studyHours || 4;
-        
+        const studyHours = (preferences && preferences.studyHours) || 4;
+        // Students without imported course data have no subject list; plan around
+        // general revision instead of "Complete undefined assignments".
+        const knownSubjects = Array.isArray(studentData.subjects) ? studentData.subjects.filter(Boolean) : [];
+        const subjects = knownSubjects.length ? knownSubjects : ['General revision'];
+
         const weeks = [1, 2].map(weekNum => ({
             weekNumber: weekNum,
             days: days.map((day, index) => ({
                 day,
                 sessions: this.generateDailySessions(subjects, studyHours, index),
-                goals: [`Complete ${subjects[index % subjects.length]} assignments`, "Review lecture notes"]
+                goals: [
+                    knownSubjects.length
+                        ? `Complete ${subjects[index % subjects.length]} assignments`
+                        : 'Complete pending assignments',
+                    "Review lecture notes"
+                ]
             }))
         }));
 
@@ -417,10 +436,13 @@ Format as JSON.`;
         
         try {
             // Calculate feature scores
-            const avgMarks = marks.reduce((sum, m) => sum + parseFloat(m.percentage), 0) / (marks.length || 1);
-            const avgAttendance = attendance.reduce((sum, a) => sum + parseFloat(a.percentage), 0) / (attendance.length || 1);
+            const avgMarks = marks.reduce((sum, m) => sum + (parseFloat(m.percentage) || 0), 0) / (marks.length || 1);
+            const avgAttendance = attendance.reduce((sum, a) => sum + (parseFloat(a.percentage) || 0), 0) / (attendance.length || 1);
             const assignmentScore = (assignments?.completed || 0) / (assignments?.total || 1) * 100;
-            const studyScore = Math.min((studyHours || 0) / 4 * 100, 100); // Normalize to 4 hours/day
+            // A non-numeric value must not turn the whole prediction into NaN.
+            const parsedHours = Number(studyHours);
+            const safeStudyHours = Number.isFinite(parsedHours) && parsedHours > 0 ? Math.min(parsedHours, 24) : 0;
+            const studyScore = Math.min(safeStudyHours / 4 * 100, 100); // Normalize to 4 hours/day
             
             // Weighted prediction model
             const weights = {
@@ -430,20 +452,23 @@ Format as JSON.`;
                 studyHours: 0.15        // 15% weight on study hours
             };
             
-            const predictedScore = (
-                avgMarks * weights.previousMarks +
-                avgAttendance * weights.attendance +
-                assignmentScore * weights.assignments +
-                studyScore * weights.studyHours
-            );
-            
+            // Only components that have data take part: a missing one (most students
+            // have no assignment totals) is not a score of zero, which capped even a
+            // perfect student at 80 and made the top category unreachable.
+            const components = [
+                { score: avgMarks, weight: weights.previousMarks, present: marks.length > 0 },
+                { score: avgAttendance, weight: weights.attendance, present: attendance.length > 0 },
+                { score: assignmentScore, weight: weights.assignments, present: Boolean(assignments && assignments.total > 0) },
+                { score: studyScore, weight: weights.studyHours, present: safeStudyHours > 0 }
+            ];
+            const used = components.filter((component) => component.present);
+            const usedWeight = used.reduce((sum, component) => sum + component.weight, 0);
+            const predictedScore = usedWeight > 0
+                ? used.reduce((sum, component) => sum + component.score * component.weight, 0) / usedWeight
+                : 0;
+
             // Calculate confidence based on data availability
-            const dataCompleteness = [
-                marks.length > 0,
-                attendance.length > 0,
-                assignments && assignments.total > 0,
-                studyHours > 0
-            ].filter(Boolean).length / 4;
+            const dataCompleteness = used.length / components.length;
             
             const confidence = dataCompleteness * 100;
             

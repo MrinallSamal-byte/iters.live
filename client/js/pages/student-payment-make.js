@@ -110,8 +110,11 @@
             const response = await APP.API.post('/payments', formData);
 
             if (response.success) {
-                // Show success message
-                notify('Payment processed successfully!', 'success');
+                // There is no payment gateway: a student's payment is stored as 'pending'
+                // until the college office reconciles it. Saying it was "processed"
+                // told students their fees were paid when they were not.
+                const confirmed = response.data && response.data.status === 'completed';
+                notify(confirmed ? 'Payment processed successfully!' : 'Payment recorded. It is pending confirmation by the college office.', 'success');
 
                 // Show payment details in a modal-like manner
                 showPaymentSuccess(response.data);
@@ -140,6 +143,7 @@
     }
 
     function showPaymentSuccess(paymentData) {
+        const confirmed = paymentData && paymentData.status === 'completed';
         // Create a success overlay
         const overlay = document.createElement('div');
         overlay.style.cssText = `
@@ -177,8 +181,10 @@
                     font-size: 3rem;
                     margin: 0 auto 1.5rem;
                 ">✓</div>
-                <h2 style="color: var(--text-primary); margin-bottom: 1rem;">Payment Successful!</h2>
-                <p style="color: var(--text-secondary); margin-bottom: 2rem;">Your payment has been processed successfully.</p>
+                <h2 style="color: var(--text-primary); margin-bottom: 1rem;">${confirmed ? 'Payment Successful!' : 'Payment Recorded'}</h2>
+                <p style="color: var(--text-secondary); margin-bottom: 2rem;">${confirmed
+        ? 'Your payment has been processed successfully.'
+        : 'Your payment has been recorded and is pending confirmation by the college office. It is not marked as paid until then.'}</p>
                 <div style="
                     background: var(--bg-secondary);
                     padding: 1.5rem;

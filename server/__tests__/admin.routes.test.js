@@ -249,7 +249,8 @@ describe('admin routes', () => {
         ['L1', 'marks_upload', 'TCH1', 'marks', '2025-03-01T10:00:00.000Z'],
         ['L2', 'marks_update', 'TCH1', 'marks', '2025-03-02T10:00:00.000Z'],
         ['L3', 'user_create', 'ADM1', 'user', '2025-03-03T10:00:00.000Z'],
-        ['L4', 'marks_upload', 'TCH2', 'marks', '2025-03-04T23:30:00.000Z']
+        // 23:00 IST on the 4th (days are IST: the campus's clock, not UTC)
+        ['L4', 'marks_upload', 'TCH2', 'marks', '2025-03-04T17:30:00.000Z']
       ];
       entries.forEach(([id, action, userId, entityType, createdAt]) => firebase.__seed('activity_log', id, {
         action, user_id: userId, entity_type: entityType, created_at: createdAt, summary: `${action} summary`
@@ -271,7 +272,7 @@ describe('admin routes', () => {
       expect(await ids('user_id=TCH1')).toEqual(['L1', 'L2']);
       expect(await ids('entity_type=user')).toEqual(['L3']);
       expect(await ids('from=2025-03-02&to=2025-03-03')).toEqual(['L2', 'L3']);
-      expect(await ids('to=2025-03-04')).toEqual(['L1', 'L2', 'L3', 'L4']); // L4 is 23:30 on the 4th
+      expect(await ids('to=2025-03-04')).toEqual(['L1', 'L2', 'L3', 'L4']); // L4 is 23:00 IST on the 4th
     });
 
     test('rejects invalid dates and can export CSV', async () => {
@@ -306,7 +307,8 @@ describe('admin routes', () => {
     });
 
     test('rejects a wrong current password, a weak new one, and an unchanged one', async () => {
-      expect((await change({ currentPassword: 'wrong', newPassword: 'NewPassw0rd!' })).status).toBe(401);
+      // 400, not 401: the web client treats any 401 as an expired session and signs the user out.
+      expect((await change({ currentPassword: 'wrong', newPassword: 'NewPassw0rd!' })).status).toBe(400);
       expect((await change({ currentPassword: 'OldPassw0rd', newPassword: 'short' })).status).toBe(400);
       expect((await change({ currentPassword: 'OldPassw0rd', newPassword: 'OldPassw0rd' })).status).toBe(400);
     });

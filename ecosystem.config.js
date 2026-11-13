@@ -2,8 +2,11 @@ module.exports = {
   apps: [{
     name: 'iter-college-api',
     script: 'server/index.js',
-    instances: 'max',
-    exec_mode: 'cluster',
+    // One process: Socket.IO (polling transport without sticky sessions) and the
+    // in-process caches / session store are per-process, so cluster mode caused
+    // "Session ID unknown" errors and inconsistent state between workers.
+    instances: 1,
+    exec_mode: 'fork',
     env: {
       NODE_ENV: 'production',
       PORT: 5000

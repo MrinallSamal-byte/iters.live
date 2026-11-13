@@ -16,7 +16,8 @@ const {
 } = require('./firebase-data.service');
 const cacheService = require('./cache.service');
 const { toSafeCsv } = require('../utils/csv.util');
-const { normalizeDateOnly, isFutureDateOnly } = require('../utils/date.util');
+const { normalizeEmail } = require('../utils/email.util');
+const { normalizeDateOnly, isFutureDateOnly, todayInIst } = require('../utils/date.util');
 
 const IN_QUERY_CHUNK = 30;
 const MAX_IMPORT_ROWS = 5000;
@@ -83,6 +84,7 @@ class BulkOperationsService {
       users.map((user) => user.registration_number || user.username).filter((value) => !isBlank(value))
     );
     const seenInFile = new Set();
+    const seenEmails = new Set();
 
     for (const user of users) {
       try {
@@ -98,6 +100,13 @@ class BulkOperationsService {
 
         if (!EMAIL_PATTERN.test(String(user.email).trim())) {
           throw new Error('Invalid email format');
+        }
+
+        // Stored lower-cased and unique: Google sign-in links accounts by exact email.
+        const email = normalizeEmail(user.email);
+        if (seenEmails.has(email)
+          || (await listRecords('users', { filters: [{ field: 'email', value: email }], limit: 1 })).length > 0) {
+          throw new Error('An account with this email already exists');
         }
 
         const registrationNumber = String(user.registration_number || user.username).trim();
@@ -121,12 +130,12 @@ class BulkOperationsService {
         }
 
         const password = isBlank(user.password) ? this.generatePassword() : String(user.password);
-        const hashedPassword = await bcrypt.hash(password, 10);
+        const hashedPassword = await bcrypt.hash(password, 12);
 
         await createRecord('users', {
           username: String(user.username).trim(),
           name: user.full_name || user.name || user.username,
-          email: String(user.email).trim(),
+          email,
           password: hashedPassword,
           full_name: user.full_name || user.name || user.username,
           role,
@@ -142,6 +151,7 @@ class BulkOperationsService {
         }, { id: registrationNumber, exclusive: true });
 
         seenInFile.add(registrationNumber);
+        seenEmails.add(email);
 
         if (isBlank(user.password)) {
           results.credentials.push({
@@ -298,7 +308,7 @@ class BulkOperationsService {
         }
 
         const examDate = isBlank(record.exam_date || record.date)
-          ? new Date().toISOString().slice(0, 10)
+          ? todayInIst()
           : normalizeDateOnly(record.exam_date || record.date);
         if (!examDate) throw new Error('exam_date must be a valid date');
         if (isFutureDateOnly(examDate)) throw new Error('exam_date cannot be in the future');
@@ -539,9 +549,17 @@ class BulkOperationsService {
       csv.parse(fileContent, {
         columns: true,
         skip_empty_lines: true,
-        trim: true
+        trim: true,
+        // Excel's "CSV UTF-8" starts the file with a BOM that would otherwise
+        // become part of the first header name and fail every row.
+        bom: true
       }, (err, data) => {
-        if (err) reject(err);
+        if (err) {
+          // A malformed upload is the caller's mistake, not a server fault.
+          err.statusCode = 400;
+          err.message = `Could not read the CSV file: ${err.message}`;
+          reject(err);
+        }
         else resolve(data.map((record, index) => ({ ...record, row: index + 2 })));
       });
     });
@@ -549,7 +567,14 @@ class BulkOperationsService {
 
   async parseExcel(filePath) {
     const workbook = new ExcelJS.Workbook();
-    await workbook.xlsx.readFile(filePath);
+    try {
+      await workbook.xlsx.readFile(filePath);
+    } catch (readError) {
+      // A corrupt or non-xlsx upload is the caller's mistake, not a server fault.
+      const error = new Error('Could not read the Excel file. Save it as .xlsx and try again.');
+      error.statusCode = 400;
+      throw error;
+    }
 
     const worksheet = workbook.worksheets[0];
     if (!worksheet) {

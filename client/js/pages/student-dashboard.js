@@ -437,7 +437,9 @@
   function normalizeAssignments(list) {
     const arr = Array.isArray(list) ? list : (list?.data || []);
     if (!arr.length) return { pendingCount: null };
-    const pendingCount = arr.filter(a => /pending|not submitted/i.test(String(a.submission_status || ''))).length;
+    // /api/assignments/student returns submission_status null for unsubmitted work
+    // ('submitted' / 'graded' otherwise), never the words "pending" or "not submitted".
+    const pendingCount = arr.filter(a => !a.submission_status).length;
     return { pendingCount };
   }
 

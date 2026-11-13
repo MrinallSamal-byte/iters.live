@@ -52,6 +52,13 @@ class ChatService {
         // Membership gate runs BEFORE joining the room so non-members cannot eavesdrop
         const messages = await this.getRecentMessages(groupId, 50, userId);
 
+        // Joining another group leaves the previous one: otherwise the socket keeps
+        // receiving that group's messages and the old group keeps counting it online.
+        const previous = this.activeUsers.get(socket.id);
+        if (previous && String(previous.groupId) !== String(groupId)) {
+          this.handleUserLeave(socket);
+        }
+
         socket.join(`group_${groupId}`);
         this.activeUsers.set(socket.id, { userId, groupId, userName });
 
@@ -87,7 +94,11 @@ class ChatService {
 
     socket.on('typing_start', (data) => {
       try {
-        const { groupId } = data;
+        const { groupId } = data || {};
+        // Typing indicators are only accepted from sockets that joined this group
+        // (join_chat checks membership), never from an arbitrary connected user.
+        const joined = this.activeUsers.get(socket.id);
+        if (!joined || String(joined.groupId) !== String(groupId)) return;
         // Identity fix: ignore client-sent userId/userName
         const userId = socket.userId;
         const userName = socket.userName || 'User';
@@ -247,25 +258,43 @@ class ChatService {
   }
 
   async addReaction({ messageId, userId, emoji }) {
+    if (typeof emoji !== 'string' || !emoji.trim() || emoji.length > 16) {
+      throw new Error('Invalid reaction');
+    }
+
     const message = await getRecord('chat_messages', String(messageId));
     if (!message) {
       throw new Error('Message not found');
     }
 
+    // Only members of the group may react to its messages.
+    await this.assertGroupMember(message.group_id, userId);
+
     const reactions = Array.isArray(message.reactions) ? [...message.reactions] : [];
-    reactions.push({
-      user_id: String(userId),
-      emoji,
-      created_at: new Date().toISOString()
-    });
+    const existingIndex = reactions.findIndex(
+      (reaction) => String(reaction.user_id) === String(userId) && reaction.emoji === emoji
+    );
+
+    // Reacting twice with the same emoji toggles it off, so one user can never
+    // stack up unlimited copies of the same reaction.
+    const added = existingIndex === -1;
+    if (added) {
+      reactions.push({
+        user_id: String(userId),
+        emoji,
+        created_at: new Date().toISOString()
+      });
+    } else {
+      reactions.splice(existingIndex, 1);
+    }
 
     await updateRecord('chat_messages', message.id, { reactions });
-    this.io.to(`group_${message.group_id}`).emit('reaction_added', {
+    this.io.to(`group_${message.group_id}`).emit(added ? 'reaction_added' : 'reaction_removed', {
       messageId,
       userId,
       emoji
     });
-    return true;
+    return added;
   }
 
   handleUserLeave(socket) {

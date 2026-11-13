@@ -14,135 +14,19 @@
     let myClubs = new Set();
     let currentUser = null;
 
+    // A JS string literal that is safe inside a double-quoted HTML attribute.
+    // JSON.stringify alone emits raw double quotes, which end the attribute early
+    // and leave the handler as `fn(` (a syntax error), so the button did nothing.
+    function jsArg(value) {
+        // Keep the original type (numbers stay numbers): handlers compare ids with ===.
+        return esc(JSON.stringify(value));
+    }
+
     function esc(str) {
         return String(str ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     }
 
     const CATEGORY_ICONS = { tech: '', cultural: '', sports: '', academic: '', hobby: '', social: '', general: '' };
-
-    // Sample clubs data
-    const sampleClubs = [
-        {
-            id: 1,
-            name: 'Coding Club',
-            category: 'tech',
-            icon: '',
-            description: 'Learn programming, participate in coding competitions, and build amazing projects together.',
-            members: 234,
-            events: 12,
-            established: '2020'
-        },
-        {
-            id: 2,
-            name: 'Drama Society',
-            category: 'cultural',
-            icon: '',
-            description: 'Express yourself through theater, drama, and stage performances. Weekly rehearsals and annual shows.',
-            members: 89,
-            events: 8,
-            established: '2018'
-        },
-        {
-            id: 3,
-            name: 'Cricket Club',
-            category: 'sports',
-            icon: '',
-            description: 'Play cricket, improve your skills, and represent college in inter-college tournaments.',
-            members: 156,
-            events: 15,
-            established: '2017'
-        },
-        {
-            id: 4,
-            name: 'AI/ML Club',
-            category: 'tech',
-            icon: '',
-            description: 'Explore artificial intelligence and machine learning through workshops and hands-on projects.',
-            members: 178,
-            events: 10,
-            established: '2021'
-        },
-        {
-            id: 5,
-            name: 'Music Society',
-            category: 'cultural',
-            icon: '',
-            description: 'For music lovers! Learn instruments, vocals, and perform at college events.',
-            members: 123,
-            events: 20,
-            established: '2019'
-        },
-        {
-            id: 6,
-            name: 'Photography Club',
-            category: 'hobby',
-            icon: '',
-            description: 'Capture moments, learn photography techniques, and showcase your work in exhibitions.',
-            members: 95,
-            events: 6,
-            established: '2020'
-        },
-        {
-            id: 7,
-            name: 'Debate Society',
-            category: 'academic',
-            icon: '',
-            description: 'Sharpen your speaking skills, participate in debates, and represent college at MUNs.',
-            members: 67,
-            events: 14,
-            established: '2018'
-        },
-        {
-            id: 8,
-            name: 'Environmental Club',
-            category: 'social',
-            icon: '',
-            description: 'Work towards a greener campus through plantation drives, awareness campaigns, and sustainability projects.',
-            members: 145,
-            events: 18,
-            established: '2019'
-        },
-        {
-            id: 9,
-            name: 'Robotics Club',
-            category: 'tech',
-            icon: '',
-            description: 'Build robots, participate in competitions, and explore automation and IoT.',
-            members: 112,
-            events: 9,
-            established: '2020'
-        },
-        {
-            id: 10,
-            name: 'Dance Crew',
-            category: 'cultural',
-            icon: '',
-            description: 'Learn various dance forms, choreograph routines, and perform at events.',
-            members: 201,
-            events: 16,
-            established: '2017'
-        },
-        {
-            id: 11,
-            name: 'Chess Club',
-            category: 'hobby',
-            icon: '',
-            description: 'Strategic thinking and chess mastery. Regular tournaments and training sessions.',
-            members: 56,
-            events: 7,
-            established: '2021'
-        },
-        {
-            id: 12,
-            name: 'Entrepreneurship Cell',
-            category: 'academic',
-            icon: '',
-            description: 'For aspiring entrepreneurs! Learn business skills, attend startup talks, and launch your ideas.',
-            members: 189,
-            events: 11,
-            established: '2019'
-        }
-    ];
 
     async function init() {
         await Promise.all([loadUserData(), loadClubs()]);
@@ -201,15 +85,13 @@
                 allClubs = data.data || [];
             }
         } catch (error) {
-            console.log('Using sample data');
+            // Sample clubs used to appear here. They had ids the server does not know,
+            // so joining one could never work. Show the real (possibly empty) list.
+            console.error('Could not load clubs:', error);
+            if (window.APP && window.APP.showToast) window.APP.showToast('Could not load clubs. Please try again later.', 'error');
         }
 
         myClubs = new Set(allClubs.filter(c => c.joined).map(c => c.id));
-
-        // Use sample data for demonstration
-        if (allClubs.length === 0) {
-            allClubs = sampleClubs;
-        }
 
         displayClubs();
         displayMyClubs();
@@ -255,7 +137,7 @@
                             <button 
                                 class="join-btn ${isJoined ? 'joined' : ''}" 
                                 data-club-id="${esc(club.id)}"
-                                onclick="handleClubAction(${JSON.stringify(club.id)}, ${isJoined})"
+                                onclick="handleClubAction(${jsArg(club.id)}, ${isJoined})"
                             >
                                 ${isJoined ? '✓ Joined' : 'Join Club'}
                             </button>
@@ -294,7 +176,7 @@
                         <div class="my-club-name">${esc(club.name)}</div>
                         <div class="my-club-role">Member since ${new Date().getFullYear()}</div>
                     </div>
-                    <button class="leave-btn" onclick="handleLeaveClub(${JSON.stringify(club.id)}, this)">
+                    <button class="leave-btn" onclick="handleLeaveClub(${jsArg(club.id)}, this)">
                         Leave
                     </button>
                 </div>
@@ -352,17 +234,11 @@
             }
         } catch (error) {
             console.error('Join club error:', error);
-            
-            // For demo purposes, still allow joining
-            myClubs.add(clubId);
-            const club = allClubs.find(c => c.id === clubId);
-            if (club) {
-                club.members++;
-            }
-            window.APP.showToast('Joined the club!', 'success');
-            displayClubs();
-            displayMyClubs();
-            updateStats();
+
+            // The server did not record the membership, so the page must not claim it
+            // did (it used to "join" locally and show success, and the club was gone
+            // again after a refresh).
+            window.APP.showToast('Could not join the club. Please try again.', 'error');
         }
     };
 
@@ -408,17 +284,8 @@
             }
         } catch (error) {
             console.error('Leave club error:', error);
-            
-            // For demo purposes, still allow leaving
-            myClubs.delete(clubId);
-            const club = allClubs.find(c => c.id === clubId);
-            if (club) {
-                club.members--;
-            }
-            window.APP.showToast('Left the club', 'info');
-            displayClubs();
-            displayMyClubs();
-            updateStats();
+            btn.disabled = false;
+            window.APP.showToast('Could not leave the club. Please try again.', 'error');
         }
     };
 

@@ -139,6 +139,8 @@ const initializeSocket = (socketIo) => {
 /**
  * Get Socket.IO instance
  */
+const getChatService = () => chatService;
+
 const getIO = () => {
   if (!io) {
     throw new Error('Socket.IO not initialized');
@@ -193,6 +195,7 @@ const broadcast = (event, data) => {
 
 module.exports = {
   initializeSocket,
+  getChatService,
   getIO,
   emitToUser,
   emitToRole,

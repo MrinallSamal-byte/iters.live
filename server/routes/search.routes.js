@@ -44,11 +44,18 @@ router.get(
       const result = await searchService.globalSearch(q, {
         userId: req.user.id,
         userRole: req.user.role,
+        department: req.user.department || null,
+        year: req.user.year ?? null,
         types: types ? types.split(',') : ['all'],
         page: parseInt(page) || 1,
         pageSize: parseInt(pageSize) || 20,
         sortBy: sortBy || 'relevance'
       });
+
+      if (result && result.success === false) {
+        // The service reports its own failures as a value; do not send them as a 200.
+        return res.status(500).json({ success: false, message: 'Search failed' });
+      }
 
       res.json(result);
     } catch (error) {

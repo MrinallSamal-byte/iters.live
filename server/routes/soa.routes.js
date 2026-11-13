@@ -148,7 +148,10 @@ router.get('/status', optionalAuth, async (req, res) => {
       demoAvailable: true,
       officialPortalUrl: OFFICIAL_PORTAL_URL,
       message,
-      runtime,
+      // Browser paths / session counts are server internals: signed-in callers only.
+      runtime: req.user || !runtime
+        ? runtime
+        : { ready: runtime.ready, hasCapacity: runtime.hasCapacity, message: runtime.message },
       connection: snapshot?.status || {
         connected: false,
         isVerified: false,

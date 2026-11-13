@@ -155,11 +155,22 @@ if (useVercelPostgres) {
   const normalizedHost = (dbHost || databaseUrlHost || '').toLowerCase();
   const isLocalHost = normalizedHost === 'localhost' || normalizedHost === '127.0.0.1';
   const useSsl = process.env.DB_SSL === 'true' || (!isLocalHost && process.env.DB_SSL !== 'false');
+  // Verify the server certificate in production. Providers that use a private CA
+  // can supply it via DB_SSL_CA; DB_SSL_REJECT_UNAUTHORIZED=false is an explicit
+  // opt-out. Outside production the previous permissive behaviour is kept.
+  const sslOptions = {
+    rejectUnauthorized: process.env.NODE_ENV === 'production'
+      ? process.env.DB_SSL_REJECT_UNAUTHORIZED !== 'false'
+      : false
+  };
+  if (process.env.DB_SSL_CA) {
+    sslOptions.ca = process.env.DB_SSL_CA.replace(/\\n/g, '\n');
+  }
   
   const poolConfig = databaseUrl
     ? {
       connectionString: databaseUrl,
-      ssl: useSsl ? { rejectUnauthorized: false } : false,
+      ssl: useSsl ? sslOptions : false,
       // Serverless-optimized settings
       max: process.env.VERCEL ? 2 : 20,
       min: process.env.VERCEL ? 0 : 2,
@@ -174,7 +185,7 @@ if (useVercelPostgres) {
       user: process.env.DB_USER || 'postgres',
       password: process.env.DB_PASSWORD,
       database: process.env.DB_NAME || 'postgres',
-      ssl: useSsl ? { rejectUnauthorized: false } : false,
+      ssl: useSsl ? sslOptions : false,
       // Serverless-optimized settings
       max: process.env.VERCEL ? 2 : 20,
       min: process.env.VERCEL ? 0 : 2,

@@ -8,7 +8,7 @@
  */
 
 const notificationService = require('./notification.service');
-const { listRecords } = require('./firebase-data.service');
+const { listRecords, getRecord } = require('./firebase-data.service');
 
 const DEFAULT_THRESHOLD = 75;
 const COUNTED_AS_PRESENT = new Set(['present', 'late']);
@@ -18,6 +18,22 @@ function alertThreshold() {
   return Number.isFinite(configured) && configured > 0 && configured <= 100
     ? configured
     : DEFAULT_THRESHOLD;
+}
+
+/**
+ * The threshold an admin set under Settings (stored by the settings endpoint)
+ * wins over the ATTENDANCE_ALERT_THRESHOLD environment default. The stored value
+ * used to be ignored entirely, so changing it in the admin UI did nothing.
+ */
+async function currentThreshold() {
+  try {
+    const record = await getRecord('app_settings', 'mobile_parity');
+    const stored = Number(record && record.settings && record.settings.attendanceThreshold);
+    if (Number.isFinite(stored) && stored > 0 && stored <= 100) return stored;
+  } catch (_) {
+    // No settings store available: use the environment / default value.
+  }
+  return alertThreshold();
 }
 
 function percentage(present, total) {
@@ -71,7 +87,7 @@ async function notifyIfBelowThreshold({ studentId, subject, date, status, previo
   if (status !== 'absent') return { notified: false };
 
   try {
-    const threshold = alertThreshold();
+    const threshold = await currentThreshold();
     const records = await listRecords('attendance', {
       filters: [{ field: 'student_id', value: studentId }]
     });
@@ -96,6 +112,7 @@ async function notifyIfBelowThreshold({ studentId, subject, date, status, previo
 module.exports = {
   DEFAULT_THRESHOLD,
   alertThreshold,
+  currentThreshold,
   crossedBelowThreshold,
   notifyIfBelowThreshold
 };

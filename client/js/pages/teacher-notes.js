@@ -82,7 +82,7 @@
 
     async function loadMaterials() {
         try {
-            const resp = await fetch('/api/files?limit=50', { headers: authHeaders() });
+            const resp = await fetch('/api/files?mine=true&limit=100', { headers: authHeaders() });
             if (!resp.ok) throw new Error(`Request failed (${resp.status})`);
             const payload = await resp.json();
             const me = String(currentUser().id ?? '');

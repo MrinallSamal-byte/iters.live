@@ -72,7 +72,8 @@
     // ---------- Toasts ----------
     function toast(type, title, message) {
         if (window.Toast && typeof window.Toast.show === 'function') {
-            window.Toast.show({ type: type, title: esc(title), message: esc(message) });
+            // Toast renders with textContent, so escaping here showed users literal "&amp;" and "&#39;".
+            window.Toast.show({ type: type, title: title == null ? '' : String(title), message: message == null ? '' : String(message) });
         }
     }
 

@@ -10,6 +10,9 @@
       "excludeFiles": "node_modules/{tesseract.js,tesseract.js-core,firebase,@img/sharp-darwin-*,@img/sharp-win32-*,@img/sharp-linux-arm*}/**"
     }
   },
+  "crons": [
+    { "path": "/api/assignments/reminders/run", "schedule": "30 3 * * *" }
+  ],
   "routes": [
     { "src": "/css/(.*)", "dest": "/css/$1", "headers": { "cache-control": "public, max-age=3600" } },
     { "src": "/js/(.*)", "dest": "/js/$1", "headers": { "cache-control": "public, max-age=3600" } },

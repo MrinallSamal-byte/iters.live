@@ -1,4 +1,7 @@
 /**
+ * @jest-environment jsdom
+ */
+/**
  * Tests for Page Access Token System
  * Tests the token generation, validation, and page access control functionality
  */

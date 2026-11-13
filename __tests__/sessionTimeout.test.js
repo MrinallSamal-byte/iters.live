@@ -1,4 +1,7 @@
 /**
+ * @jest-environment jsdom
+ */
+/**
  * Tests for Session Timeout System
  * Tests the session management and automatic logout functionality
  */

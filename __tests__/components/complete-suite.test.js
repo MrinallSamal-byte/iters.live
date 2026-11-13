@@ -1,3 +1,6 @@
+/**
+ * @jest-environment jsdom
+ */
 ﻿/**
  * Component Test Suite for ITERasn hub
  * Jest unit tests for all components

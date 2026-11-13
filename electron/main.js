@@ -2,6 +2,15 @@ const { app, BrowserWindow, Menu } = require('electron');
 const path = require('path');
 const isDev = process.env.NODE_ENV === 'development';
 
+// The web client is not a standalone bundle: its pages use absolute /css, /js and /assets
+// paths and call the server's /api. Opened from disk (file://) every script and
+// stylesheet 404'd and there was no API, so the packaged app showed a blank page. The
+// desktop app therefore loads the running server. ITER_APP_URL overrides the address
+// (for a self-hosted deployment).
+const APP_URL = process.env.ITER_APP_URL
+  || (isDev ? 'http://localhost:5000' : 'https://iter-college-management.vercel.app');
+const APP_ORIGIN = new URL(APP_URL).origin;
+
 let mainWindow;
 
 function createWindow() {
@@ -24,18 +33,20 @@ function createWindow() {
   });
 
   // Load the app
+  mainWindow.loadURL(APP_URL);
   if (isDev) {
-    mainWindow.loadURL('http://localhost:5000');
     mainWindow.webContents.openDevTools();
-  } else {
-    mainWindow.loadFile(path.join(__dirname, '../client/index.html'));
   }
 
-  // Navigation hardening: only the app's own origins may be loaded
-  // (dev server in development, packaged file:// URLs in production).
+  // Navigation hardening: only the app's own origin may be loaded.
   mainWindow.webContents.on('will-navigate', (event, url) => {
-    const allowedOrigin = isDev ? 'http://localhost:5000' : 'file://';
-    if (!url.startsWith(allowedOrigin)) {
+    let origin = null;
+    try {
+      origin = new URL(url).origin;
+    } catch (_) {
+      // Unparseable: treat as foreign.
+    }
+    if (origin !== APP_ORIGIN) {
       event.preventDefault();
     }
   });

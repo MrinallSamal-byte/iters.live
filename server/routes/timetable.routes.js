@@ -3,26 +3,7 @@ const router = express.Router();
 const { authMiddleware } = require('../middleware/auth');
 const { listRecords } = require('../services/firebase-data.service');
 const { getPortalSnapshotForUser } = require('../services/soa-data.service');
-
-function weekdayRank(day) {
-  const order = {
-    Monday: 1,
-    Tuesday: 2,
-    Wednesday: 3,
-    Thursday: 4,
-    Friday: 5,
-    Saturday: 6
-  };
-  return order[day] || 7;
-}
-
-function sortTimetable(records = []) {
-  return [...records].sort((left, right) => {
-    const dayDiff = weekdayRank(left.day_of_week) - weekdayRank(right.day_of_week);
-    if (dayDiff !== 0) return dayDiff;
-    return String(left.start_time || '').localeCompare(String(right.start_time || ''));
-  });
-}
+const { sortTimetable } = require('../utils/date.util');
 
 router.get('/', authMiddleware, async (req, res, next) => {
   try {

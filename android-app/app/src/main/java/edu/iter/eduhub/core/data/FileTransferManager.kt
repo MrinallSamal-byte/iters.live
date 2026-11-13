@@ -10,12 +10,16 @@ import okhttp3.ResponseBody
 import java.io.File
 
 class FileTransferManager(private val context: Context) {
-    fun enqueueDownload(url: String, fileName: String): Long {
+    fun enqueueDownload(url: String, fileName: String, authorization: String? = null): Long {
         val request = DownloadManager.Request(Uri.parse(url))
             .setTitle(fileName)
             .setDescription("Downloading $fileName")
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
+
+        if (authorization != null) {
+            request.addRequestHeader("Authorization", authorization)
+        }
 
         val downloadManager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
         return downloadManager.enqueue(request)

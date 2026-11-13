@@ -1,4 +1,7 @@
 /**
+ * @jest-environment jsdom
+ */
+/**
  * Chatbot Question Classification Tests
  * Tests for intelligent question classification and math solving functionality
  */

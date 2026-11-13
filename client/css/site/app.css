@@ -127,7 +127,8 @@ body .profile-icon, body #profileIcon { background: var(--color-accent); border-
   width: 264px; padding: var(--space-xs); border: var(--rule-hair) solid var(--color-rule); border-radius: var(--radius-card);
   background: var(--color-paper-2); color: var(--color-ink);
 }
-.profile-dropdown.show { display: block; }
+.profile-dropdown.show,
+.profile-dropdown.active { display: block; } /* universal-profile.js toggles .active */
 .profile-dropdown-header { padding: var(--space-sm) var(--space-sm) var(--space-xs); margin-bottom: var(--space-2xs); border-bottom: var(--rule-hair) solid var(--color-rule); }
 .profile-dropdown-name { font-weight: 600; overflow-wrap: anywhere; }
 .profile-dropdown-role { color: var(--color-muted); font-size: var(--text-sm); }

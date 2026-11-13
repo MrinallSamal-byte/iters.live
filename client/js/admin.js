@@ -67,10 +67,13 @@
     ]);
     
     // Update stats as soon as data is available
-    setText('totalUsers', stats.totalUsers != null ? stats.totalUsers : '--');
+    const totalUsers = stats.totalUsers != null
+      ? stats.totalUsers
+      : (stats.totalStudents != null ? (stats.totalStudents || 0) + (stats.totalTeachers || 0) + (stats.totalAdmins || 0) : null);
+    setText('totalUsers', totalUsers != null ? totalUsers : '--');
     setText('totalStudents', stats.totalStudents ?? '--');
     setText('totalTeachers', stats.totalTeachers ?? '--');
-    setText('pendingApprovals', stats.pendingApprovals ?? '--');
+    setText('pendingApprovals', stats.pendingApprovals ?? pendingApprovalCount ?? '--');
     setText('totalFiles', stats.totalFiles ?? '--');
     setText('totalAssignments', stats.totalAssignments ?? '--');
     setText('totalEvents', stats.totalEvents ?? '--');
@@ -355,7 +358,8 @@
           labels: departments.map(d => d.name),
           datasets: [{
             label: 'Students',
-            data: departments.map(d => d.count),
+            // /admin/stats sends {name, total}; `count` is the older field name.
+            data: departments.map(d => d.total ?? d.count ?? 0),
             backgroundColor: '#6366f1',
             borderRadius: 2
           }]
@@ -384,6 +388,9 @@
     }
   }
 
+  // Set by loadPendingApprovals(); /admin/stats has no pending count of its own.
+  let pendingApprovalCount = null;
+
   async function loadPendingApprovals(){
     const tbody = document.getElementById('approvalsTableBody');
     const countBadge = document.getElementById('approvalCount');
@@ -403,6 +410,7 @@
       return;
     }
 
+    pendingApprovalCount = approvals.length;
     if (countBadge) countBadge.textContent = approvals.length;
 
     if (approvals.length === 0) {

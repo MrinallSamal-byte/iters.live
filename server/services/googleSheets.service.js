@@ -68,6 +68,30 @@ async function initializeAuth() {
 }
 
 /**
+ * Look up (never create) a user's backup spreadsheet.
+ * @returns {Promise<string|null>} Spreadsheet ID, or null when there is none
+ */
+async function findUserSheet(registrationNumber) {
+  await initializeAuth();
+  if (!driveClient) return null;
+
+  // The registration number is interpolated into a Drive query below.
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(String(registrationNumber))) return null;
+
+  try {
+    const response = await driveClient.files.list({
+      q: `name='Student_${registrationNumber}' and '${GOOGLE_DRIVE_FOLDER_ID}' in parents and mimeType='application/vnd.google-apps.spreadsheet' and trashed=false`,
+      fields: 'files(id, name)',
+      spaces: 'drive'
+    });
+    return (response.data.files && response.data.files[0] && response.data.files[0].id) || null;
+  } catch (error) {
+    console.error('Error looking up user sheet:', error.message);
+    return null;
+  }
+}
+
+/**
  * Find or create a spreadsheet for a user
  * @param {string} registrationNumber - User's registration number (used as sheet name)
  * @returns {string|null} - Spreadsheet ID or null if failed
@@ -162,7 +186,7 @@ async function saveUserData(registrationNumber, data) {
         ['Date of Birth', data.profile.dob || '']
       ];
       updateRequests.push({
-        range: 'Profile!A1:B20',
+        range: 'Profile!A1',
         values: profileRows
       });
     }
@@ -181,7 +205,7 @@ async function saveUserData(registrationNumber, data) {
         ]);
       });
       updateRequests.push({
-        range: 'Attendance!A1:D100',
+        range: 'Attendance!A1',
         values: attendanceRows
       });
     }
@@ -201,7 +225,7 @@ async function saveUserData(registrationNumber, data) {
         ]);
       });
       updateRequests.push({
-        range: 'Marks!A1:E100',
+        range: 'Marks!A1',
         values: marksRows
       });
     }
@@ -221,7 +245,7 @@ async function saveUserData(registrationNumber, data) {
         ]);
       });
       updateRequests.push({
-        range: 'Timetable!A1:E100',
+        range: 'Timetable!A1',
         values: timetableRows
       });
     }
@@ -240,7 +264,7 @@ async function saveUserData(registrationNumber, data) {
         ]);
       });
       updateRequests.push({
-        range: 'Courses!A1:D100',
+        range: 'Courses!A1',
         values: coursesRows
       });
     }
@@ -260,7 +284,7 @@ async function saveUserData(registrationNumber, data) {
         ]);
       });
       updateRequests.push({
-        range: 'Results!A1:E50',
+        range: 'Results!A1',
         values: resultsRows
       });
     }
@@ -279,14 +303,14 @@ async function saveUserData(registrationNumber, data) {
         ]);
       });
       updateRequests.push({
-        range: 'Notifications!A1:D100',
+        range: 'Notifications!A1',
         values: notificationsRows
       });
     }
 
     // Metadata
     updateRequests.push({
-      range: 'Metadata!A1:B10',
+      range: 'Metadata!A1',
       values: [
         ['Field', 'Value'],
         ['Last Updated', new Date().toISOString()],
@@ -296,7 +320,14 @@ async function saveUserData(registrationNumber, data) {
       ]
     });
 
-    // Clear existing data and update with new data
+    // Clear each sheet first so rows left over from a longer previous backup do not
+    // survive below the new data, then write from A1 (the range is only the start
+    // cell, so any number of rows fits - the old fixed A1:D100 ranges failed past 100).
+    await sheetsClient.spreadsheets.values.batchClear({
+      spreadsheetId,
+      resource: { ranges: updateRequests.map((request) => request.range.split('!')[0]) }
+    });
+
     for (const request of updateRequests) {
       await sheetsClient.spreadsheets.values.update({
         spreadsheetId,
@@ -329,7 +360,8 @@ async function loadUserData(registrationNumber) {
   }
 
   try {
-    const spreadsheetId = await findOrCreateUserSheet(registrationNumber);
+    // Reading must not create a spreadsheet in Drive for a user who has none.
+    const spreadsheetId = await findUserSheet(registrationNumber);
     if (!spreadsheetId) {
       return null;
     }
@@ -349,7 +381,7 @@ async function loadUserData(registrationNumber) {
     try {
       const profileResponse = await sheetsClient.spreadsheets.values.get({
         spreadsheetId,
-        range: 'Profile!A1:B20'
+        range: 'Profile!A:B'
       });
       const profileData = profileResponse.data.values || [];
       profileData.slice(1).forEach(row => {
@@ -366,7 +398,7 @@ async function loadUserData(registrationNumber) {
     try {
       const attendanceResponse = await sheetsClient.spreadsheets.values.get({
         spreadsheetId,
-        range: 'Attendance!A1:D100'
+        range: 'Attendance!A:D'
       });
       const attendanceData = attendanceResponse.data.values || [];
       attendanceData.slice(1).forEach(row => {
@@ -387,7 +419,7 @@ async function loadUserData(registrationNumber) {
     try {
       const marksResponse = await sheetsClient.spreadsheets.values.get({
         spreadsheetId,
-        range: 'Marks!A1:E100'
+        range: 'Marks!A:E'
       });
       const marksData = marksResponse.data.values || [];
       marksData.slice(1).forEach(row => {
@@ -409,7 +441,7 @@ async function loadUserData(registrationNumber) {
     try {
       const timetableResponse = await sheetsClient.spreadsheets.values.get({
         spreadsheetId,
-        range: 'Timetable!A1:E100'
+        range: 'Timetable!A:E'
       });
       const timetableData = timetableResponse.data.values || [];
       timetableData.slice(1).forEach(row => {
@@ -443,7 +475,11 @@ async function loadUserData(registrationNumber) {
       console.warn('Could not load metadata');
     }
 
-    return result;
+    // An existing but empty backup is "no backup": a truthy empty object made callers
+    // stop here instead of falling through to the next data source.
+    const hasData = Object.keys(result.profile).length > 0
+      || ['attendance', 'marks', 'timetable', 'courses', 'results', 'notifications'].some((key) => result[key].length > 0);
+    return hasData ? result : null;
   } catch (error) {
     console.error('Error loading from Google Sheets:', error.message);
     return null;

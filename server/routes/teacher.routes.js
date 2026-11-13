@@ -86,7 +86,17 @@ router.get('/rubrics', auth, teacherOnly, async (req, res) => {
 router.post('/rubrics', auth, teacherOnly, async (req, res) => {
   try {
     const { name, description, criteria } = req.body;
+
+    if (typeof name !== 'string' || !name.trim() || name.trim().length > 120) {
+      return res.status(400).json({ success: false, error: 'name is required (1-120 characters)' });
+    }
     const criteriaList = Array.isArray(criteria) ? criteria : [];
+    // Each criterion is read as an object below: null or a bare value used to
+    // throw a TypeError and surface as a 500 that echoed the internal message.
+    if (criteriaList.length > 50 || criteriaList.some((criterion) => !criterion || typeof criterion !== 'object' || Array.isArray(criterion)
+      || (criterion.levels !== undefined && (!Array.isArray(criterion.levels) || criterion.levels.some((level) => !level || typeof level !== 'object'))))) {
+      return res.status(400).json({ success: false, error: 'criteria must be a list of up to 50 objects with an optional levels list' });
+    }
     const totalPoints = criteriaList.reduce((sum, criterion) => {
       const levels = Array.isArray(criterion.levels) ? criterion.levels : [];
       const levelMax = levels.reduce((max, level) => Math.max(max, toNumber(level.points, 0)), 0);
@@ -96,7 +106,7 @@ router.post('/rubrics', auth, teacherOnly, async (req, res) => {
     const record = await createRecord('rubrics', {
       teacher_id: String(req.user.id),
       created_by: String(req.user.id),
-      name,
+      name: name.trim(),
       description: description || null,
       criteria: criteriaList,
       total_points: totalPoints

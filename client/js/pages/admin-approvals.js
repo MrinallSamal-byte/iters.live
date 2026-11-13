@@ -130,5 +130,6 @@ function filterApprovals(filter) {
 function escapeHtml(str) {
     const div = document.createElement('div');
     div.textContent = str;
-    return div.innerHTML;
+    // innerHTML does not escape quotes, and this is used inside attribute values.
+    return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }

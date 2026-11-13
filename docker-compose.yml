@@ -1,48 +1,30 @@
+# The app stores its data in Firebase (Firestore), not in a local SQL server, so there
+# is no database container here. Provide the Firebase credentials (and any AI / SOA
+# settings) in a `.env` file next to this one - see .env.example.
 version: '3.8'
 
 services:
-  mysql:
-    image: mysql:8.0
-    container_name: iter_mysql
-    restart: unless-stopped
-    environment:
-      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-rootpassword}
-      MYSQL_DATABASE: ${DB_NAME:-iter_college_db}
-    ports:
-      - "3306:3306"
-    volumes:
-      - mysql_data:/var/lib/mysql
-      - ./server/database/init.sql:/docker-entrypoint-initdb.d/init.sql
-    networks:
-      - iter_network
-    healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
   app:
     build: .
     container_name: iter_app
     restart: unless-stopped
+    env_file:
+      - .env
     ports:
       - "${PORT:-5000}:5000"
     environment:
       NODE_ENV: production
-      DB_HOST: mysql
-      DB_PORT: 3306
-      DB_USER: ${DB_USER:-root}
-      DB_PASSWORD: ${DB_PASSWORD:-rootpassword}
-      DB_NAME: ${DB_NAME:-iter_college_db}
-      JWT_SECRET: ${JWT_SECRET}
-      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET}
+      # Must match the nginx upstream (app:5000) and the container-internal port that
+      # the Dockerfile HEALTHCHECK probes (it reads PORT, defaulting to 10000).
+      PORT: 5000
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env - the server refuses to start in production without it}
+      # Origin the browser uses to reach the stack (nginx on port 80 by default). It is
+      # trusted for CORS and Socket.IO; set it to your public URL when deploying.
+      CLIENT_URL: ${CLIENT_URL:-http://localhost}
     volumes:
       - ./uploads:/usr/src/app/uploads
       - ./backups:/usr/src/app/backups
       - ./logs:/usr/src/app/logs
-    depends_on:
-      mysql:
-        condition: service_healthy
     networks:
       - iter_network
 
@@ -51,20 +33,19 @@ services:
     container_name: iter_nginx
     restart: unless-stopped
     ports:
+      # Plain HTTP only: nginx.conf has no TLS listener, so publishing 443 would just
+      # refuse connections. Terminate TLS in front of this stack (or add a listener).
       - "80:80"
-      - "443:443"
     volumes:
-      - ./nginx/nginx.conf:/etc/nginx/nginx.conf
-      - ./client:/usr/share/nginx/html
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      # Static assets are served by nginx directly; pages and the API go to the app.
+      - ./client:/usr/share/nginx/html:ro
       # Only avatars are public; other upload dirs hold PII and are served via authed API routes.
       - ./uploads/avatars:/usr/share/nginx/html/uploads/avatars:ro
     depends_on:
       - app
     networks:
       - iter_network
-
-volumes:
-  mysql_data:
 
 networks:
   iter_network:

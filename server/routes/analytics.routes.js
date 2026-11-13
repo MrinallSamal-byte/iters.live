@@ -2,7 +2,8 @@ const express = require('express');
 const router = express.Router();
 const { authMiddleware, roleMiddleware } = require('../middleware/auth');
 const { analyticsCacheMiddleware } = require('../middleware/cache.middleware');
-const { listRecords } = require('../services/firebase-data.service');
+const { listRecords, getRecord } = require('../services/firebase-data.service');
+const { todayInIst } = require('../utils/date.util');
 
 function toNumber(value, fallback = 0) {
   const parsed = Number(value);
@@ -12,6 +13,20 @@ function toNumber(value, fallback = 0) {
 function getAnalyticsTargetUserId(req, paramKey = 'studentId') {
   if (req.user.role === 'student') return req.user.id;
   return req.params[paramKey] || req.query.studentId || req.user.id;
+}
+
+/**
+ * The marks the student's class average is computed from: same department only.
+ * (It used to be every mark in the institution, so a CSE student's "class
+ * average" included ECE and civil marks, and every request downloaded the whole
+ * marks collection.) With no known department there is no class to compare to.
+ */
+async function loadClassMarks(req, userId) {
+  const isSelf = String(userId) === String(req.user.id);
+  const target = isSelf ? req.user : await getRecord('users', String(userId));
+  const department = target && target.department;
+  if (!department) return [];
+  return listRecords('marks', { filters: [{ field: 'department', value: department }] });
 }
 
 function getMonthKey(dateString) {
@@ -256,7 +271,7 @@ router.get('/performance-trend', authMiddleware, analyticsCacheMiddleware(600), 
     const months = toNumber(req.query.months, 6);
     const [marks, allMarks] = await Promise.all([
       listRecords('marks', { filters: [{ field: 'student_id', value: userId }] }),
-      listRecords('marks')
+      loadClassMarks(req, userId)
     ]);
     const cutoff = new Date();
     cutoff.setMonth(cutoff.getMonth() - months);
@@ -340,7 +355,7 @@ router.get('/subject-comparison', authMiddleware, analyticsCacheMiddleware(600),
     const userId = getAnalyticsTargetUserId(req);
     const [marks, allMarks] = await Promise.all([
       listRecords('marks', { filters: [{ field: 'student_id', value: userId }] }),
-      listRecords('marks')
+      loadClassMarks(req, userId)
     ]);
 
     const grouped = new Map();
@@ -408,7 +423,7 @@ router.get('/grade-distribution', authMiddleware, analyticsCacheMiddleware(600),
 router.get('/monthly-progress', authMiddleware, analyticsCacheMiddleware(300), async (req, res) => {
   try {
     const userId = getAnalyticsTargetUserId(req);
-    const currentMonth = new Date().toISOString().slice(0, 7);
+    const currentMonth = todayInIst().slice(0, 7);
     const [assignments, submissions, attendance] = await Promise.all([
       listRecords('assignments', {
         filters: [

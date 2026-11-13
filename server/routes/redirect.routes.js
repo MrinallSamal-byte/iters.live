@@ -7,12 +7,16 @@
 const express = require('express');
 const router = express.Router();
 const rateLimit = require('express-rate-limit');
+const { rateLimitKey } = require('../middleware/request-context');
 const path = require('path');
 
 // Rate limiter for redirect routes
 const redirectLimiter = rateLimit({
     windowMs: 1 * 60 * 1000, // 1 minute
-    max: 60, // 60 requests per minute per IP
+    // Every production page view is served through /r/..., so this budget has to
+    // cover normal browsing from many students behind one campus IP.
+    max: 600,
+    keyGenerator: rateLimitKey,
     message: { success: false, message: 'Too many requests, please try again later.' }
 });
 

@@ -50,7 +50,7 @@ async function loadAnalytics() {
             type: 'bar',
             data: {
                 labels: (res.data.departments||[]).map(d=>d.name),
-                datasets: [{ label: 'Students', data: (res.data.departments||[]).map(d=>d.count), backgroundColor: '#6366f1' }]
+                datasets: [{ label: 'Students', data: (res.data.departments||[]).map(d=>d.total ?? d.count ?? 0), backgroundColor: '#6366f1' }]
             },
             options: { plugins: { legend: { display: false } } }
         });
@@ -72,7 +72,7 @@ async function loadAnalytics() {
                 <td>${l.created_at || l.timestamp ? new Date(l.created_at || l.timestamp).toLocaleString() : '--'}</td>
                 <td>${escapeHtml(l.user_name)}</td>
                 <td><span class="badge primary">${escapeHtml(l.action)}</span></td>
-                <td>${escapeHtml(l.details || '--')}</td>
+                <td>${escapeHtml(l.summary || l.details || '--')}</td>
             </tr>
         `).join('') || '<tr><td colspan="4" style="text-align:center; padding: 1.5rem; font-family: \'IBM Plex Mono\', ui-monospace, monospace; letter-spacing: 0.08em; color: var(--text-secondary);">NO ACTIVITY RECORDED</td></tr>';
     }

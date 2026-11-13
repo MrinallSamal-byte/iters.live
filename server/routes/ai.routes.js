@@ -3,6 +3,7 @@ const router = express.Router();
 const { verifyToken, optionalAuth } = require('../middleware/auth');
 const aiService = require('../services/ai.service');
 const { db, isFirebaseAdminReady } = require('../database/firebase');
+const { listRecords } = require('../services/firebase-data.service');
 const rateLimit = require('express-rate-limit');
 
 // Anonymous visitors can use the public landing-page chatbot, but each LLM call
@@ -174,6 +175,13 @@ router.post('/chat', optionalAuth, guestChatLimiter, async (req, res) => {
                 message: 'Message must be 2000 characters or fewer'
             });
         }
+        // The length caps only work on strings: an array or object here would be
+        // interpolated into the prompt unbounded (guests included).
+        for (const [label, value] of [['Context', context], ['System prompt', systemPrompt]]) {
+            if (value !== undefined && value !== null && typeof value !== 'string') {
+                return res.status(400).json({ success: false, message: `${label} must be text` });
+            }
+        }
         if (typeof context === 'string' && context.length > 1000) {
             return res.status(400).json({
                 success: false,
@@ -224,6 +232,13 @@ router.post('/chat', optionalAuth, guestChatLimiter, async (req, res) => {
         });
     } catch (error) {
         console.error('AI chat error:', error);
+        if (error.code === 'AI_PROVIDER_UNAVAILABLE') {
+            return res.status(503).json({
+                success: false,
+                code: 'AI_PROVIDER_UNAVAILABLE',
+                message: 'The AI assistant is temporarily unavailable. Please try again later.'
+            });
+        }
         res.status(500).json({
             success: false,
             message: 'Failed to process your request. Please try again.',
@@ -273,16 +288,18 @@ router.get('/study-plans/history', verifyToken, async (req, res) => {
         const userId = req.user.id || req.user.uid;
         
         // Fetch from Firestore
-        const plansSnapshot = await db.collection('study_plans')
-            .where('user_id', '==', userId)
-            .orderBy('created_at', 'desc')
-            .limit(10)
-            .get();
-        
-        const plans = plansSnapshot.docs.map(doc => ({
-            id: doc.id,
-            plan: doc.data().plan_data,
-            createdAt: doc.data().created_at
+        // listRecords falls back to an in-memory sort when the composite index
+        // (user_id + created_at) has not been created, instead of failing with a 500.
+        const planRows = await listRecords('study_plans', {
+            filters: [{ field: 'user_id', value: String(userId) }],
+            orderBy: [{ field: 'created_at', direction: 'desc' }],
+            limit: 10
+        });
+
+        const plans = planRows.map(row => ({
+            id: row.id,
+            plan: row.plan_data,
+            createdAt: row.created_at
         }));
         
         res.json({
@@ -307,6 +324,15 @@ router.post('/predict-performance', verifyToken, async (req, res) => {
     try {
         const userId = req.user.id || req.user.uid;
         const { studyHours, customData } = req.body;
+
+        // studyHours feeds the prediction maths: accept a plain number of hours/day only.
+        let hoursPerDay = 4;
+        if (studyHours !== undefined && studyHours !== null && studyHours !== '') {
+            hoursPerDay = Number(studyHours);
+            if (!Number.isFinite(hoursPerDay) || hoursPerDay < 0 || hoursPerDay > 24) {
+                return res.status(400).json({ success: false, message: 'studyHours must be a number between 0 and 24' });
+            }
+        }
         
         // Fetch student data from Firestore
         const userDoc = await db.collection('users').doc(userId).get();
@@ -331,10 +357,13 @@ router.post('/predict-performance', verifyToken, async (req, res) => {
                 percentage: parseFloat(a.percentage) || 0
             })),
             assignments: assignmentsData,
-            studyHours: studyHours || 4,
+            studyHours: hoursPerDay,
             weakSubjects,
-            ...customData
+            ...(customData && typeof customData === 'object' && !Array.isArray(customData) ? customData : {})
         };
+        // customData is spread for what-if inputs but must not smuggle a bad studyHours back in.
+        const customHours = Number(studentData.studyHours);
+        studentData.studyHours = Number.isFinite(customHours) && customHours >= 0 && customHours <= 24 ? customHours : hoursPerDay;
         
         const prediction = await aiService.predictExamPerformance(studentData);
         
@@ -438,16 +467,16 @@ router.get('/predictions/history', verifyToken, async (req, res) => {
     try {
         const userId = req.user.id || req.user.uid;
         
-        const predictionsSnapshot = await db.collection('performance_predictions')
-            .where('user_id', '==', userId)
-            .orderBy('created_at', 'desc')
-            .limit(10)
-            .get();
-        
-        const predictions = predictionsSnapshot.docs.map(doc => ({
-            id: doc.id,
-            prediction: doc.data().prediction,
-            createdAt: doc.data().created_at
+        const predictionRows = await listRecords('performance_predictions', {
+            filters: [{ field: 'user_id', value: String(userId) }],
+            orderBy: [{ field: 'created_at', direction: 'desc' }],
+            limit: 10
+        });
+
+        const predictions = predictionRows.map(row => ({
+            id: row.id,
+            prediction: row.prediction,
+            createdAt: row.created_at
         }));
         
         res.json({

@@ -1287,11 +1287,10 @@ const saveBackup = async (req, res) => {
     const { data } = req.body;
     const userId = req.user.id;
 
-    // IDOR fix: ignore caller-supplied reg_number; staff may target another student via explicit ?reg_number=
-    // ponytail: staff override also allows writing another student's Drive backup -> restrict override to read-only endpoints
-    const regNumber = (req.user.role !== 'student' && req.query.reg_number)
-      ? String(req.query.reg_number)
-      : (req.user.registration_number || null);
+    // A backup is only ever written for the caller's own account. (Staff may read
+    // another student's data elsewhere, but must not be able to overwrite the
+    // backup that is later served back to that student as their own data.)
+    const regNumber = req.user.registration_number || null;
 
     if (!regNumber) {
       return res.status(400).json({

@@ -57,7 +57,25 @@ jobs:
     - name: Make gradlew executable
       run: chmod +x ./android-app/gradlew
 
+    # Release signing: add these repository secrets (the keystore is base64-encoded).
+    # Without them the build fails rather than publishing an APK that cannot be installed.
+    - name: Prepare release keystore
+      env:
+        ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      run: |
+        if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+          echo "ANDROID_KEYSTORE_BASE64 secret is not set; the release build will fail as unsigned." >&2
+          exit 0
+        fi
+        echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+        echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+
     - name: Build Android app
+      env:
+        ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        REQUIRE_SIGNED_APK: 'true'
       run: npm run build:android -- --release --skip-tests
 
     - name: Upload APK Artifact
@@ -112,7 +130,7 @@ jobs:
           - Not a WebView, TWA, or Bubblewrap wrapper
           
           ### 📥 Installation
-          1. Download **ITER.apk** below
+          1. Download **ITERasn-hub-native-release.apk** below
           2. Enable "Install from Unknown Sources" on your device
              - Go to Settings → Security → Install Unknown Apps
              - Enable for your browser or file manager

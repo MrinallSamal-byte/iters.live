@@ -114,6 +114,7 @@ module.exports = {
   getLocalDemoUser,
   getLocalDemoUserByRole,
   getLocalDemoUserFromToken,
+  getAllLocalUsers,
   registerLocalDemoStudent,
   stripPassword
 };

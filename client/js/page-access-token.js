@@ -10,6 +10,26 @@
 (function() {
     'use strict';
 
+    /**
+     * The page the user sees. In production every page is served at /r/<base64 of the
+     * real path> (the address bar keeps the encoded URL), so a raw
+     * location.pathname never starts with /dashboard/ and every dashboard check
+     * silently turned itself off. Decode it the way main.js does.
+     */
+    function getVisiblePath() {
+        const pathname = window.location.pathname;
+        if (typeof pathname !== 'string' || !pathname.startsWith('/r/')) return pathname;
+        try {
+            let b64 = pathname.slice(3).replace(/-/g, '+').replace(/_/g, '/');
+            while (b64.length % 4) b64 += '=';
+            const decoded = atob(b64);
+            const cut = [decoded.indexOf('?'), decoded.indexOf('#')].filter((index) => index !== -1);
+            return decoded.slice(0, cut.length ? Math.min(...cut) : decoded.length) || pathname;
+        } catch (error) {
+            return pathname;
+        }
+    }
+
     // Configuration
     // Token lifetime matches the 20-minute inactivity session timeout below so
     // a short idle never invalidates the page token before the session itself
@@ -247,7 +267,7 @@
      * @returns {Object} Validation result with valid flag and reason
      */
     function validatePageAccessToken() {
-        const currentPath = window.location.pathname;
+        const currentPath = getVisiblePath();
 
         if (hasStoredAuthState() && hasExpiredSessionByInactivity()) {
             return {
@@ -271,33 +291,17 @@
             const storedTimestamp = sessionStorage.getItem(TOKEN_TIMESTAMP_KEY);
             const storedPath = sessionStorage.getItem(TOKEN_PATH_KEY);
             
-            // Check if token exists
-            if (!storedToken || !storedTimestamp) {
-                return {
-                    valid: false,
-                    reason: 'no_token',
-                    message: 'No valid access token found'
-                };
-            }
-            
-            // Check if token has expired
+            // The page token lives in sessionStorage and is re-issued on every load, so
+            // it proves nothing the stored login does not already prove (that was
+            // checked above, together with the inactivity timeout and, in the caller,
+            // the role). A signed-in user opening a bookmark, a new tab, a PWA shortcut
+            // or a login redirect has no token yet, and must not be sent back to
+            // login for it: issue one for this page instead.
             const tokenTimestamp = parseInt(storedTimestamp, 10);
-            if (Date.now() - tokenTimestamp > TOKEN_EXPIRY_MS) {
-                clearPageAccessToken();
-                return {
-                    valid: false,
-                    reason: 'token_expired',
-                    message: 'Access token has expired'
-                };
-            }
-            
-            // Check if token is for current path (allow flexible matching for dashboard pages)
-            if (!isPathMatch(storedPath, currentPath)) {
-                return {
-                    valid: false,
-                    reason: 'path_mismatch',
-                    message: 'Token not valid for this page'
-                };
+            const tokenMissing = !storedToken || !storedTimestamp;
+            const tokenExpired = !tokenMissing && Date.now() - tokenTimestamp > TOKEN_EXPIRY_MS;
+            if (tokenMissing || tokenExpired || !isPathMatch(storedPath, currentPath)) {
+                createPageAccessToken(currentPath);
             }
             
             return {
@@ -525,7 +529,7 @@
      * verifying authentication to prevent any flash of protected content.
      */
     function initPageAccessGuard() {
-        const currentPath = window.location.pathname;
+        const currentPath = getVisiblePath();
         
         // Only apply to dashboard pages
         if (!currentPath.startsWith('/dashboard/')) {

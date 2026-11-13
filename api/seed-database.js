@@ -3,14 +3,30 @@
 
 const mysql = require('mysql2/promise');
 const bcrypt = require('bcrypt');
+const crypto = require('crypto');
 
 // Security: Only allow seeding with secret key
-const SEED_SECRET = process.env.SEED_SECRET || 'change-this-secret-key-123456';
+// There is deliberately no fallback: with SEED_SECRET unset the endpoint is disabled.
+const SEED_SECRET = process.env.SEED_SECRET || '';
+
+function secretMatches(provided) {
+  if (!SEED_SECRET || typeof provided !== 'string') return false;
+  const a = crypto.createHash('sha256').update(provided).digest();
+  const b = crypto.createHash('sha256').update(SEED_SECRET).digest();
+  return crypto.timingSafeEqual(a, b);
+}
 
 module.exports = async (req, res) => {
+  if (!SEED_SECRET) {
+    return res.status(503).json({
+      success: false,
+      message: 'Seeding is disabled: SEED_SECRET is not configured.'
+    });
+  }
+
   // Security check
   const { secret } = req.query;
-  if (secret !== SEED_SECRET) {
+  if (!secretMatches(secret)) {
     return res.status(403).json({ 
       success: false, 
       message: 'Unauthorized. Provide correct secret key.' 

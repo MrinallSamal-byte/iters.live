@@ -14,6 +14,7 @@
  */
 
 const { db } = require('../database/firebase');
+const { istDateTimeToMs } = require('../utils/date.util');
 const { isValidDocId } = require('./firebase-data.service');
 
 const EVENTS = 'events';
@@ -86,6 +87,15 @@ async function registerForEvent(eventId, userId, now = Date.now()) {
     const deadline = Date.parse(event.registration_deadline || '');
     if (Number.isFinite(deadline) && deadline < now) {
       return { status: 'closed', count };
+    }
+
+    // Registration closes when the event has begun (date-only events: when their
+    // IST day is over). Without a deadline a finished event used to accept sign-ups
+    // and bump its registration count.
+    const startsAt = istDateTimeToMs(event.event_date, event.event_time);
+    if (startsAt !== null) {
+      const closesAt = event.event_time ? startsAt : startsAt + 24 * 60 * 60 * 1000;
+      if (closesAt < now) return { status: 'closed', count };
     }
 
     const capacity = Number(event.max_participants);

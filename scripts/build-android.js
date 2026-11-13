@@ -96,6 +96,17 @@ function copyArtifact() {
     return;
   }
 
+  // An unsigned release APK cannot be installed on a device. Publishing one silently is
+  // worse than failing, so CI (or REQUIRE_SIGNED_APK=true) refuses it; locally it only warns.
+  if (release && path.basename(artifactPath) === 'app-release-unsigned.apk') {
+    const message = 'The release APK is unsigned. Set ANDROID_KEYSTORE_PATH, ANDROID_KEYSTORE_PASSWORD, '
+      + 'ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD (or the ITER_* gradle properties) to sign it.';
+    if (process.env.REQUIRE_SIGNED_APK === 'true' || process.env.CI === 'true') {
+      fail(message);
+    }
+    console.warn(`WARNING: ${message}`);
+  }
+
   fs.mkdirSync(artifactDir, { recursive: true });
   const fileName = release
     ? 'ITERasn-hub-native-release.apk'

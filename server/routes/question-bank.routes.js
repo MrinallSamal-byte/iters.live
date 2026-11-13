@@ -226,64 +226,100 @@ router.post('/import', authMiddleware, roleMiddleware('teacher', 'admin'), impor
     const teacher_id = req.user.id;
     const inserted = [];
 
-    const createQuestion = async ({ subject_id, question_text, question_type, difficulty, topic, correct_answer, marks }) => {
-      const record = await createRecord('question_bank', {
-        teacher_id,
-        subject_id: Number(subject_id),
-        question_text: String(question_text).slice(0, 5000),
-        question_type: question_type || 'mcq',
-        difficulty: difficulty || 'easy',
-        topic: topic || null,
-        correct_answer: correct_answer || null,
-        marks: Number(marks || 1),
-        options: []
-      });
-      inserted.push(record.id);
+    const rejected = [];
+
+    // Same rules as POST /: the import used to store whatever the file held
+    // (subject_id "Maths" became NaN, marks -5, question_type "foo").
+    const QUESTION_TYPES = ['mcq', 'short_answer', 'essay'];
+    const DIFFICULTIES = ['easy', 'medium', 'hard'];
+
+    const createQuestion = async (rowLabel, raw) => {
+      const subjectId = Number(raw.subject_id);
+      const text = String(raw.question_text ?? '').trim();
+      const questionType = String(raw.question_type || 'mcq').trim().toLowerCase();
+      const difficulty = String(raw.difficulty || 'easy').trim().toLowerCase();
+      const marks = raw.marks === undefined || raw.marks === null || raw.marks === '' ? 1 : Number(raw.marks);
+
+      let problem = null;
+      if (!Number.isInteger(subjectId) || subjectId <= 0) problem = 'subject_id must be a positive whole number';
+      else if (!text) problem = 'question_text is required';
+      else if (!QUESTION_TYPES.includes(questionType)) problem = `question_type must be one of ${QUESTION_TYPES.join(', ')}`;
+      else if (!DIFFICULTIES.includes(difficulty)) problem = `difficulty must be one of ${DIFFICULTIES.join(', ')}`;
+      else if (!Number.isInteger(marks) || marks < 0 || marks > 100) problem = 'marks must be a whole number from 0 to 100';
+
+      if (problem) {
+        rejected.push({ row: rowLabel, error: problem });
+        return;
+      }
+
+      try {
+        const record = await createRecord('question_bank', {
+          teacher_id,
+          subject_id: subjectId,
+          question_text: text.slice(0, 5000),
+          question_type: questionType,
+          difficulty,
+          topic: raw.topic ? String(raw.topic) : null,
+          correct_answer: raw.correct_answer ? String(raw.correct_answer) : null,
+          marks,
+          options: []
+        });
+        inserted.push(record.id);
+      } catch (saveError) {
+        console.error('Question import row failed:', saveError);
+        rejected.push({ row: rowLabel, error: 'Could not be saved' });
+      }
     };
 
     if (req.file.mimetype === 'text/csv' || req.file.originalname.endsWith('.csv')) {
-      await new Promise((resolve, reject) => {
-        csv.parse(req.file.buffer, { columns: true, trim: true }, async (err, records) => {
-          if (err) return reject(err);
-          try {
-            for (const record of records) {
-              if (!record.subject_id || !record.question_text) continue;
-              await createQuestion(record);
-            }
-            resolve();
-          } catch (createError) {
-            reject(createError);
-          }
+      let records;
+      try {
+        records = await new Promise((resolve, reject) => {
+          csv.parse(req.file.buffer, { columns: true, trim: true, bom: true, skip_empty_lines: true }, (err, rows) => (err ? reject(err) : resolve(rows)));
         });
-      });
+      } catch (parseError) {
+        return res.status(400).json({ success: false, message: `Could not read the CSV file: ${parseError.message}` });
+      }
+      for (let index = 0; index < records.length; index += 1) {
+        await createQuestion(index + 2, records[index]); // +2: header is row 1
+      }
     } else {
       const workbook = new ExcelJS.Workbook();
-      await workbook.xlsx.load(req.file.buffer);
+      try {
+        await workbook.xlsx.load(req.file.buffer);
+      } catch (readError) {
+        return res.status(400).json({ success: false, message: 'Could not read the Excel file. Save it as .xlsx and try again.' });
+      }
       const worksheet = workbook.worksheets[0];
-      const headerRow = worksheet.getRow(1).values.map((value) => String(value || '').toLowerCase());
-      const indexOf = (name) => headerRow.findIndex((header) => header === name.toLowerCase());
+      if (!worksheet) return res.status(400).json({ success: false, message: 'The workbook has no worksheets' });
+
+      const headerRow = worksheet.getRow(1).values.map((value) => String(value || '').trim().toLowerCase());
+      const indexOf = (name) => headerRow.findIndex((header) => header === name);
+      const cell = (row, name) => {
+        const value = row[indexOf(name)];
+        // Formula / rich-text cells arrive as objects: use their text or result.
+        return value && typeof value === 'object' ? (value.result ?? value.text ?? '') : value;
+      };
 
       for (let rowNumber = 2; rowNumber <= worksheet.rowCount; rowNumber += 1) {
         const row = worksheet.getRow(rowNumber).values;
-        const subject_id = Number(row[indexOf('subject_id')]);
-        const question_text = row[indexOf('question_text')];
-        if (!subject_id || !question_text) continue;
-        await createQuestion({
-          subject_id,
-          question_text,
-          question_type: row[indexOf('question_type')] || 'mcq',
-          difficulty: row[indexOf('difficulty')] || 'easy',
-          topic: row[indexOf('topic')] || null,
-          correct_answer: row[indexOf('correct_answer')] || null,
-          marks: Number(row[indexOf('marks')] || 1)
+        if (!row.some((value) => value !== undefined && value !== null && value !== '')) continue;
+        await createQuestion(rowNumber, {
+          subject_id: cell(row, 'subject_id'),
+          question_text: cell(row, 'question_text'),
+          question_type: cell(row, 'question_type'),
+          difficulty: cell(row, 'difficulty'),
+          topic: cell(row, 'topic'),
+          correct_answer: cell(row, 'correct_answer'),
+          marks: cell(row, 'marks')
         });
       }
     }
 
     res.json({
       success: true,
-      message: 'Import complete',
-      data: { inserted: inserted.length, ids: inserted }
+      message: rejected.length ? `Import complete: ${inserted.length} added, ${rejected.length} rejected` : 'Import complete',
+      data: { inserted: inserted.length, ids: inserted, rejected }
     });
   } catch (error) {
     console.error('Question import error:', error);

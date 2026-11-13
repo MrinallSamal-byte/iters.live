@@ -16,6 +16,8 @@ const {
   listRecords,
   isValidDocId
 } = require('../services/firebase-data.service');
+const { scopeViolation } = require('../utils/teacher-scope.util');
+const { compositeDocId, isAlreadyExists } = require('../utils/doc-id.util');
 const { normalizeDateOnly, isFutureDateOnly } = require('../utils/date.util');
 const { alertThreshold, notifyIfBelowThreshold } = require('../services/attendance-alerts.service');
 
@@ -134,12 +136,28 @@ async function upsertAttendance(student, subject, date, status, remarks, markedB
     return existing.status || null;
   }
 
-  await createRecord('attendance', payload);
-  return null;
+  // One record per (student, subject, date): the deterministic id, created
+  // exclusively, stops a double-click or two teachers marking at once from
+  // inserting two rows (which would double-count the class).
+  const id = compositeDocId('att', student.id, subject, date);
+  try {
+    await createRecord('attendance', payload, { id, exclusive: true });
+    return null;
+  } catch (error) {
+    if (!isAlreadyExists(error)) throw error;
+    const current = await getRecord('attendance', id);
+    await updateRecord('attendance', id, payload);
+    return (current && current.status) || null;
+  }
 }
 
 async function afterAttendanceChange(student, { subject, date, status, previousStatus }) {
-  cacheService.invalidateAttendance(student.id);
+  try {
+    // Awaited so a read right after this write cannot be served the stale copy.
+    await cacheService.invalidateAttendance(student.id);
+  } catch (error) {
+    console.warn('Attendance cache invalidation failed:', error.message);
+  }
 
   await notifyIfBelowThreshold({
     studentId: student.id,
@@ -190,6 +208,11 @@ router.post('/mark', authMiddleware, roleMiddleware('teacher', 'admin'), async (
         success: false,
         message: 'Student not found'
       });
+    }
+
+    const violation = scopeViolation(req.user, student.department);
+    if (violation) {
+      return res.status(violation.status).json({ success: false, message: violation.message });
     }
 
     const existing = await findOne('attendance', {
@@ -286,6 +309,11 @@ router.post('/mark-bulk', authMiddleware, roleMiddleware('teacher', 'admin'), as
         rejected.push({ student_id: studentId, error: 'Student not found' });
         continue;
       }
+      const violation = scopeViolation(req.user, student.department);
+      if (violation) {
+        rejected.push({ student_id: studentId, error: violation.message });
+        continue;
+      }
 
       try {
         const previousStatus = await upsertAttendance(
@@ -327,7 +355,12 @@ router.get('/at-risk', authMiddleware, roleMiddleware('teacher', 'admin'), async
       ? Math.min(100, Math.max(1, parsedThreshold))
       : alertThreshold();
 
-    const department = req.query.department || req.user.department;
+    // A teacher sees their own department's students only (never another's, by query).
+    if (req.user.role === 'teacher' && req.query.department
+      && String(req.query.department) !== String(req.user.department)) {
+      return res.status(403).json({ success: false, message: 'You can only view students in your own department' });
+    }
+    const department = req.user.role === 'teacher' ? req.user.department : (req.query.department || req.user.department);
     if (!department) {
       return res.status(400).json({
         success: false,
@@ -423,6 +456,14 @@ router.get('/student/:id', authMiddleware, async (req, res, next) => {
 
     if (!isValidDocId(studentId)) {
       return res.status(400).json({ success: false, message: 'Invalid student id' });
+    }
+
+    if (req.user.role === 'teacher') {
+      const target = await getRecord('users', studentId);
+      const violation = target ? scopeViolation(req.user, target.department) : null;
+      if (violation) {
+        return res.status(violation.status).json({ success: false, message: violation.message });
+      }
     }
 
     const data = await loadAttendanceData(studentId, !req.variationSeed);

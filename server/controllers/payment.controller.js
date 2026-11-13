@@ -7,6 +7,8 @@ const crypto = require('crypto');
 const { db, admin } = require('../database/firebase');
 const PDFDocument = require('pdfkit');
 
+const DUPLICATE_WINDOW_MS = 60 * 1000;
+
 /**
  * POST /api/payments
  * Create a new payment record
@@ -36,6 +38,28 @@ const createPayment = async (req, res) => {
             return res.status(400).json({
                 success: false,
                 error: 'Invalid amount: amount cannot exceed 1,00,00,000'
+            });
+        }
+
+        // The same payment submitted twice within a minute (double click, retry after a
+        // slow response) is almost certainly one intended payment, not two. There is no
+        // gateway to de-duplicate it, so refuse the repeat instead of recording it twice.
+        const sameAsBefore = await db.collection('payments')
+            .where('userId', '==', userId)
+            .where('category', '==', category)
+            .where('amount', '==', parsedAmount)
+            .get();
+        const cutoff = Date.now() - DUPLICATE_WINDOW_MS;
+        const duplicate = sameAsBefore.docs.find((doc) => {
+            const created = doc.data().createdAt;
+            const millis = created && typeof created.toDate === 'function' ? created.toDate().getTime() : Date.parse(created);
+            return Number.isFinite(millis) && millis >= cutoff;
+        });
+        if (duplicate) {
+            return res.status(409).json({
+                success: false,
+                code: 'DUPLICATE_PAYMENT',
+                error: 'An identical payment was just recorded. Check your payment history before submitting it again.'
             });
         }
 
@@ -262,7 +286,12 @@ const downloadReceipt = async (req, res) => {
         res.setHeader('Content-Type', 'application/pdf');
         res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
 
-        // Pipe PDF to response
+        // Pipe PDF to response. Once headers are sent a JSON error body is impossible, so
+        // a failure while rendering has to abort the download instead.
+        pdfDoc.on('error', (pdfError) => {
+            console.error('Receipt PDF error:', pdfError);
+            res.destroy(pdfError);
+        });
         pdfDoc.pipe(res);
 
         // Header
@@ -271,7 +300,9 @@ const downloadReceipt = async (req, res) => {
             .font('Helvetica-Bold')
             .text('ITER COLLEGE', { align: 'center' })
             .fontSize(16)
-            .text('Payment Receipt', { align: 'center' })
+            // No gateway confirms payments, so a pending one is an acknowledgement of what
+            // the student declared, not proof of payment.
+            .text(payment.status === 'completed' ? 'Payment Receipt' : 'Payment Acknowledgement (pending confirmation)', { align: 'center' })
             .moveDown(2);
 
         // Payment details
@@ -299,7 +330,8 @@ const downloadReceipt = async (req, res) => {
             { label: 'Payment Method:', value: payment.paymentMethod },
             { label: 'Description:', value: payment.description || 'N/A' },
             { label: '', value: '' },
-            { label: 'Amount:', value: `₹ ${payment.amount.toFixed(2)}` },
+            // Built-in PDF fonts (Helvetica) have no rupee glyph: "₹" printed as garbage.
+            { label: 'Amount:', value: `Rs. ${Number(payment.amount).toFixed(2)}` },
             { label: 'Status:', value: payment.status.toUpperCase() }
         ];
 
@@ -327,6 +359,10 @@ const downloadReceipt = async (req, res) => {
 
     } catch (error) {
         console.error('Download receipt error:', error);
+        if (res.headersSent) {
+            res.destroy(error);
+            return;
+        }
         res.status(500).json({
             success: false,
             error: 'Failed to generate receipt'

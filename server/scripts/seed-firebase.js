@@ -176,7 +176,7 @@ async function seedFirebase() {
         console.log('📊 Creating attendance records...');
         const today = new Date();
         let attendanceCount = 0;
-        const batch = db.batch();
+        let batch = db.batch();
         let batchCount = 0;
 
         for (const student of studentIds.slice(0, 50)) { // Limit to 50 students for speed
@@ -214,6 +214,8 @@ async function seedFirebase() {
 
                         if (batchCount >= 400) {
                             await batch.commit();
+                            // A committed WriteBatch cannot be written to again.
+                            batch = db.batch();
                             batchCount = 0;
                         }
                     }

@@ -8,6 +8,8 @@ function toNumber(value, fallback = 0) {
   return Number.isFinite(parsed) ? parsed : fallback;
 }
 
+const { istDateTimeToMs } = require('../utils/date.util');
+
 function parseTimestamp(value) {
   if (value === null || value === undefined || value === '') return null;
   const timestamp = Date.parse(value);
@@ -24,15 +26,8 @@ function resolveEventDueAt(event) {
     return deadlineTimestamp;
   }
 
-  const time = String(event.event_time || '');
-  if (/^\d{1,2}:\d{2}/.test(time)) {
-    const combinedTimestamp = parseTimestamp(`${String(event.event_date)}T${time.slice(0, 5)}:00`);
-    if (combinedTimestamp !== null) {
-      return combinedTimestamp;
-    }
-  }
-
-  return parseTimestamp(event.event_date);
+  // Event date and time are entered in IST (see istDateTimeToMs).
+  return istDateTimeToMs(event.event_date, event.event_time);
 }
 
 async function fetchAgendaItems(req) {

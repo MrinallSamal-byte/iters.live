@@ -290,8 +290,11 @@
             const total = Number(subject.avg_total || 0);
             const percentage = total > 0 ? (marks / total) * 100 : 0;
             const grade = percentage >= 90 ? 'A+' : percentage >= 80 ? 'A' : percentage >= 70 ? 'B+' : percentage >= 60 ? 'B' : 'C';
-            const internal = Math.round(marks * 0.3);
-            const external = Math.round(marks * 0.7);
+            // The portal summary has one average mark per subject. The Internal / External
+            // columns used to be made up as a 30% / 70% split of it, which looks like
+            // real data. Show only what the source actually provides.
+            const internal = subject.internal_marks != null ? subject.internal_marks : '--';
+            const external = subject.external_marks != null ? subject.external_marks : '--';
             const credits = subject.credits || '--';
 
             return `

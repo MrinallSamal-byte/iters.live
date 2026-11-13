@@ -37,19 +37,8 @@ async function initRedis() {
       }
     };
 
-    // Parse Redis URL if provided
-    if (process.env.REDIS_URL) {
-      redisClient = new Redis(process.env.REDIS_URL, redisConfig);
-    } else {
-      // Use individual config values
-      redisClient = new Redis({
-        host: process.env.REDIS_HOST || 'localhost',
-        port: parseInt(process.env.REDIS_PORT) || 6379,
-        password: process.env.REDIS_PASSWORD || undefined,
-        db: parseInt(process.env.REDIS_DB) || 0,
-        ...redisConfig
-      });
-    }
+    // REDIS_URL is guaranteed non-empty here (checked at the top of the function).
+    redisClient = new Redis(process.env.REDIS_URL, redisConfig);
 
     // Handle connection events
     redisClient.on('connect', () => {

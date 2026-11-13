@@ -101,7 +101,9 @@ router.put('/:id', authMiddleware, roleMiddleware('teacher', 'admin'), [
 router.post('/:id/apply', authMiddleware, roleMiddleware('teacher', 'admin'), [param('id').isString().notEmpty()], async (req, res) => {
   const err = handleValidation(req, res); if (err) return;
   try {
-    res.json({ success: true, message: 'Rubric applied to submissions (stub)' });
+    // Not implemented: it used to answer success while doing nothing, which told
+    // teachers their submissions had been graded against the rubric.
+    res.status(501).json({ success: false, message: 'Applying a rubric to submissions is not available yet' });
   } catch (error) {
     console.error('Error context:', error);
     res.status(500).json({ success: false, message: 'Failed to apply rubric' });

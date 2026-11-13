@@ -1,4 +1,9 @@
 // Main JavaScript File
+
+// Stylesheets gate script-driven widgets (chatbot panel) on <html class="js">.
+// Only index.html sets it inline, so every other page must set it once scripts run.
+document.documentElement.classList.add('js');
+
 const API_URL = window.location.hostname === 'localhost'
     ? 'http://localhost:5000/api'
     : '/api';
@@ -239,8 +244,12 @@ function clearAppCaches() {
  */
 function clearUserScopedBrowserData() {
     try {
-        if (window.OfflineCache && typeof window.OfflineCache.clearAll === 'function') {
-            Promise.resolve(window.OfflineCache.clearAll()).catch(() => {});
+        // offline-cache.js publishes itself as APP.OfflineCache; the old lookup on
+        // window.OfflineCache never found it, so the previous user's offline
+        // attendance / marks / timetable snapshots survived sign-out.
+        const offlineCache = (window.APP && window.APP.OfflineCache) || window.OfflineCache;
+        if (offlineCache && typeof offlineCache.clearAll === 'function') {
+            Promise.resolve(offlineCache.clearAll()).catch(() => {});
         }
     } catch (e) {
         // Ignore: offline cache is optional.
@@ -303,7 +312,8 @@ function clearClientState(options = {}) {
 
     // Dashboard caches (attendance, marks, assignments ...) are not user-scoped,
     // so a shared browser would show the previous user's data after sign-in.
-    const isUserDataKey = (key) => key.startsWith('dashboard_');
+    // The teacher and admin dashboards cache their stats under their own prefixes.
+    const isUserDataKey = (key) => key.startsWith('dashboard_') || key.startsWith('teacher_') || key.startsWith('admin_');
     clearMatchingStorageKeys(localStorage, isUserDataKey, localPreserveKeys);
     clearMatchingStorageKeys(sessionStorage, isUserDataKey, sessionPreserveKeys);
     clearUserScopedBrowserData();
@@ -515,7 +525,9 @@ const API = {
         // of triggering the global session-expiry redirect.
         const isAuthEndpoint = endpoint.startsWith('/auth/login')
             || endpoint.startsWith('/auth/register')
-            || endpoint.startsWith('/auth/google-login');
+            || endpoint.startsWith('/auth/google-login')
+            // A wrong current password is a user error, not an expired session.
+            || endpoint.startsWith('/users/password');
 
         const config = {
             ...options,
@@ -1254,7 +1266,8 @@ window.APP = {
         if (!str) return '';
         const div = document.createElement('div');
         div.textContent = str;
-        return div.innerHTML;
+        // innerHTML leaves quotes alone; callers also use this inside attribute values.
+        return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     },
     openProfile: function () {
         // Try to open edit panel if profile control exists

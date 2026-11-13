@@ -19,6 +19,7 @@ const {
 } = require('../services/firebase-data.service');
 const notificationService = require('../services/notification.service');
 const { recordAudit } = require('../services/audit.service');
+const { publishFileAsNote } = require('../services/file-notes.service');
 
 // Configure multer storage
 const storage = multer.diskStorage({
@@ -131,6 +132,16 @@ router.post('/upload', authMiddleware, upload.single('file'), async (req, res, n
       });
     }
 
+    // The category is rendered back into admin pages (including HTML attributes),
+    // so only a plain label is accepted: no quotes, angle brackets or markup.
+    if (typeof category !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9 _-]{0,39}$/.test(category)) {
+      await fs.unlink(req.file.path);
+      return res.status(400).json({
+        success: false,
+        message: 'Category must be 1-40 letters, digits, spaces, hyphens or underscores'
+      });
+    }
+
     // Calculate checksum
     const checksum = await calculateChecksum(req.file.path);
 
@@ -155,6 +166,9 @@ router.post('/upload', authMiddleware, upload.single('file'), async (req, res, n
       download_count: 0
     });
     const fileId = record.id;
+
+    // An admin upload is published at once, so it reaches students' Notes now.
+    if (approved) await publishFileAsNote(record);
 
     await recordAudit(req, {
       action: 'file_upload',
@@ -212,6 +226,9 @@ router.get('/', authMiddleware, async (req, res, next) => {
     const filters = [];
     if (category) filters.push({ field: 'category', value: String(category) });
     if (subject) filters.push({ field: 'subject', value: String(subject) });
+    // "My uploads": filtered on the server. Filtering the newest page client-side hid a
+    // teacher's own materials as soon as 50 newer files from anyone else existed.
+    if (req.query.mine === 'true') filters.push({ field: 'uploaded_by', value: String(actorId(req)) });
 
     // Role-based filtering: students only ever see approved files
     if (req.user.role === 'student') {
@@ -384,6 +401,9 @@ router.post('/approve/:id', authMiddleware, roleMiddleware('admin'), async (req,
       approved_at: new Date().toISOString(),
       rejection_reason: null
     });
+
+    // Study material becomes a note, which is what students' Notes page lists.
+    await publishFileAsNote({ ...file, id: fileId });
 
     await recordAudit(req, {
       action: 'file_approve',

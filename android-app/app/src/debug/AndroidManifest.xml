@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Debug only: lets the emulator reach a dev server on http://10.0.2.2. -->
+    <application android:usesCleartextTraffic="true" />
+
+</manifest>

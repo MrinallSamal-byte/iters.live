@@ -50,13 +50,16 @@ describe('admin dashboard AI status panel', () => {
               totalStudents: 8,
               totalTeachers: 1,
               totalAdmins: 1,
-              pendingApprovals: 2,
+              // (No pendingApprovals here: /admin/stats does not return one. The tile is
+              // filled from the /admin/approvals list below.)
               totalFiles: 5,
               totalAssignments: 4,
               totalEvents: 3,
               avgAttendance: 91,
+              // The server sends {name, total}.
               departments: [
-                { name: 'CSE', count: 5 }
+                { name: 'CSE', total: 5 },
+                { name: 'ECE', total: 3 }
               ]
             }
           };
@@ -156,5 +159,38 @@ describe('admin dashboard AI status panel', () => {
     expect(document.getElementById('aiGeminiState').textContent).toBe('Not configured');
     expect(document.getElementById('aiServiceRecommendations').textContent).toContain('No immediate action needed');
     expect(document.getElementById('refreshAiStatusBtn').textContent).toBe('Refresh');
+  });
+
+  it('fills the headline tiles from the real response shapes', async () => {
+    jest.isolateModules(() => {
+      require('../client/js/admin.js');
+    });
+
+    document.dispatchEvent(new Event('DOMContentLoaded'));
+    await flushPromises();
+    await flushPromises();
+
+    expect(document.getElementById('totalUsers').textContent).toBe('10');
+    // One pending item came back from /admin/approvals; /admin/stats has no such field.
+    expect(document.getElementById('pendingApprovals').textContent).toBe('1');
+    expect(document.getElementById('avgAttendance').textContent).toBe('91%');
+  });
+
+  it('plots department student counts from the "total" field', async () => {
+    const charts = [];
+    global.Chart = function Chart(canvas, config) { charts.push({ canvas, config }); };
+    window.Chart = global.Chart;
+
+    jest.isolateModules(() => {
+      require('../client/js/admin.js');
+    });
+
+    document.dispatchEvent(new Event('DOMContentLoaded'));
+    await flushPromises();
+    await flushPromises();
+
+    const deptChart = charts.find((chart) => chart.canvas.id === 'deptChart');
+    expect(deptChart.config.data.labels).toEqual(['CSE', 'ECE']);
+    expect(deptChart.config.data.datasets[0].data).toEqual([5, 3]);
   });
 });
