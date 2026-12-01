@@ -169,3 +169,4 @@ One docs-only improvement per PR during December 2026:
 - [SOA data service — operations handbook](docs/dec-2026-notes/003-soa-data-service-operations-handbook.md) (2026-12-01)
 - [Auth routes and session guard — operations handbook](docs/dec-2026-notes/004-auth-routes-and-session-guard-operations-handbook.md) (2026-12-01)
 - [Attendance tracking — operations handbook](docs/dec-2026-notes/005-attendance-tracking-operations-handbook.md) (2026-12-01)
+- [Marks and results pages — operations handbook](docs/dec-2026-notes/006-marks-and-results-pages-operations-handbook.md) (2026-12-01)
