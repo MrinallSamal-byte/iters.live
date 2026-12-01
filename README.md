@@ -167,3 +167,4 @@ One docs-only improvement per PR during December 2026:
 - [AI chat service — operations handbook](docs/dec-2026-notes/001-ai-chat-service-operations-handbook.md) (2026-12-01)
 - [Portal scraper service — operations handbook](docs/dec-2026-notes/002-portal-scraper-service-operations-handbook.md) (2026-12-01)
 - [SOA data service — operations handbook](docs/dec-2026-notes/003-soa-data-service-operations-handbook.md) (2026-12-01)
+- [Auth routes and session guard — operations handbook](docs/dec-2026-notes/004-auth-routes-and-session-guard-operations-handbook.md) (2026-12-01)
