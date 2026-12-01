@@ -165,3 +165,4 @@ Released under the [MIT License](LICENSE). Copyright (c) 2026 ITER Development T
 One docs-only improvement per PR during December 2026:
 
 - [AI chat service — operations handbook](docs/dec-2026-notes/001-ai-chat-service-operations-handbook.md) (2026-12-01)
+- [Portal scraper service — operations handbook](docs/dec-2026-notes/002-portal-scraper-service-operations-handbook.md) (2026-12-01)
