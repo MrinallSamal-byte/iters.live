@@ -13,3 +13,4 @@ Documentation improvement series (docs-only PRs). Each entry is one merged PR fr
 - 2026-12-02: Add timetable routes operations handbook note (Dec 2026 docs #007).
 - 2026-12-02: Add notes and pyq library operations handbook note (Dec 2026 docs #008).
 - 2026-12-02: Add assignment submissions operations handbook note (Dec 2026 docs #009).
+- 2026-12-02: Add notification center operations handbook note (Dec 2026 docs #010).
