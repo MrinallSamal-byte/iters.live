@@ -176,3 +176,4 @@ One docs-only improvement per PR during December 2026:
 - [Notification center — operations handbook](docs/dec-2026-notes/010-notification-center-operations-handbook.md) (2026-12-02)
 - [Mobile navigation — operations handbook](docs/dec-2026-notes/011-mobile-navigation-operations-handbook.md) (2026-12-02)
 - [Connect portal page — operations handbook](docs/dec-2026-notes/012-connect-portal-page-operations-handbook.md) (2026-12-02)
+- [Landing page scripts — operations handbook](docs/dec-2026-notes/013-landing-page-scripts-operations-handbook.md) (2026-12-02)
