@@ -182,3 +182,4 @@ One docs-only improvement per PR during December 2026:
 - [Bulk operations service — operations handbook](docs/dec-2026-notes/016-bulk-operations-service-operations-handbook.md) (2026-12-03)
 - [Admit card flow — operations handbook](docs/dec-2026-notes/017-admit-card-flow-operations-handbook.md) (2026-12-03)
 - [Android app — operations handbook](docs/dec-2026-notes/018-android-app-operations-handbook.md) (2026-12-03)
+- [Electron desktop shell — operations handbook](docs/dec-2026-notes/019-electron-desktop-shell-operations-handbook.md) (2026-12-03)
