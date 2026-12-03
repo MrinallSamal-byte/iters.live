@@ -23,3 +23,4 @@ Documentation improvement series (docs-only PRs). Each entry is one merged PR fr
 - 2026-12-03: Add admit card flow operations handbook note (Dec 2026 docs #017).
 - 2026-12-03: Add android app operations handbook note (Dec 2026 docs #018).
 - 2026-12-03: Add electron desktop shell operations handbook note (Dec 2026 docs #019).
+- 2026-12-03: Add ci workflow operations handbook note (Dec 2026 docs #020).
