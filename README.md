@@ -187,3 +187,4 @@ One docs-only improvement per PR during December 2026:
 - [Docker deployment — operations handbook](docs/dec-2026-notes/021-docker-deployment-operations-handbook.md) (2026-12-03)
 - [Database seeding scripts — operations handbook](docs/dec-2026-notes/022-database-seeding-scripts-operations-handbook.md) (2026-12-03)
 - [Chatbot widget — operations handbook](docs/dec-2026-notes/023-chatbot-widget-operations-handbook.md) (2026-12-04)
+- [Offline cache and service worker — operations handbook](docs/dec-2026-notes/024-offline-cache-and-service-worker-operations-handbook.md) (2026-12-04)
