@@ -200,3 +200,4 @@ One docs-only improvement per PR during December 2026:
 - [Assignment submissions — troubleshooting guide](docs/dec-2026-notes/034-assignment-submissions-troubleshooting-guide.md) (2026-12-05)
 - [Notification center — troubleshooting guide](docs/dec-2026-notes/035-notification-center-troubleshooting-guide.md) (2026-12-05)
 - [Mobile navigation — troubleshooting guide](docs/dec-2026-notes/036-mobile-navigation-troubleshooting-guide.md) (2026-12-05)
+- [Connect portal page — troubleshooting guide](docs/dec-2026-notes/037-connect-portal-page-troubleshooting-guide.md) (2026-12-05)
