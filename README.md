@@ -198,3 +198,4 @@ One docs-only improvement per PR during December 2026:
 - [Timetable routes — troubleshooting guide](docs/dec-2026-notes/032-timetable-routes-troubleshooting-guide.md) (2026-12-05)
 - [Notes and PYQ library — troubleshooting guide](docs/dec-2026-notes/033-notes-and-pyq-library-troubleshooting-guide.md) (2026-12-05)
 - [Assignment submissions — troubleshooting guide](docs/dec-2026-notes/034-assignment-submissions-troubleshooting-guide.md) (2026-12-05)
+- [Notification center — troubleshooting guide](docs/dec-2026-notes/035-notification-center-troubleshooting-guide.md) (2026-12-05)
