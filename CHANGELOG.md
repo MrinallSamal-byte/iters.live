@@ -43,3 +43,4 @@ Documentation improvement series (docs-only PRs). Each entry is one merged PR fr
 - 2026-12-05: Add connect portal page troubleshooting guide note (Dec 2026 docs #037).
 - 2026-12-05: Add landing page scripts troubleshooting guide note (Dec 2026 docs #038).
 - 2026-12-05: Add cache service troubleshooting guide note (Dec 2026 docs #039).
+- 2026-12-06: Add search service troubleshooting guide note (Dec 2026 docs #040).
