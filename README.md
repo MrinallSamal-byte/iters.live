@@ -220,3 +220,4 @@ One docs-only improvement per PR during December 2026:
 - [Auth routes and session guard — accessibility checklist](docs/dec-2026-notes/054-auth-routes-and-session-guard-accessibility-checklist.md) (2026-12-07)
 - [Attendance tracking — accessibility checklist](docs/dec-2026-notes/055-attendance-tracking-accessibility-checklist.md) (2026-12-07)
 - [Marks and results pages — accessibility checklist](docs/dec-2026-notes/056-marks-and-results-pages-accessibility-checklist.md) (2026-12-08)
+- [Timetable routes — accessibility checklist](docs/dec-2026-notes/057-timetable-routes-accessibility-checklist.md) (2026-12-08)
