@@ -52,3 +52,4 @@ Documentation improvement series (docs-only PRs). Each entry is one merged PR fr
 - 2026-12-06: Add docker deployment troubleshooting guide note (Dec 2026 docs #046).
 - 2026-12-06: Add database seeding scripts troubleshooting guide note (Dec 2026 docs #047).
 - 2026-12-07: Add chatbot widget troubleshooting guide note (Dec 2026 docs #048).
+- 2026-12-07: Add offline cache and service worker troubleshooting guide note (Dec 2026 docs #049).
