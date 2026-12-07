@@ -57,3 +57,4 @@ Documentation improvement series (docs-only PRs). Each entry is one merged PR fr
 - 2026-12-07: Add ai chat service accessibility checklist note (Dec 2026 docs #051).
 - 2026-12-07: Add portal scraper service accessibility checklist note (Dec 2026 docs #052).
 - 2026-12-07: Add soa data service accessibility checklist note (Dec 2026 docs #053).
+- 2026-12-07: Add auth routes and session guard accessibility checklist note (Dec 2026 docs #054).
