@@ -215,3 +215,4 @@ One docs-only improvement per PR during December 2026:
 - [Offline cache and service worker — troubleshooting guide](docs/dec-2026-notes/049-offline-cache-and-service-worker-troubleshooting-guide.md) (2026-12-07)
 - [End-to-end test suite — troubleshooting guide](docs/dec-2026-notes/050-end-to-end-test-suite-troubleshooting-guide.md) (2026-12-07)
 - [AI chat service — accessibility checklist](docs/dec-2026-notes/051-ai-chat-service-accessibility-checklist.md) (2026-12-07)
+- [Portal scraper service — accessibility checklist](docs/dec-2026-notes/052-portal-scraper-service-accessibility-checklist.md) (2026-12-07)
