@@ -54,3 +54,4 @@ Documentation improvement series (docs-only PRs). Each entry is one merged PR fr
 - 2026-12-07: Add chatbot widget troubleshooting guide note (Dec 2026 docs #048).
 - 2026-12-07: Add offline cache and service worker troubleshooting guide note (Dec 2026 docs #049).
 - 2026-12-07: Add end-to-end test suite troubleshooting guide note (Dec 2026 docs #050).
+- 2026-12-07: Add ai chat service accessibility checklist note (Dec 2026 docs #051).
