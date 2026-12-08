@@ -63,3 +63,4 @@ Documentation improvement series (docs-only PRs). Each entry is one merged PR fr
 - 2026-12-08: Add timetable routes accessibility checklist note (Dec 2026 docs #057).
 - 2026-12-08: Add notes and pyq library accessibility checklist note (Dec 2026 docs #058).
 - 2026-12-08: Add assignment submissions accessibility checklist note (Dec 2026 docs #059).
+- 2026-12-08: Add notification center accessibility checklist note (Dec 2026 docs #060).

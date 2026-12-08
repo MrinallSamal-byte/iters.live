@@ -223,3 +223,4 @@ One docs-only improvement per PR during December 2026:
 - [Timetable routes — accessibility checklist](docs/dec-2026-notes/057-timetable-routes-accessibility-checklist.md) (2026-12-08)
 - [Notes and PYQ library — accessibility checklist](docs/dec-2026-notes/058-notes-and-pyq-library-accessibility-checklist.md) (2026-12-08)
 - [Assignment submissions — accessibility checklist](docs/dec-2026-notes/059-assignment-submissions-accessibility-checklist.md) (2026-12-08)
+- [Notification center — accessibility checklist](docs/dec-2026-notes/060-notification-center-accessibility-checklist.md) (2026-12-08)
