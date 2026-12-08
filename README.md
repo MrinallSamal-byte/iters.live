@@ -227,3 +227,4 @@ One docs-only improvement per PR during December 2026:
 - [Mobile navigation — accessibility checklist](docs/dec-2026-notes/061-mobile-navigation-accessibility-checklist.md) (2026-12-08)
 - [Connect portal page — accessibility checklist](docs/dec-2026-notes/062-connect-portal-page-accessibility-checklist.md) (2026-12-08)
 - [Landing page scripts — accessibility checklist](docs/dec-2026-notes/063-landing-page-scripts-accessibility-checklist.md) (2026-12-08)
+- [Cache service — accessibility checklist](docs/dec-2026-notes/064-cache-service-accessibility-checklist.md) (2026-12-09)
