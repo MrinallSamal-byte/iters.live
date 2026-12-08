@@ -225,3 +225,4 @@ One docs-only improvement per PR during December 2026:
 - [Assignment submissions — accessibility checklist](docs/dec-2026-notes/059-assignment-submissions-accessibility-checklist.md) (2026-12-08)
 - [Notification center — accessibility checklist](docs/dec-2026-notes/060-notification-center-accessibility-checklist.md) (2026-12-08)
 - [Mobile navigation — accessibility checklist](docs/dec-2026-notes/061-mobile-navigation-accessibility-checklist.md) (2026-12-08)
+- [Connect portal page — accessibility checklist](docs/dec-2026-notes/062-connect-portal-page-accessibility-checklist.md) (2026-12-08)
