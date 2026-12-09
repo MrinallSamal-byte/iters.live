@@ -73,3 +73,4 @@ Documentation improvement series (docs-only PRs). Each entry is one merged PR fr
 - 2026-12-09: Add admit card flow accessibility checklist note (Dec 2026 docs #067).
 - 2026-12-09: Add android app accessibility checklist note (Dec 2026 docs #068).
 - 2026-12-09: Add electron desktop shell accessibility checklist note (Dec 2026 docs #069).
+- 2026-12-09: Add ci workflow accessibility checklist note (Dec 2026 docs #070).
