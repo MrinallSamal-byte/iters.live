@@ -236,3 +236,4 @@ One docs-only improvement per PR during December 2026:
 - [CI workflow — accessibility checklist](docs/dec-2026-notes/070-ci-workflow-accessibility-checklist.md) (2026-12-09)
 - [Docker deployment — accessibility checklist](docs/dec-2026-notes/071-docker-deployment-accessibility-checklist.md) (2026-12-09)
 - [Database seeding scripts — accessibility checklist](docs/dec-2026-notes/072-database-seeding-scripts-accessibility-checklist.md) (2026-12-09)
+- [Chatbot widget — accessibility checklist](docs/dec-2026-notes/073-chatbot-widget-accessibility-checklist.md) (2026-12-10)
