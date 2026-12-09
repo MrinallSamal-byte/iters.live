@@ -76,3 +76,4 @@ Documentation improvement series (docs-only PRs). Each entry is one merged PR fr
 - 2026-12-09: Add ci workflow accessibility checklist note (Dec 2026 docs #070).
 - 2026-12-09: Add docker deployment accessibility checklist note (Dec 2026 docs #071).
 - 2026-12-09: Add database seeding scripts accessibility checklist note (Dec 2026 docs #072).
+- 2026-12-10: Add chatbot widget accessibility checklist note (Dec 2026 docs #073).
