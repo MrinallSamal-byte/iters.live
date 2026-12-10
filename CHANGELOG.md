@@ -79,3 +79,4 @@ Documentation improvement series (docs-only PRs). Each entry is one merged PR fr
 - 2026-12-10: Add chatbot widget accessibility checklist note (Dec 2026 docs #073).
 - 2026-12-10: Add offline cache and service worker accessibility checklist note (Dec 2026 docs #074).
 - 2026-12-10: Add end-to-end test suite accessibility checklist note (Dec 2026 docs #075).
+- 2026-12-10: Add ai chat service testing notes note (Dec 2026 docs #076).
