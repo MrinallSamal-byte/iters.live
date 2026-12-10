@@ -239,3 +239,4 @@ One docs-only improvement per PR during December 2026:
 - [Chatbot widget — accessibility checklist](docs/dec-2026-notes/073-chatbot-widget-accessibility-checklist.md) (2026-12-10)
 - [Offline cache and service worker — accessibility checklist](docs/dec-2026-notes/074-offline-cache-and-service-worker-accessibility-checklist.md) (2026-12-10)
 - [End-to-end test suite — accessibility checklist](docs/dec-2026-notes/075-end-to-end-test-suite-accessibility-checklist.md) (2026-12-10)
+- [AI chat service — testing notes](docs/dec-2026-notes/076-ai-chat-service-testing-notes.md) (2026-12-10)
