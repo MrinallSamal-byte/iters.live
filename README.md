@@ -246,3 +246,4 @@ One docs-only improvement per PR during December 2026:
 - [Attendance tracking — testing notes](docs/dec-2026-notes/080-attendance-tracking-testing-notes.md) (2026-12-10)
 - [Marks and results pages — testing notes](docs/dec-2026-notes/081-marks-and-results-pages-testing-notes.md) (2026-12-11)
 - [Timetable routes — testing notes](docs/dec-2026-notes/082-timetable-routes-testing-notes.md) (2026-12-11)
+- [Notes and PYQ library — testing notes](docs/dec-2026-notes/083-notes-and-pyq-library-testing-notes.md) (2026-12-11)
