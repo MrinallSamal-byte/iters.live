@@ -85,3 +85,4 @@ Documentation improvement series (docs-only PRs). Each entry is one merged PR fr
 - 2026-12-10: Add auth routes and session guard testing notes note (Dec 2026 docs #079).
 - 2026-12-10: Add attendance tracking testing notes note (Dec 2026 docs #080).
 - 2026-12-11: Add marks and results pages testing notes note (Dec 2026 docs #081).
+- 2026-12-11: Add timetable routes testing notes note (Dec 2026 docs #082).
