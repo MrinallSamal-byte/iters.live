@@ -173,3 +173,4 @@ One docs-only improvement per PR during December 2026:
 - [Timetable routes — operations handbook](docs/dec-2026-notes/007-timetable-routes-operations-handbook.md) (2026-12-02)
 - [Notes and PYQ library — operations handbook](docs/dec-2026-notes/008-notes-and-pyq-library-operations-handbook.md) (2026-12-02)
 - [Assignment submissions — operations handbook](docs/dec-2026-notes/009-assignment-submissions-operations-handbook.md) (2026-12-02)
+- [Notification center — operations handbook](docs/dec-2026-notes/010-notification-center-operations-handbook.md) (2026-12-02)
