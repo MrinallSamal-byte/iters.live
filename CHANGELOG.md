@@ -99,3 +99,4 @@ Documentation improvement series (docs-only PRs). Each entry is one merged PR fr
 - 2026-12-12: Add android app testing notes note (Dec 2026 docs #093).
 - 2026-12-12: Add electron desktop shell testing notes note (Dec 2026 docs #094).
 - 2026-12-12: Add ci workflow testing notes note (Dec 2026 docs #095).
+- 2026-12-12: Add docker deployment testing notes note (Dec 2026 docs #096).

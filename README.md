@@ -259,3 +259,4 @@ One docs-only improvement per PR during December 2026:
 - [Android app — testing notes](docs/dec-2026-notes/093-android-app-testing-notes.md) (2026-12-12)
 - [Electron desktop shell — testing notes](docs/dec-2026-notes/094-electron-desktop-shell-testing-notes.md) (2026-12-12)
 - [CI workflow — testing notes](docs/dec-2026-notes/095-ci-workflow-testing-notes.md) (2026-12-12)
+- [Docker deployment — testing notes](docs/dec-2026-notes/096-docker-deployment-testing-notes.md) (2026-12-12)
