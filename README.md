@@ -261,3 +261,4 @@ One docs-only improvement per PR during December 2026:
 - [CI workflow — testing notes](docs/dec-2026-notes/095-ci-workflow-testing-notes.md) (2026-12-12)
 - [Docker deployment — testing notes](docs/dec-2026-notes/096-docker-deployment-testing-notes.md) (2026-12-12)
 - [Database seeding scripts — testing notes](docs/dec-2026-notes/097-database-seeding-scripts-testing-notes.md) (2026-12-13)
+- [Chatbot widget — testing notes](docs/dec-2026-notes/098-chatbot-widget-testing-notes.md) (2026-12-13)
