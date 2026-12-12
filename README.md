@@ -252,3 +252,4 @@ One docs-only improvement per PR during December 2026:
 - [Mobile navigation — testing notes](docs/dec-2026-notes/086-mobile-navigation-testing-notes.md) (2026-12-11)
 - [Connect portal page — testing notes](docs/dec-2026-notes/087-connect-portal-page-testing-notes.md) (2026-12-11)
 - [Landing page scripts — testing notes](docs/dec-2026-notes/088-landing-page-scripts-testing-notes.md) (2026-12-11)
+- [Cache service — testing notes](docs/dec-2026-notes/089-cache-service-testing-notes.md) (2026-12-12)
