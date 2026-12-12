@@ -171,3 +171,4 @@ One docs-only improvement per PR during December 2026:
 - [Attendance tracking — operations handbook](docs/dec-2026-notes/005-attendance-tracking-operations-handbook.md) (2026-12-01)
 - [Marks and results pages — operations handbook](docs/dec-2026-notes/006-marks-and-results-pages-operations-handbook.md) (2026-12-01)
 - [Timetable routes — operations handbook](docs/dec-2026-notes/007-timetable-routes-operations-handbook.md) (2026-12-02)
+- [Notes and PYQ library — operations handbook](docs/dec-2026-notes/008-notes-and-pyq-library-operations-handbook.md) (2026-12-02)
