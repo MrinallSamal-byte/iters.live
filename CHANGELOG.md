@@ -87,3 +87,4 @@ Documentation improvement series (docs-only PRs). Each entry is one merged PR fr
 - 2026-12-11: Add marks and results pages testing notes note (Dec 2026 docs #081).
 - 2026-12-11: Add timetable routes testing notes note (Dec 2026 docs #082).
 - 2026-12-11: Add notes and pyq library testing notes note (Dec 2026 docs #083).
+- 2026-12-11: Add assignment submissions testing notes note (Dec 2026 docs #084).
