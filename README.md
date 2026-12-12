@@ -254,3 +254,4 @@ One docs-only improvement per PR during December 2026:
 - [Landing page scripts — testing notes](docs/dec-2026-notes/088-landing-page-scripts-testing-notes.md) (2026-12-11)
 - [Cache service — testing notes](docs/dec-2026-notes/089-cache-service-testing-notes.md) (2026-12-12)
 - [Search service — testing notes](docs/dec-2026-notes/090-search-service-testing-notes.md) (2026-12-12)
+- [Bulk operations service — testing notes](docs/dec-2026-notes/091-bulk-operations-service-testing-notes.md) (2026-12-12)
