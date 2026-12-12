@@ -82,3 +82,4 @@ Documentation improvement series (docs-only PRs). Each entry is one merged PR fr
 - 2026-12-10: Add ai chat service testing notes note (Dec 2026 docs #076).
 - 2026-12-10: Add portal scraper service testing notes note (Dec 2026 docs #077).
 - 2026-12-10: Add soa data service testing notes note (Dec 2026 docs #078).
+- 2026-12-10: Add auth routes and session guard testing notes note (Dec 2026 docs #079).

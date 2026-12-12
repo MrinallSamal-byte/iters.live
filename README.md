@@ -242,3 +242,4 @@ One docs-only improvement per PR during December 2026:
 - [AI chat service — testing notes](docs/dec-2026-notes/076-ai-chat-service-testing-notes.md) (2026-12-10)
 - [Portal scraper service — testing notes](docs/dec-2026-notes/077-portal-scraper-service-testing-notes.md) (2026-12-10)
 - [SOA data service — testing notes](docs/dec-2026-notes/078-soa-data-service-testing-notes.md) (2026-12-10)
+- [Auth routes and session guard — testing notes](docs/dec-2026-notes/079-auth-routes-and-session-guard-testing-notes.md) (2026-12-10)
