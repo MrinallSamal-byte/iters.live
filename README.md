@@ -211,3 +211,4 @@ One docs-only improvement per PR during December 2026:
 - [CI workflow — troubleshooting guide](docs/dec-2026-notes/045-ci-workflow-troubleshooting-guide.md) (2026-12-06)
 - [Docker deployment — troubleshooting guide](docs/dec-2026-notes/046-docker-deployment-troubleshooting-guide.md) (2026-12-06)
 - [Database seeding scripts — troubleshooting guide](docs/dec-2026-notes/047-database-seeding-scripts-troubleshooting-guide.md) (2026-12-06)
+- [Chatbot widget — troubleshooting guide](docs/dec-2026-notes/048-chatbot-widget-troubleshooting-guide.md) (2026-12-07)
