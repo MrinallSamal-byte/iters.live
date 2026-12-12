@@ -95,3 +95,4 @@ Documentation improvement series (docs-only PRs). Each entry is one merged PR fr
 - 2026-12-12: Add cache service testing notes note (Dec 2026 docs #089).
 - 2026-12-12: Add search service testing notes note (Dec 2026 docs #090).
 - 2026-12-12: Add bulk operations service testing notes note (Dec 2026 docs #091).
+- 2026-12-12: Add admit card flow testing notes note (Dec 2026 docs #092).
