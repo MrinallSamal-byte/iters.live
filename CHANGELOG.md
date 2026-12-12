@@ -61,3 +61,4 @@ Documentation improvement series (docs-only PRs). Each entry is one merged PR fr
 - 2026-12-07: Add attendance tracking accessibility checklist note (Dec 2026 docs #055).
 - 2026-12-08: Add marks and results pages accessibility checklist note (Dec 2026 docs #056).
 - 2026-12-08: Add timetable routes accessibility checklist note (Dec 2026 docs #057).
+- 2026-12-08: Add notes and pyq library accessibility checklist note (Dec 2026 docs #058).
