@@ -93,3 +93,4 @@ Documentation improvement series (docs-only PRs). Each entry is one merged PR fr
 - 2026-12-11: Add connect portal page testing notes note (Dec 2026 docs #087).
 - 2026-12-11: Add landing page scripts testing notes note (Dec 2026 docs #088).
 - 2026-12-12: Add cache service testing notes note (Dec 2026 docs #089).
+- 2026-12-12: Add search service testing notes note (Dec 2026 docs #090).
