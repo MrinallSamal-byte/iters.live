@@ -262,3 +262,4 @@ One docs-only improvement per PR during December 2026:
 - [Docker deployment — testing notes](docs/dec-2026-notes/096-docker-deployment-testing-notes.md) (2026-12-12)
 - [Database seeding scripts — testing notes](docs/dec-2026-notes/097-database-seeding-scripts-testing-notes.md) (2026-12-13)
 - [Chatbot widget — testing notes](docs/dec-2026-notes/098-chatbot-widget-testing-notes.md) (2026-12-13)
+- [Offline cache and service worker — testing notes](docs/dec-2026-notes/099-offline-cache-and-service-worker-testing-notes.md) (2026-12-13)

@@ -102,3 +102,4 @@ Documentation improvement series (docs-only PRs). Each entry is one merged PR fr
 - 2026-12-12: Add docker deployment testing notes note (Dec 2026 docs #096).
 - 2026-12-13: Add database seeding scripts testing notes note (Dec 2026 docs #097).
 - 2026-12-13: Add chatbot widget testing notes note (Dec 2026 docs #098).
+- 2026-12-13: Add offline cache and service worker testing notes note (Dec 2026 docs #099).
