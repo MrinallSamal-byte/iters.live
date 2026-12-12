@@ -244,3 +244,4 @@ One docs-only improvement per PR during December 2026:
 - [SOA data service — testing notes](docs/dec-2026-notes/078-soa-data-service-testing-notes.md) (2026-12-10)
 - [Auth routes and session guard — testing notes](docs/dec-2026-notes/079-auth-routes-and-session-guard-testing-notes.md) (2026-12-10)
 - [Attendance tracking — testing notes](docs/dec-2026-notes/080-attendance-tracking-testing-notes.md) (2026-12-10)
+- [Marks and results pages — testing notes](docs/dec-2026-notes/081-marks-and-results-pages-testing-notes.md) (2026-12-11)
