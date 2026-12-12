@@ -256,3 +256,4 @@ One docs-only improvement per PR during December 2026:
 - [Search service — testing notes](docs/dec-2026-notes/090-search-service-testing-notes.md) (2026-12-12)
 - [Bulk operations service — testing notes](docs/dec-2026-notes/091-bulk-operations-service-testing-notes.md) (2026-12-12)
 - [Admit card flow — testing notes](docs/dec-2026-notes/092-admit-card-flow-testing-notes.md) (2026-12-12)
+- [Android app — testing notes](docs/dec-2026-notes/093-android-app-testing-notes.md) (2026-12-12)
