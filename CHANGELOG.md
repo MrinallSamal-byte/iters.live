@@ -81,3 +81,4 @@ Documentation improvement series (docs-only PRs). Each entry is one merged PR fr
 - 2026-12-10: Add end-to-end test suite accessibility checklist note (Dec 2026 docs #075).
 - 2026-12-10: Add ai chat service testing notes note (Dec 2026 docs #076).
 - 2026-12-10: Add portal scraper service testing notes note (Dec 2026 docs #077).
+- 2026-12-10: Add soa data service testing notes note (Dec 2026 docs #078).
