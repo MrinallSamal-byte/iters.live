@@ -231,3 +231,4 @@ One docs-only improvement per PR during December 2026:
 - [Search service — accessibility checklist](docs/dec-2026-notes/065-search-service-accessibility-checklist.md) (2026-12-09)
 - [Bulk operations service — accessibility checklist](docs/dec-2026-notes/066-bulk-operations-service-accessibility-checklist.md) (2026-12-09)
 - [Admit card flow — accessibility checklist](docs/dec-2026-notes/067-admit-card-flow-accessibility-checklist.md) (2026-12-09)
+- [Android app — accessibility checklist](docs/dec-2026-notes/068-android-app-accessibility-checklist.md) (2026-12-09)
