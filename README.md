@@ -207,3 +207,4 @@ One docs-only improvement per PR during December 2026:
 - [Bulk operations service — troubleshooting guide](docs/dec-2026-notes/041-bulk-operations-service-troubleshooting-guide.md) (2026-12-06)
 - [Admit card flow — troubleshooting guide](docs/dec-2026-notes/042-admit-card-flow-troubleshooting-guide.md) (2026-12-06)
 - [Android app — troubleshooting guide](docs/dec-2026-notes/043-android-app-troubleshooting-guide.md) (2026-12-06)
+- [Electron desktop shell — troubleshooting guide](docs/dec-2026-notes/044-electron-desktop-shell-troubleshooting-guide.md) (2026-12-06)
