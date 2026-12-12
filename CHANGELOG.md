@@ -70,3 +70,4 @@ Documentation improvement series (docs-only PRs). Each entry is one merged PR fr
 - 2026-12-09: Add cache service accessibility checklist note (Dec 2026 docs #064).
 - 2026-12-09: Add search service accessibility checklist note (Dec 2026 docs #065).
 - 2026-12-09: Add bulk operations service accessibility checklist note (Dec 2026 docs #066).
+- 2026-12-09: Add admit card flow accessibility checklist note (Dec 2026 docs #067).
