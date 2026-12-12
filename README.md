@@ -217,3 +217,4 @@ One docs-only improvement per PR during December 2026:
 - [AI chat service — accessibility checklist](docs/dec-2026-notes/051-ai-chat-service-accessibility-checklist.md) (2026-12-07)
 - [Portal scraper service — accessibility checklist](docs/dec-2026-notes/052-portal-scraper-service-accessibility-checklist.md) (2026-12-07)
 - [SOA data service — accessibility checklist](docs/dec-2026-notes/053-soa-data-service-accessibility-checklist.md) (2026-12-07)
+- [Auth routes and session guard — accessibility checklist](docs/dec-2026-notes/054-auth-routes-and-session-guard-accessibility-checklist.md) (2026-12-07)
