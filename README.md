@@ -202,3 +202,4 @@ One docs-only improvement per PR during December 2026:
 - [Mobile navigation — troubleshooting guide](docs/dec-2026-notes/036-mobile-navigation-troubleshooting-guide.md) (2026-12-05)
 - [Connect portal page — troubleshooting guide](docs/dec-2026-notes/037-connect-portal-page-troubleshooting-guide.md) (2026-12-05)
 - [Landing page scripts — troubleshooting guide](docs/dec-2026-notes/038-landing-page-scripts-troubleshooting-guide.md) (2026-12-05)
+- [Cache service — troubleshooting guide](docs/dec-2026-notes/039-cache-service-troubleshooting-guide.md) (2026-12-05)
