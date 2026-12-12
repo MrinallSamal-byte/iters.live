@@ -185,3 +185,4 @@ One docs-only improvement per PR during December 2026:
 - [Electron desktop shell — operations handbook](docs/dec-2026-notes/019-electron-desktop-shell-operations-handbook.md) (2026-12-03)
 - [CI workflow — operations handbook](docs/dec-2026-notes/020-ci-workflow-operations-handbook.md) (2026-12-03)
 - [Docker deployment — operations handbook](docs/dec-2026-notes/021-docker-deployment-operations-handbook.md) (2026-12-03)
+- [Database seeding scripts — operations handbook](docs/dec-2026-notes/022-database-seeding-scripts-operations-handbook.md) (2026-12-03)
