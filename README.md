@@ -192,3 +192,4 @@ One docs-only improvement per PR during December 2026:
 - [AI chat service — troubleshooting guide](docs/dec-2026-notes/026-ai-chat-service-troubleshooting-guide.md) (2026-12-04)
 - [Portal scraper service — troubleshooting guide](docs/dec-2026-notes/027-portal-scraper-service-troubleshooting-guide.md) (2026-12-04)
 - [SOA data service — troubleshooting guide](docs/dec-2026-notes/028-soa-data-service-troubleshooting-guide.md) (2026-12-04)
+- [Auth routes and session guard — troubleshooting guide](docs/dec-2026-notes/029-auth-routes-and-session-guard-troubleshooting-guide.md) (2026-12-04)

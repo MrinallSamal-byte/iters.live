@@ -32,3 +32,4 @@ Documentation improvement series (docs-only PRs). Each entry is one merged PR fr
 - 2026-12-04: Add ai chat service troubleshooting guide note (Dec 2026 docs #026).
 - 2026-12-04: Add portal scraper service troubleshooting guide note (Dec 2026 docs #027).
 - 2026-12-04: Add soa data service troubleshooting guide note (Dec 2026 docs #028).
+- 2026-12-04: Add auth routes and session guard troubleshooting guide note (Dec 2026 docs #029).
