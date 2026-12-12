@@ -249,3 +249,4 @@ One docs-only improvement per PR during December 2026:
 - [Notes and PYQ library — testing notes](docs/dec-2026-notes/083-notes-and-pyq-library-testing-notes.md) (2026-12-11)
 - [Assignment submissions — testing notes](docs/dec-2026-notes/084-assignment-submissions-testing-notes.md) (2026-12-11)
 - [Notification center — testing notes](docs/dec-2026-notes/085-notification-center-testing-notes.md) (2026-12-11)
+- [Mobile navigation — testing notes](docs/dec-2026-notes/086-mobile-navigation-testing-notes.md) (2026-12-11)

@@ -89,3 +89,4 @@ Documentation improvement series (docs-only PRs). Each entry is one merged PR fr
 - 2026-12-11: Add notes and pyq library testing notes note (Dec 2026 docs #083).
 - 2026-12-11: Add assignment submissions testing notes note (Dec 2026 docs #084).
 - 2026-12-11: Add notification center testing notes note (Dec 2026 docs #085).
+- 2026-12-11: Add mobile navigation testing notes note (Dec 2026 docs #086).
