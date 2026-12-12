@@ -26,3 +26,4 @@ Documentation improvement series (docs-only PRs). Each entry is one merged PR fr
 - 2026-12-03: Add ci workflow operations handbook note (Dec 2026 docs #020).
 - 2026-12-03: Add docker deployment operations handbook note (Dec 2026 docs #021).
 - 2026-12-03: Add database seeding scripts operations handbook note (Dec 2026 docs #022).
+- 2026-12-04: Add chatbot widget operations handbook note (Dec 2026 docs #023).
