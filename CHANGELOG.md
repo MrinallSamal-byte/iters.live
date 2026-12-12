@@ -9,3 +9,4 @@ Documentation improvement series (docs-only PRs). Each entry is one merged PR fr
 - 2026-12-01: Add soa data service operations handbook note (Dec 2026 docs #003).
 - 2026-12-01: Add auth routes and session guard operations handbook note (Dec 2026 docs #004).
 - 2026-12-01: Add attendance tracking operations handbook note (Dec 2026 docs #005).
+- 2026-12-01: Add marks and results pages operations handbook note (Dec 2026 docs #006).
