@@ -234,3 +234,4 @@ One docs-only improvement per PR during December 2026:
 - [Android app — accessibility checklist](docs/dec-2026-notes/068-android-app-accessibility-checklist.md) (2026-12-09)
 - [Electron desktop shell — accessibility checklist](docs/dec-2026-notes/069-electron-desktop-shell-accessibility-checklist.md) (2026-12-09)
 - [CI workflow — accessibility checklist](docs/dec-2026-notes/070-ci-workflow-accessibility-checklist.md) (2026-12-09)
+- [Docker deployment — accessibility checklist](docs/dec-2026-notes/071-docker-deployment-accessibility-checklist.md) (2026-12-09)
