@@ -159,3 +159,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup, branch/commit conv
 ## License
 
 Released under the [MIT License](LICENSE). Copyright (c) 2026 ITER Development Team.
+
+## December 2026 documentation notes
+
+One docs-only improvement per PR during December 2026:
+
+- [AI chat service — operations handbook](docs/dec-2026-notes/001-ai-chat-service-operations-handbook.md) (2026-12-01)
