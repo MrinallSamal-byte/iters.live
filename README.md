@@ -195,3 +195,4 @@ One docs-only improvement per PR during December 2026:
 - [Auth routes and session guard — troubleshooting guide](docs/dec-2026-notes/029-auth-routes-and-session-guard-troubleshooting-guide.md) (2026-12-04)
 - [Attendance tracking — troubleshooting guide](docs/dec-2026-notes/030-attendance-tracking-troubleshooting-guide.md) (2026-12-04)
 - [Marks and results pages — troubleshooting guide](docs/dec-2026-notes/031-marks-and-results-pages-troubleshooting-guide.md) (2026-12-05)
+- [Timetable routes — troubleshooting guide](docs/dec-2026-notes/032-timetable-routes-troubleshooting-guide.md) (2026-12-05)
