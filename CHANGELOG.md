@@ -50,3 +50,4 @@ Documentation improvement series (docs-only PRs). Each entry is one merged PR fr
 - 2026-12-06: Add electron desktop shell troubleshooting guide note (Dec 2026 docs #044).
 - 2026-12-06: Add ci workflow troubleshooting guide note (Dec 2026 docs #045).
 - 2026-12-06: Add docker deployment troubleshooting guide note (Dec 2026 docs #046).
+- 2026-12-06: Add database seeding scripts troubleshooting guide note (Dec 2026 docs #047).
