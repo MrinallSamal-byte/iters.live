@@ -46,3 +46,4 @@ Documentation improvement series (docs-only PRs). Each entry is one merged PR fr
 - 2026-12-06: Add search service troubleshooting guide note (Dec 2026 docs #040).
 - 2026-12-06: Add bulk operations service troubleshooting guide note (Dec 2026 docs #041).
 - 2026-12-06: Add admit card flow troubleshooting guide note (Dec 2026 docs #042).
+- 2026-12-06: Add android app troubleshooting guide note (Dec 2026 docs #043).
