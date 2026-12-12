@@ -18,3 +18,4 @@ Documentation improvement series (docs-only PRs). Each entry is one merged PR fr
 - 2026-12-02: Add connect portal page operations handbook note (Dec 2026 docs #012).
 - 2026-12-02: Add landing page scripts operations handbook note (Dec 2026 docs #013).
 - 2026-12-02: Add cache service operations handbook note (Dec 2026 docs #014).
+- 2026-12-03: Add search service operations handbook note (Dec 2026 docs #015).
