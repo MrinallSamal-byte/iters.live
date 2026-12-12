@@ -97,3 +97,4 @@ Documentation improvement series (docs-only PRs). Each entry is one merged PR fr
 - 2026-12-12: Add bulk operations service testing notes note (Dec 2026 docs #091).
 - 2026-12-12: Add admit card flow testing notes note (Dec 2026 docs #092).
 - 2026-12-12: Add android app testing notes note (Dec 2026 docs #093).
+- 2026-12-12: Add electron desktop shell testing notes note (Dec 2026 docs #094).
