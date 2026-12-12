@@ -38,3 +38,4 @@ Documentation improvement series (docs-only PRs). Each entry is one merged PR fr
 - 2026-12-05: Add timetable routes troubleshooting guide note (Dec 2026 docs #032).
 - 2026-12-05: Add notes and pyq library troubleshooting guide note (Dec 2026 docs #033).
 - 2026-12-05: Add assignment submissions troubleshooting guide note (Dec 2026 docs #034).
+- 2026-12-05: Add notification center troubleshooting guide note (Dec 2026 docs #035).
