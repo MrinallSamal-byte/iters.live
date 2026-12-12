@@ -30,3 +30,4 @@ Documentation improvement series (docs-only PRs). Each entry is one merged PR fr
 - 2026-12-04: Add offline cache and service worker operations handbook note (Dec 2026 docs #024).
 - 2026-12-04: Add end-to-end test suite operations handbook note (Dec 2026 docs #025).
 - 2026-12-04: Add ai chat service troubleshooting guide note (Dec 2026 docs #026).
+- 2026-12-04: Add portal scraper service troubleshooting guide note (Dec 2026 docs #027).
