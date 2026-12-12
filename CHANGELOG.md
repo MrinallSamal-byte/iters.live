@@ -68,3 +68,4 @@ Documentation improvement series (docs-only PRs). Each entry is one merged PR fr
 - 2026-12-08: Add connect portal page accessibility checklist note (Dec 2026 docs #062).
 - 2026-12-08: Add landing page scripts accessibility checklist note (Dec 2026 docs #063).
 - 2026-12-09: Add cache service accessibility checklist note (Dec 2026 docs #064).
+- 2026-12-09: Add search service accessibility checklist note (Dec 2026 docs #065).
