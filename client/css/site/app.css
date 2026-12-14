@@ -241,6 +241,8 @@ body .notification-badge { position: absolute; top: -4px; right: -4px; min-width
 .empty-state-label { color: var(--color-ink-2); font-size: var(--text-md); font-weight: 600; }
 .empty-state-hint { max-width: 44ch; margin: 0; font-size: var(--text-sm); }
 .loading-text { padding: var(--space-md) 0; color: var(--color-muted); font-size: var(--text-md); }
+.loading-skeleton { min-width: 40px; color: transparent !important; background: linear-gradient(90deg, color-mix(in oklab, var(--color-ink) 6%, transparent), color-mix(in oklab, var(--color-ink) 12%, transparent), color-mix(in oklab, var(--color-ink) 6%, transparent)); background-size: 200% 100%; animation: skeleton-shimmer 1.5s ease-in-out infinite; }
+@keyframes skeleton-shimmer { 0% { background-position: -200% 0; } 100% { background-position: 200% 0; } }
 .skeleton, .skeleton-wrapper, .skeleton-content, .skeleton-card, .skeleton-chart, .skeleton-image, .skeleton-stat, .skeleton-profile, .skeleton-text, .skeleton-title, .skeleton-number, .skeleton-bar, .skeleton-table-row, .skeleton-table-header, .skeleton-list-item, .skeleton-avatar {
   display: block; min-width: 0; border-radius: var(--radius-card);
   background: linear-gradient(90deg, var(--color-paper-3) 0%, var(--color-paper-2) 50%, var(--color-paper-3) 100%);
@@ -414,9 +416,62 @@ body.light-theme .theme-icon::before { -webkit-mask: var(--icon-moon) center / c
   body .notification-bell { top: var(--space-sm); right: calc(var(--space-md) + 40px + var(--space-sm) + 40px + var(--space-sm)); }
 }
 
+@media (max-width: 768px) {
+  .mobile-bottom-nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: var(--z-sticky);
+    display: flex;
+    align-items: stretch;
+    justify-content: space-around;
+    /* grow by the home-indicator inset so items clear it (mobile.css pattern) */
+    height: calc(60px + env(safe-area-inset-bottom, 0px));
+    padding: 0 var(--space-xs) env(safe-area-inset-bottom, 0px);
+    background: var(--color-paper-2);
+    border-top: var(--rule-hair) solid var(--color-rule);
+  }
+  .mobile-bottom-nav .nav-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    flex: 1 1 0;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 4px 6px;
+    border: 0;
+    background: transparent;
+    color: var(--color-ink-2);
+    text-decoration: none;
+    font: inherit;
+    font-size: 0.68rem;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .mobile-bottom-nav .nav-item.active,
+  .mobile-bottom-nav .nav-item:hover {
+    color: var(--color-accent-text);
+  }
+  body.app-overlay-open .mobile-bottom-nav {
+    display: none;
+  }
+  body:has(#mobile-bottom-nav) .chatbot-toggle {
+    bottom: calc(60px + env(safe-area-inset-bottom, 0px) + var(--space-md));
+  }
+  body:has(#mobile-bottom-nav) .chatbot-container {
+    bottom: calc(60px + env(safe-area-inset-bottom, 0px) + 56px + var(--space-lg));
+    max-height: calc(100dvh - 150px);
+  }
+}
+
 @media (max-width: 40rem) {
-  .dashboard-main { padding-inline: var(--space-md); padding-bottom: var(--space-xl); }
-  .top-profile-container { top: var(--space-xs); right: var(--space-sm); }
+  .dashboard-main { padding-inline: var(--space-md); padding-bottom: calc(var(--space-xl) + 64px); }
+  .top-profile-container { top: var(--space-sm); right: var(--space-sm); }
+  .theme-toggle { top: var(--space-sm); right: calc(var(--space-sm) + 40px + var(--space-sm)); }
+  body .notification-bell { top: var(--space-sm); right: calc(var(--space-sm) + 40px + var(--space-sm) + 40px + var(--space-sm)); }
   .quick-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .stat-box { padding: var(--space-md); }
   .stat-number { font-size: 1.625rem; }
@@ -424,7 +479,7 @@ body.light-theme .theme-icon::before { -webkit-mask: var(--icon-moon) center / c
   .btn { min-height: 44px; }
   .btn-sm, .btn-small { min-height: 40px; }
   .dashboard-grid { grid-template-columns: minmax(0, 1fr); }
-  .toast-container { right: var(--space-sm); bottom: var(--space-sm); }
+  .toast-container { right: var(--space-sm); bottom: calc(var(--space-sm) + 68px + env(safe-area-inset-bottom, 0px)); }
 }
 
 @media (prefers-reduced-motion: reduce) {

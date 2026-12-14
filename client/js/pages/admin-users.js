@@ -120,8 +120,8 @@ async function loadUsers() {
             <td>${APP.sanitize(u.email || '--')}</td>
             <td><span class="badge ${u.is_active ? 'success' : 'danger'}">${u.is_active ? 'Active' : 'Inactive'}</span></td>
             <td class="action-btns">
-                <button class="btn btn-primary btn-sm" onclick="editUser('${escapeHtml(String(u.id))}', this)">Edit</button>
-                <button class="btn btn-${u.is_active ? 'warning' : 'success'} btn-sm" onclick="toggleUserActive('${escapeHtml(String(u.id))}', this)">${u.is_active ? 'Deactivate' : 'Activate'}</button>
+                <button class="btn btn-primary btn-sm" onclick="editUser('${jsId(u.id)}', this)">Edit</button>
+                <button class="btn btn-${u.is_active ? 'warning' : 'success'} btn-sm" onclick="toggleUserActive('${jsId(u.id)}', this)">${u.is_active ? 'Deactivate' : 'Activate'}</button>
             </td>
         </tr>
     `}).join('');
@@ -189,7 +189,7 @@ window.editUser = function(id, btn) {
         <td><input type="email" class="form-input" value="${escapeAttr(user.email || '')}" data-field="email"></td>
         <td><span class="badge ${user.is_active ? 'success' : 'danger'}">${user.is_active ? 'Active' : 'Inactive'}</span></td>
         <td class="action-btns">
-            <button class="btn btn-success btn-sm" onclick="saveUserEdit('${escapeHtml(String(id))}', this)">Save</button>
+            <button class="btn btn-success btn-sm" onclick="saveUserEdit('${jsId(id)}', this)">Save</button>
             <button class="btn btn-secondary btn-sm" onclick="cancelUserEdit(this)">Cancel</button>
         </td>
     `;
@@ -281,6 +281,13 @@ function escapeAttr(str) {
     return escapeHtml(str).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
+// For onclick="fn('${...}')" contexts: escapeHtml's &#39; is decoded back to a
+// quote by the HTML parser before the JS runs, so it cannot protect a JS string
+// literal. Escape for the JS string first, then the attribute.
+function jsId(value) {
+    return String(value ?? '').replace(/\\/g, '\\\\').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/'/g, "\\'").replace(/\r/g, '\\r').replace(/\n/g, '\\n');
+}
+
 function showAddUserModal() {
     const modal = document.getElementById('addUserModal');
     if (modal) {
@@ -294,6 +301,17 @@ function closeAddUserModal() {
         modal.style.display = 'none';
     }
 }
+
+document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+        const modal = document.getElementById('addUserModal');
+        if (modal && modal.style.display === 'flex') closeAddUserModal();
+    }
+});
+
+document.getElementById('addUserModal')?.addEventListener('click', (event) => {
+    if (event.target && event.target.id === 'addUserModal') closeAddUserModal();
+});
 
 function exportUsers() {
     const items = getFilteredUsers();

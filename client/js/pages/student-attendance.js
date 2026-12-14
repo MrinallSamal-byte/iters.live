@@ -292,10 +292,13 @@
             let canMiss = null;
             let recoverNeeded = 0;
 
+            // Mirror the server bunk-plan math (attendance.routes.js), epsilon
+            // included: at 80%/85% targets float error alone otherwise inflates
+            // recoverNeeded by one (e.g. 0/1 at 80% needs 4, not 5).
             if (total > 0 && attended / total >= fraction) {
-                canMiss = Math.max(0, Math.floor(attended / fraction - total));
+                canMiss = Math.max(0, Math.floor(attended / fraction - total + 1e-9));
             } else if (total > 0) {
-                recoverNeeded = Math.max(1, Math.ceil((fraction * total - attended) / (1 - fraction)));
+                recoverNeeded = Math.max(1, Math.ceil((fraction * total - attended) / (1 - fraction) - 1e-9));
             }
 
             return {
@@ -401,7 +404,12 @@
         btn.addEventListener('click', () => {
             const rows = [['Subject Code', 'Subject Name', 'Present', 'Total Classes', 'Percentage']];
             summary.forEach((s) => rows.push([s.subject_code || '', s.subject || '', Number(s.present_count || 0), Number(s.total_classes || 0), (Number(s.present_count || 0) / Math.max(Number(s.total_classes || 0), 1) * 100).toFixed(2)]));
-            const csv = rows.map((row) => row.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+            const safeCsv = (v) => {
+                const s = String(v ?? '');
+                const neutralized = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+                return `"${neutralized.replace(/"/g, '""')}"`;
+            };
+            const csv = rows.map((row) => row.map(safeCsv).join(',')).join('\n');
             const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
             const link = document.createElement('a');
             link.href = url;

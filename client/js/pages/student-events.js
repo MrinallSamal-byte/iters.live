@@ -14,6 +14,7 @@
     let currentUser = null;
     let registeredEvents = new Set();
     let currentFilter = 'all';
+    let eventsLoadFailed = false;
 
     function esc(str) {
         return String(str ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -92,10 +93,14 @@
                 const data = await response.json();
                 allEvents = (data.data || []).map(normalizeEvent);
                 registeredEvents = new Set(allEvents.filter(e => e.is_registered).map(e => String(e.id)));
+                eventsLoadFailed = false;
+            } else {
+                throw new Error('Failed to load events');
             }
         } catch (error) {
             // Sample events used to appear here (dated 2025, with ids the server does
             // not know), and registering for one failed with "Event not found".
+            eventsLoadFailed = true;
             console.error('Could not load events:', error);
             if (window.APP && window.APP.showToast) window.APP.showToast('Could not load events. Please try again later.', 'error');
         }
@@ -126,10 +131,14 @@
         }
 
         if (filteredEvents.length === 0) {
+            // Genuine-empty copy only on a successful load; a failed load gets its own error state.
+            const message = eventsLoadFailed && allEvents.length === 0
+                ? 'Could not load events. Please try again.'
+                : 'No events found in this category.';
             grid.innerHTML = `
                 <div class="empty-state">
                     <div class="empty-state-icon"></div>
-                    <p>No events found in this category.</p>
+                    <p>${message}</p>
                 </div>
             `;
             return;
@@ -152,27 +161,22 @@
                         <div class="event-title">${esc(event.title)}</div>
                         <div class="event-meta">
                             <div class="event-meta-item">
-                                <span></span>
                                 <span>${esc(formatDate(event.date))}${isToday ? ' (Today)' : ''}</span>
                             </div>
                             <div class="event-meta-item">
-                                <span></span>
                                 <span>${esc(event.time || 'TBA')}</span>
                             </div>
                             <div class="event-meta-item">
-                                <span></span>
                                 <span>${esc(event.venue)}</span>
                             </div>
                             <div class="event-meta-item">
-                                <span></span>
                                 <span>${esc(event.organizer)}</span>
                             </div>
                         </div>
                         <div class="event-description">${esc(event.description)}</div>
                         <div class="event-footer">
                             <div class="event-participants">
-                                <span></span>
-                                <span>${esc(event.participants)}${event.max_participants != null ? '/' + esc(event.max_participants) : ''}</span>
+                                <span>${esc(event.participants)}${event.max_participants != null ? '/' + esc(event.max_participants) : ''} registered</span>
                             </div>
                             <button 
                                 class="register-btn ${isRegistered ? 'registered' : ''}" 
@@ -217,7 +221,7 @@
     async function handleRegistration(eventId) {
         try {
             const token = APP.Storage.get('accessToken');
-            const response = await fetch(`/api/events/${eventId}/register`, {
+            const response = await fetch(`/api/events/${encodeURIComponent(eventId)}/register`, {
                 method: 'POST',
                 headers: {
                     'Authorization': `Bearer ${token}`,
@@ -232,7 +236,7 @@
                 
                 const event = allEvents.find(e => String(e.id) === String(eventId));
                 if (event) {
-                    event.participants = payload.data?.registration_count ?? (event.participants + 1);
+                    event.participants = payload.data?.registration_count ?? (Number(event.participants || 0) + 1);
                     event.is_registered = true;
                 }
                 
@@ -251,7 +255,7 @@
         if (!confirm('Cancel your registration for this event?')) return;
         try {
             const token = APP.Storage.get('accessToken');
-            const response = await fetch(`/api/events/${eventId}/register`, {
+            const response = await fetch(`/api/events/${encodeURIComponent(eventId)}/register`, {
                 method: 'DELETE',
                 headers: {
                     'Authorization': `Bearer ${token}`

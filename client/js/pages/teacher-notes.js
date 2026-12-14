@@ -10,6 +10,7 @@
     'use strict';
 
     let materials = [];
+    let materialsLoadFailed = false;
     let statusFilter = 'all';
     let currentDetail = null;
 
@@ -19,7 +20,9 @@
         return String(str ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     }
 
-    function jsId(id) { return String(id ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'"); }
+    // Escape for a single-quoted JS string inside a double-quoted onclick
+    // attribute: backslash/quote/newline for JS, & " < > for the attribute.
+    function jsId(id) { return String(id ?? '').replace(/\\/g, '\\\\').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/'/g, "\\'").replace(/\r/g, '\\r').replace(/\n/g, '\\n'); }
 
     function authHeaders() {
         const t = window.APP?.Storage?.get?.('accessToken');
@@ -86,10 +89,20 @@
             if (!resp.ok) throw new Error(`Request failed (${resp.status})`);
             const payload = await resp.json();
             const me = String(currentUser().id ?? '');
+            materialsLoadFailed = false;
             materials = (payload?.data?.files || []).filter(f => String(f.uploaded_by ?? '') === me);
         } catch (err) {
             console.error('Failed to load study materials:', err);
             materials = [];
+            materialsLoadFailed = true;
+            notify(`Failed to load your study materials: ${err.message || 'request failed'}`, 'error');
+            ['totalNotes', 'approvedNotes', 'pendingNotes', 'totalDownloads'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.textContent = '—';
+            });
+            if (els.tableBody) els.tableBody.innerHTML = '<tr><td colspan="9" class="loading-text">Could not load your uploads. Check your connection and refresh.</td></tr>';
+            if (els.popular) els.popular.innerHTML = '<div class="loading-text">Could not load popular materials. Check your connection and refresh.</div>';
+            return; // keep error state instead of fake 0 stats / empty copy; renderTable() below is skipped
         }
         updateStats();
         renderTable();
@@ -185,7 +198,9 @@
         const items = visibleMaterials();
 
         if (!items.length) {
-            els.tableBody.innerHTML = '<tr><td colspan="9" class="loading-text">No study materials uploaded yet</td></tr>';
+            els.tableBody.innerHTML = materialsLoadFailed
+                ? '<tr><td colspan="9" class="loading-text">Could not load your uploads. Check your connection and refresh.</td></tr>'
+                : '<tr><td colspan="9" class="loading-text">No study materials uploaded yet</td></tr>';
             return;
         }
 
@@ -200,9 +215,15 @@
                 <td>${Number(m.download_count || 0)}</td>
                 <td>${m.created_at ? esc(new Date(m.created_at).toLocaleDateString()) : '-'}</td>
                 <td>
-                    <button class="btn-icon" title="Details" onclick="showMaterialDetails('${jsId(m.id)}')"></button>
-                    <a class="btn-icon" title="Download" href="/api/files/download/${encodeURIComponent(String(m.id))}"></a>
-                    <button class="btn-icon" title="Delete" onclick="deleteMaterial('${jsId(m.id)}', this)"></button>
+                    <button type="button" class="btn-icon" title="Details" aria-label="View details" onclick="showMaterialDetails('${jsId(m.id)}')">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 10v6"/><circle cx="12" cy="7.5" r=".75" fill="currentColor"/></svg>
+                    </button>
+                    <a class="btn-icon" title="Download" aria-label="Download material" href="/api/files/download/${encodeURIComponent(String(m.id))}">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M5 19.5h14"/></svg>
+                    </a>
+                    <button type="button" class="btn-icon" title="Delete" aria-label="Delete material" onclick="deleteMaterial('${jsId(m.id)}', this)">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9.5 4h5"/><path d="M6.5 7l1 13h9l1-13"/></svg>
+                    </button>
                 </td>
             </tr>
         `).join('');
@@ -226,7 +247,9 @@
         if (!els.popular) return;
         const top = [...materials].sort((a, b) => Number(b.download_count || 0) - Number(a.download_count || 0)).slice(0, 5);
         if (!top.length) {
-            els.popular.innerHTML = '<div class="loading-text">No download data yet</div>';
+            els.popular.innerHTML = materialsLoadFailed
+                ? '<div class="loading-text">Could not load popular materials. Check your connection and refresh.</div>'
+                : '<div class="loading-text">No download data yet</div>';
             return;
         }
         els.popular.innerHTML = top.map(m => `
@@ -260,6 +283,7 @@
         currentDetail = null;
     };
 
+    const DELETE_ICON_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9.5 4h5"/><path d="M6.5 7l1 13h9l1-13"/></svg>';
     window.deleteMaterial = function (id, btn) {
         if (!btn.dataset.confirming) {
             btn.dataset.confirming = 'true';
@@ -267,7 +291,7 @@
             setTimeout(() => {
                 if (btn.isConnected) {
                     delete btn.dataset.confirming;
-                    btn.textContent = '';
+                    btn.innerHTML = DELETE_ICON_SVG;
                 }
             }, 4000);
             return;

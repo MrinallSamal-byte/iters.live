@@ -2,7 +2,12 @@
 // Loaded dynamically by universal-sidebar.js.
 (function () {
     'use strict';
+    // A second evaluation (double script load) would add a second 60s poll,
+    // socket listener and window listener feeding a detached el{} reference.
+    if (window.notificationCenter && typeof window.notificationCenter.refreshCount === 'function') return;
     let unreadCount = 0;
+    let countInFlight = null;
+    let loadInFlight = null;
     let panelOpen = false;
     const el = {};
     const GLYPHS = {
@@ -15,7 +20,18 @@
     }
     function api() { return (window.APP && window.APP.API) ? window.APP.API : null; }
     function esc(value) { const div = document.createElement('div'); div.textContent = value == null ? '' : String(value); return div.innerHTML; }
+    // Stored links navigate via location.href / navigateToDashboard, neither of
+    // which rejects javascript: or off-origin URLs — allow same-origin paths only.
+    function safeLink(link) {
+        if (typeof link !== 'string' || !link) return null;
+        try {
+            const url = new URL(link, window.location.href);
+            return url.origin === window.location.origin ? url.pathname + url.search + url.hash : null;
+        } catch (e) { return null; }
+    }
+    function safeType(type) { return GLYPHS[type] ? type : 'info'; }
     function timeAgo(iso) {
+        if (Number.isNaN(Date.parse(iso))) return '';
         const secs = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
         if (secs < 60) return 'JUST NOW';
         if (secs < 3600) return Math.floor(secs / 60) + 'M AGO';
@@ -32,18 +48,24 @@
         if (!el.badge) return;
         el.badge.textContent = unreadCount > 99 ? '99+' : String(unreadCount); el.badge.style.display = unreadCount > 0 ? 'flex' : 'none';
     }
-    async function refreshCount() {
-        if (!authed()) return;
-        try {
-            const res = await api().get('/notifications/unread-count');
-            if (res.success) setUnread(res.count);
-        } catch (e) { /* badge poll is best-effort */ }
+    function refreshCount() {
+        if (!authed()) return Promise.resolve();
+        // Coalesce concurrent callers (60s poll + socket + refresh event):
+        // parallel responses can land out of order and clobber a fresher count.
+        if (countInFlight) return countInFlight;
+        countInFlight = (async () => {
+            try {
+                const res = await api().get('/notifications/unread-count');
+                if (res && res.success) setUnread(res.count);
+            } catch (e) { /* badge poll is best-effort */ }
+        })().finally(() => { countInFlight = null; });
+        return countInFlight;
     }
     function renderItem(notification) {
         const item = document.createElement('div');
-        item.className = 'notification-item' + (notification.is_read ? '' : ' unread') + ' notification-type-' + (notification.type || 'info');
+        item.className = 'notification-item' + (notification.is_read ? '' : ' unread') + ' notification-type-' + safeType(notification.type);
         item.innerHTML =
-            '<div class="notification-icon">' + (GLYPHS[notification.type] || GLYPHS.info) + '</div>' +
+            '<div class="notification-icon">' + (GLYPHS[safeType(notification.type)] || GLYPHS.info) + '</div>' +
             '<div class="notification-content"><div class="notification-title">' + esc(notification.title) + '</div>' +
             '<div class="notification-message">' + esc(notification.message) + '</div>' +
             '<div class="notification-time">' + timeAgo(notification.created_at) + '</div></div>' +
@@ -51,7 +73,12 @@
         item.addEventListener('click', () => onItemClick(notification, item));
         return item;
     }
-    async function loadNotifications() {
+    function loadNotifications() {
+        if (loadInFlight) return loadInFlight;
+        loadInFlight = loadNotificationsInner().finally(() => { loadInFlight = null; });
+        return loadInFlight;
+    }
+    async function loadNotificationsInner() {
         if (!authed() || !el.list) return;
         el.list.innerHTML = '<div class="notification-loading"><i>\u2139</i><p>LOADING</p></div>';
         try {
@@ -71,8 +98,17 @@
         }
     }
     async function markAllRead() {
-        try { await api().put('/notifications/read-all', {}); } catch (error) { console.error('Mark all read error:', error); }
+        try {
+            const res = await api().put('/notifications/read-all', {});
+            if (!res || res.success === false) throw new Error('Mark all read failed');
+        } catch (error) {
+            // Do not clear the badge when the server did not mark anything read.
+            console.error('Mark all read error:', error);
+            refreshCount();
+            return;
+        }
         setUnread(0);
+        if (!el.list) return;
         el.list.querySelectorAll('.notification-item.unread').forEach((item) => item.classList.remove('unread'));
         el.list.querySelectorAll('.unread-indicator').forEach((dot) => dot.remove());
     }
@@ -86,11 +122,12 @@
             try { await api().put('/notifications/' + encodeURIComponent(notification.id) + '/read', {}); } catch (error) { /* non-fatal */ }
         }
         toggle(false);
-        if (!notification.link) return;
+        const target = safeLink(notification.link);
+        if (!target) return;
         if (window.APP && typeof window.APP.navigateToDashboard === 'function') {
-            window.APP.navigateToDashboard(notification.link);
+            window.APP.navigateToDashboard(target);
         } else {
-            window.location.href = notification.link;
+            window.location.href = target;
         }
     }
     function toggle(force) {
@@ -112,7 +149,7 @@
         el.badge = el.bell.querySelector('.notification-badge');
         el.panel = document.createElement('div');
         el.panel.className = 'notification-panel';
-        el.panel.style.maxHeight = '400px';
+        el.panel.style.maxHeight = 'min(400px, calc(100vh - 84px))';
         el.panel.innerHTML =
             '<div class="notification-header"><h3>Notifications</h3>' +
             '<div class="notification-actions"><button type="button" class="btn-small" id="markAllReadBtn">MARK ALL READ</button></div></div>' +
@@ -123,6 +160,9 @@
         el.panel.addEventListener('click', (event) => event.stopPropagation());
         el.panel.querySelector('#markAllReadBtn').addEventListener('click', markAllRead);
         document.addEventListener('click', () => { if (panelOpen) toggle(false); });
+        document.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape' && panelOpen) toggle(false);
+        });
     }
     function init() {
         ensureCss();
@@ -132,17 +172,20 @@
         try {
             if (window.APP && window.APP.Socket && typeof window.APP.Socket.on === 'function') {
                 window.APP.Socket.on('notification:new', (payload) => {
-                    if (payload && payload.is_read) return;
+                    if (!payload || payload.is_read) return;
                     setUnread(unreadCount + 1);
                     if (panelOpen) loadNotifications();
                 });
             }
         } catch (error) { /* realtime is optional */ }
-        window.addEventListener('notifications:refresh', loadNotifications);
+        window.addEventListener('notifications:refresh', () => {
+            refreshCount();
+            if (panelOpen) loadNotifications();
+        });
     }
     if (!authed()) return;
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
     else init();
-    // Hook consumed by main.js ('announcement:new' handler).
-    window.notificationCenter = { refresh: loadNotifications, loadNotifications };
+    // Hook consumed by main.js ('announcement:new' handler) and live-updates.js.
+    window.notificationCenter = { refresh: loadNotifications, loadNotifications, refreshCount };
 })();

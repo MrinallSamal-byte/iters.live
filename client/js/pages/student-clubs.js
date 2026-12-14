@@ -13,6 +13,7 @@
     let allClubs = [];
     let myClubs = new Set();
     let currentUser = null;
+    let clubsLoadFailed = false;
 
     // A JS string literal that is safe inside a double-quoted HTML attribute.
     // JSON.stringify alone emits raw double quotes, which end the attribute early
@@ -26,7 +27,13 @@
         return String(str ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     }
 
-    const CATEGORY_ICONS = { tech: '', cultural: '', sports: '', academic: '', hobby: '', social: '', general: '' };
+    function notifyClub(message, type) {
+        if (window.APP && typeof window.APP.showToast === 'function') {
+            window.APP.showToast(message, type);
+        } else if (typeof Toast !== 'undefined' && typeof Toast.show === 'function') {
+            Toast.show({ type, message });
+        }
+    }
 
     async function init() {
         await Promise.all([loadUserData(), loadClubs()]);
@@ -83,10 +90,14 @@
             if (response.ok) {
                 const data = await response.json();
                 allClubs = data.data || [];
+                clubsLoadFailed = false;
+            } else {
+                throw new Error('Failed to load clubs');
             }
         } catch (error) {
             // Sample clubs used to appear here. They had ids the server does not know,
             // so joining one could never work. Show the real (possibly empty) list.
+            clubsLoadFailed = true;
             console.error('Could not load clubs:', error);
             if (window.APP && window.APP.showToast) window.APP.showToast('Could not load clubs. Please try again later.', 'error');
         }
@@ -102,9 +113,10 @@
         if (!grid) return;
 
         if (allClubs.length === 0) {
+            // Genuine-empty copy only on a successful load; a failed load gets its own error state.
             grid.innerHTML = `
                 <div style="grid-column: 1/-1; text-align: center; padding: 40px;">
-                    <p style="color: #888;">No clubs available.</p>
+                    <p class="loading-text">${clubsLoadFailed ? 'Could not load clubs. Please try again.' : 'No clubs available.'}</p>
                 </div>
             `;
             return;
@@ -117,7 +129,7 @@
             html += `
                 <div class="club-card">
                     <div class="club-header ${esc(club.category)}">
-                        <span style="z-index: 1;">${esc(club.icon || CATEGORY_ICONS[club.category] || '')}</span>
+                        <span style="z-index: 1;">${esc(club.icon || '')}</span>
                     </div>
                     <div class="club-content">
                         <div class="club-name">${esc(club.name)}</div>
@@ -125,12 +137,10 @@
                         <div class="club-description">${esc(club.description)}</div>
                         <div class="club-stats">
                             <div class="club-stat">
-                                <span></span>
-                                <span>${esc(club.members)} members</span>
+                                <span>${esc(Number(club.members || 0))} members</span>
                             </div>
                             <div class="club-stat">
-                                <span></span>
-                                <span>${esc(club.events)} events</span>
+                                <span>${esc(Number(club.events || 0))} events</span>
                             </div>
                         </div>
                         <div class="club-footer">
@@ -170,7 +180,7 @@
             html += `
                 <div class="my-club-item">
                     <div class="my-club-icon ${esc(club.category)}">
-                        ${esc(club.icon || CATEGORY_ICONS[club.category] || '')}
+                        ${esc(club.icon || '')}
                     </div>
                     <div class="my-club-info">
                         <div class="my-club-name">${esc(club.name)}</div>
@@ -195,7 +205,7 @@
         if (totalClubsEl) totalClubsEl.textContent = allClubs.length;
         if (myClubsCountEl) myClubsCountEl.textContent = myClubs.size;
         
-        const totalMembers = allClubs.reduce((sum, club) => sum + club.members, 0);
+        const totalMembers = allClubs.reduce((sum, club) => sum + Number(club.members || 0), 0);
         if (totalMembersEl) totalMembersEl.textContent = totalMembers;
         if (activeClubsEl) activeClubsEl.textContent = allClubs.length;
     }
@@ -208,7 +218,7 @@
 
         try {
             const token = APP.Storage.get('accessToken');
-            const response = await fetch(`/api/clubs/${clubId}/join`, {
+            const response = await fetch(`/api/clubs/${encodeURIComponent(clubId)}/join`, {
                 method: 'POST',
                 headers: {
                     'Authorization': `Bearer ${token}`,
@@ -218,12 +228,12 @@
 
             if (response.ok) {
                 myClubs.add(clubId);
-                window.APP.showToast('Successfully joined the club!', 'success');
+                notifyClub('Successfully joined the club!', 'success');
                 
                 // Update member count
                 const club = allClubs.find(c => c.id === clubId);
                 if (club) {
-                    club.members++;
+                    club.members = Number(club.members || 0) + 1;
                 }
                 
                 displayClubs();
@@ -238,7 +248,7 @@
             // The server did not record the membership, so the page must not claim it
             // did (it used to "join" locally and show success, and the club was gone
             // again after a refresh).
-            window.APP.showToast('Could not join the club. Please try again.', 'error');
+            notifyClub('Could not join the club. Please try again.', 'error');
         }
     };
 
@@ -258,7 +268,7 @@
 
         try {
             const token = APP.Storage.get('accessToken');
-            const response = await fetch(`/api/clubs/${clubId}/leave`, {
+            const response = await fetch(`/api/clubs/${encodeURIComponent(clubId)}/leave`, {
                 method: 'POST',
                 headers: {
                     'Authorization': `Bearer ${token}`,
@@ -268,12 +278,12 @@
 
             if (response.ok) {
                 myClubs.delete(clubId);
-                window.APP.showToast('Left the club', 'info');
-                
-                // Update member count
+                notifyClub('Left the club', 'info');
+
+                // Update member count (same guard as the join increment above)
                 const club = allClubs.find(c => c.id === clubId);
                 if (club) {
-                    club.members--;
+                    club.members = Math.max(0, Number(club.members || 0) - 1);
                 }
                 
                 displayClubs();
@@ -285,7 +295,7 @@
         } catch (error) {
             console.error('Leave club error:', error);
             btn.disabled = false;
-            window.APP.showToast('Could not leave the club. Please try again.', 'error');
+            notifyClub('Could not leave the club. Please try again.', 'error');
         }
     };
 

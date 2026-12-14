@@ -17,6 +17,13 @@
     const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
     const URGENT_WINDOW_MS = 24 * 60 * 60 * 1000;
 
+    // JS string literal safe inside a double-quoted HTML attribute (club ids
+    // use the same pattern). escapeHtml alone is not enough here: the browser
+    // decodes &#39; back to a quote before the handler runs, ending the string.
+    function jsArg(value) {
+        return escapeHtml(JSON.stringify(String(value ?? '')));
+    }
+
     let currentAssignments = [];
     let activeAssignment = null;
 
@@ -124,13 +131,13 @@
 
         let actionBtn = '';
         if (assignment.submission_status === 'graded') {
-            actionBtn = `<button class="btn btn-sm btn-outline" onclick="openSubmissionModal('${escapeHtml(assignment.id)}')">View Grade</button>`;
+            actionBtn = `<button class="btn btn-sm btn-outline" onclick="openSubmissionModal(${jsArg(assignment.id)})">View Grade</button>`;
         } else if (assignment.submission_status === 'submitted') {
-            actionBtn = `<button class="btn btn-sm btn-outline" onclick="openSubmissionModal('${escapeHtml(assignment.id)}')">View / Edit Work</button>`;
+            actionBtn = `<button class="btn btn-sm btn-outline" onclick="openSubmissionModal(${jsArg(assignment.id)})">View / Edit Work</button>`;
         } else if (assignment.is_overdue && !assignment.allow_late) {
             actionBtn = `<button class="btn btn-sm btn-secondary" disabled>Submissions Closed</button>`;
         } else {
-            actionBtn = `<button class="btn btn-sm btn-primary" onclick="openSubmissionModal('${escapeHtml(assignment.id)}')">Submit Work</button>`;
+            actionBtn = `<button class="btn btn-sm btn-primary" onclick="openSubmissionModal(${jsArg(assignment.id)})">Submit Work</button>`;
         }
 
         return `
@@ -196,30 +203,70 @@
 
         if (assignment.submission_status) {
             try {
-                const resp = await APP.API.get(`/assignments/${assignment.id}/my-submission`);
+                const resp = await APP.API.get(`/assignments/${encodeURIComponent(assignment.id)}/my-submission`);
                 const sub = resp?.data;
                 if (sub) {
+                    const prevTextEl = document.getElementById('subPreviousText');
+                    const renderPrevious = () => {
+                        prevTextEl.textContent = sub.submission_text || '';
+                        if (sub.file_id) {
+                            const wrap = document.createElement('div');
+                            wrap.style.marginTop = sub.submission_text ? '0.6rem' : '0';
+                            const btn = document.createElement('button');
+                            btn.type = 'button';
+                            btn.className = 'btn btn-sm btn-outline';
+                            btn.textContent = 'Download Attached File';
+                            btn.addEventListener('click', () => {
+                                APP.downloadWithAuth(`/api/files/download/${encodeURIComponent(String(sub.file_id))}`, `submission-${sub.file_id}`);
+                            });
+                            wrap.appendChild(btn);
+                            prevTextEl.appendChild(wrap);
+                        }
+                    };
                     if (sub.status === 'graded') {
                         gradedSec.style.display = 'block';
                         document.getElementById('subGradedMarks').textContent = `Score: ${sub.marks_obtained ?? '—'} / ${assignment.total_marks ?? '—'}`;
                         document.getElementById('subGradedFeedback').textContent = sub.feedback ? `Feedback: ${sub.feedback}` : 'No written feedback.';
                         prevSec.style.display = 'block';
-                        document.getElementById('subPreviousText').textContent = sub.submission_text || (sub.file_id ? `File attachment: ${sub.file_id}` : '');
+                        renderPrevious();
                         document.getElementById('subPreviousStatus').textContent = `Graded · Submitted ${new Date(sub.submitted_at).toLocaleString()}`;
                         form.style.display = 'none';
                     } else {
                         prevSec.style.display = 'block';
-                        document.getElementById('subPreviousText').textContent = sub.submission_text || (sub.file_id ? `File attachment: ${sub.file_id}` : '');
+                        renderPrevious();
                         document.getElementById('subPreviousStatus').textContent = `Submitted ${new Date(sub.submitted_at).toLocaleString()}${sub.is_late ? ' (Late)' : ''}`;
                         textarea.value = sub.submission_text || '';
                     }
                 }
-            } catch (_) {}
+            } catch (err) {
+                // The endpoint 404s both for "assignment not found" and for
+                // "you have not submitted" (server/routes/assignment.routes.js).
+                // Only the latter is a genuinely unsubmitted assignment: fall
+                // through to the empty form initialised above. Any other
+                // failure may hide already-submitted/graded work, so show an
+                // error state instead of a misleading empty submit form.
+                const errMessage = err?.data?.message || err?.message || '';
+                const isNotSubmitted404 = err?.status === 404 && !/assignment not found/i.test(errMessage);
+                if (!isNotSubmitted404) {
+                    console.error('Failed to load previous submission:', err);
+                    const prevTextEl = document.getElementById('subPreviousText');
+                    if (prevTextEl) prevTextEl.textContent = '';
+                    prevSec.style.display = 'block';
+                    document.getElementById('subPreviousStatus').textContent =
+                        'Your previous submission could not be loaded. Check your connection and reopen this assignment before submitting again.';
+                    form.style.display = 'none';
+                    if (typeof showToast === 'function') showToast(`Could not load your previous submission: ${err.message || 'request failed'}`, 'error');
+                }
+            }
         } else if (assignment.is_overdue && !assignment.allow_late) {
             closedNotice.style.display = 'block';
             form.style.display = 'none';
         }
 
+        // The modal may have been closed (Escape/backdrop) while the
+        // my-submission fetch above was in flight; don't reopen an orphaned
+        // modal whose activeAssignment was already cleared.
+        if (activeAssignment !== assignment) return;
         document.getElementById('assignmentSubmissionModal').style.display = 'flex';
     };
 
@@ -228,19 +275,35 @@
         activeAssignment = null;
     };
 
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && activeAssignment) {
+            window.closeSubmissionModal();
+        }
+    });
+
+    document.getElementById('assignmentSubmissionModal')?.addEventListener('click', (event) => {
+        if (event.target && event.target.id === 'assignmentSubmissionModal') {
+            window.closeSubmissionModal();
+        }
+    });
+
     window.handleAssignmentSubmit = async function handleAssignmentSubmit(event) {
         event.preventDefault();
         if (!activeAssignment) return;
 
         const text = document.getElementById('submissionText').value.trim();
-        if (!text) return;
+        if (!text) {
+            if (typeof Toast !== 'undefined') Toast.error('Please enter your solution or link before submitting.');
+            else if (typeof APP.showToast === 'function') APP.showToast('Please enter your solution before submitting.', 'error');
+            return;
+        }
 
         const submitBtn = document.getElementById('subSubmitBtn');
         submitBtn.disabled = true;
         submitBtn.textContent = 'Submitting...';
 
         try {
-            const resp = await APP.API.post(`/assignments/${activeAssignment.id}/submit`, { submission_text: text });
+            const resp = await APP.API.post(`/assignments/${encodeURIComponent(activeAssignment.id)}/submit`, { submission_text: text });
             if (typeof Toast !== 'undefined') {
                 Toast.success(resp.message || 'Assignment submitted successfully');
             } else if (typeof APP.showToast === 'function') {

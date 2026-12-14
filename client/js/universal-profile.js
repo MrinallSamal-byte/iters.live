@@ -6,6 +6,24 @@
         currentUser: null,
         selectedFile: null,
 
+        notify(message, type = 'info') {
+            if (typeof Toast !== 'undefined' && typeof Toast[type] === 'function') {
+                Toast[type](message);
+            } else if (window.Toast && typeof window.Toast.show === 'function') {
+                window.Toast.show({ type, message });
+            } else {
+                alert(message);
+            }
+        },
+
+        getAcademicYearLabel() {
+            const now = new Date();
+            const year = now.getFullYear();
+            // Academic session flips mid-year (June onwards -> YYYY-(YY+1))
+            const startYear = now.getMonth() >= 5 ? year : year - 1;
+            return `${startYear}-${String(startYear + 1).slice(-2)}`;
+        },
+
         init() {
             this.createProfileMenu();
             this.loadUserData();
@@ -64,24 +82,46 @@
             }
         },
 
+        renderSlotImage(container, id, className, alt, src, placeholderEl) {
+            if (!container) return;
+            // Only ever assign an <img> src we trust: data:image previews from
+            // FileReader, http(s) URLs (e.g. Google), or site-relative paths
+            // from the server (/static/uploads/...). Anything else stored in
+            // localStorage falls back to the initials placeholder.
+            const safeSrc = (typeof src === 'string' && (/^(data:image\/|https?:\/\/)/i.test(src) || (src.startsWith('/') && !src.startsWith('//')))) ? src : null;
+            if (!safeSrc) {
+                const stale = document.getElementById(id);
+                if (stale) stale.remove();
+                if (placeholderEl) placeholderEl.style.display = '';
+                return;
+            }
+            let img = document.getElementById(id);
+            if (!img) {
+                img = document.createElement('img');
+                img.id = id;
+                if (className) img.className = className;
+                img.alt = alt;
+                container.insertBefore(img, container.firstChild);
+            }
+            img.onerror = () => {
+                img.remove();
+                if (placeholderEl) placeholderEl.style.display = '';
+            };
+            img.src = safeSrc;
+            img.style.display = 'block';
+            if (placeholderEl) placeholderEl.style.display = 'none';
+        },
+
         loadProfilePicture() {
             const savedPicture = localStorage.getItem('profilePicture');
             if (savedPicture) {
-                const profileAvatarImg = document.getElementById('profileAvatarImg');
-                const profileDropdownImg = document.getElementById('profileDropdownImg');
+                const avatarBtn = document.getElementById('profileAvatarBtn');
+                const dropdownAvatar = document.querySelector('.profile-dropdown-avatar');
                 const profileAvatarInitials = document.getElementById('profileAvatarInitials');
                 const profileDropdownInitials = document.getElementById('profileDropdownInitials');
 
-                if (profileAvatarImg) {
-                    profileAvatarImg.src = savedPicture;
-                    profileAvatarImg.style.display = 'block';
-                }
-                if (profileDropdownImg) {
-                    profileDropdownImg.src = savedPicture;
-                    profileDropdownImg.style.display = 'block';
-                }
-                if (profileAvatarInitials) profileAvatarInitials.style.display = 'none';
-                if (profileDropdownInitials) profileDropdownInitials.style.display = 'none';
+                this.renderSlotImage(avatarBtn, 'profileAvatarImg', 'profile-avatar-img', 'Profile', savedPicture, profileAvatarInitials);
+                this.renderSlotImage(dropdownAvatar, 'profileDropdownImg', 'profile-dropdown-img', 'Profile', savedPicture, profileDropdownInitials);
             }
         },
 
@@ -94,6 +134,7 @@
                     e.stopPropagation();
                     const isOpening = !dropdown.classList.contains('active');
                     dropdown.classList.toggle('active');
+                    avatarBtn.setAttribute('aria-expanded', String(isOpening));
 
                     if (isOpening) {
                         window.requestAnimationFrame(() => this.positionDropdown());
@@ -105,7 +146,7 @@
 
             document.addEventListener('click', (e) => {
                 if (dropdown && !e.target.closest('.universal-profile')) {
-                    dropdown.classList.remove('active');
+                    this.closeDropdown();
                     this.resetDropdownPosition();
                 }
             });
@@ -116,6 +157,49 @@
                 } else {
                     this.resetDropdownPosition();
                 }
+            });
+
+            document.addEventListener('keydown', (e) => {
+                // Keep Tab inside an open aria-modal dialog (focus moved in by
+                // openModal must not be able to tab onto the page behind it).
+                if (e.key === 'Tab') {
+                    const openDialog = ['profilePicModal', 'idCardModal', 'settingsModal']
+                        .map((id) => document.getElementById(id))
+                        .find((modal) => modal && modal.style.display === 'flex');
+                    if (openDialog) {
+                        const focusables = Array.from(openDialog.querySelectorAll(
+                            'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+                        )).filter((el) => !el.hidden && el.style.display !== 'none');
+                        if (focusables.length) {
+                            const first = focusables[0];
+                            const last = focusables[focusables.length - 1];
+                            if (!openDialog.contains(document.activeElement)) {
+                                e.preventDefault();
+                                first.focus();
+                            } else if (e.shiftKey && document.activeElement === first) {
+                                e.preventDefault();
+                                last.focus();
+                            } else if (!e.shiftKey && document.activeElement === last) {
+                                e.preventDefault();
+                                first.focus();
+                            }
+                        }
+                    }
+                    return;
+                }
+                if (e.key !== 'Escape') return;
+                if (dropdown?.classList.contains('active')) {
+                    this.closeDropdown();
+                    this.resetDropdownPosition();
+                    const avatarBtn = document.getElementById('profileAvatarBtn');
+                    if (avatarBtn && typeof avatarBtn.focus === 'function') avatarBtn.focus();
+                }
+                ['profilePicModal', 'idCardModal', 'settingsModal'].forEach((id) => {
+                    const modal = document.getElementById(id);
+                    if (modal && modal.style.display === 'flex') {
+                        this.closeModal(id);
+                    }
+                });
             });
 
             this.setupModalListeners();
@@ -253,6 +337,18 @@
                     this.logout();
                 });
             }
+
+            // Close modals when clicking the backdrop outside the dialog
+            ['profilePicModal', 'idCardModal', 'settingsModal'].forEach((id) => {
+                const modal = document.getElementById(id);
+                if (modal) {
+                    modal.addEventListener('click', (e) => {
+                        if (e.target === modal) {
+                            this.closeModal(id);
+                        }
+                    });
+                }
+            });
         },
 
         closeDropdown() {
@@ -260,6 +356,8 @@
             if (dropdown) {
                 dropdown.classList.remove('active');
             }
+            const avatarBtn = document.getElementById('profileAvatarBtn');
+            if (avatarBtn) avatarBtn.setAttribute('aria-expanded', 'false');
         },
 
         syncOverlayState() {
@@ -277,29 +375,50 @@
         openModal(modalId) {
             const modal = document.getElementById(modalId);
             if (modal) {
+                // Remember the opener so keyboard focus can return to it on
+                // close; move focus into the dialog (these are aria-modal
+                // dialogs, so focus must not stay on the page behind them).
+                this._modalReturnFocus = document.activeElement;
                 modal.style.display = 'flex';
                 this.syncOverlayState();
+                const focusTarget = modal.querySelector('.profile-modal-close') || modal.querySelector('button, input');
+                if (focusTarget && typeof focusTarget.focus === 'function') {
+                    try { focusTarget.focus({ preventScroll: true }); } catch (e) { focusTarget.focus(); }
+                }
             }
         },
 
         closeModal(modalId) {
             const modal = document.getElementById(modalId);
             if (modal) {
+                const wasOpen = modal.style.display === 'flex';
                 modal.style.display = 'none';
                 this.syncOverlayState();
+                // Modals opened from the (now closed) profile dropdown would
+                // otherwise try to refocus a visibility:hidden menu item.
+                let returnFocus = this._modalReturnFocus;
+                if (returnFocus && typeof returnFocus.closest === 'function'
+                    && returnFocus.closest('.profile-dropdown')) {
+                    returnFocus = document.getElementById('profileAvatarBtn') || returnFocus;
+                }
+                if (wasOpen && returnFocus && document.contains(returnFocus)
+                    && typeof returnFocus.focus === 'function') {
+                    try { returnFocus.focus({ preventScroll: true }); } catch (e) { returnFocus.focus(); }
+                }
+                this._modalReturnFocus = null;
             }
         },
 
         handleProfilePicSelect(e) {
             const file = e.target.files[0];
             if (file) {
-                if (file.size > 5 * 1024 * 1024) {
-                    alert('File size must be less than 5MB');
+                if (file.size > 2 * 1024 * 1024) {
+                    this.notify('File size must be 2MB or less', 'error');
                     return;
                 }
 
                 if (!file.type.startsWith('image/')) {
-                    alert('Please select an image file');
+                    this.notify('Please select an image file', 'error');
                     return;
                 }
 
@@ -307,14 +426,12 @@
                 const reader = new FileReader();
                 
                 reader.onload = (e) => {
-                    const previewImg = document.getElementById('profilePreviewImg');
+                    const previewWrap = document.querySelector('.profile-upload-preview');
                     const placeholder = document.getElementById('profilePreviewPlaceholder');
                     const uploadBtn = document.getElementById('uploadProfilePicBtn');
                     
-                    if (previewImg && placeholder && uploadBtn) {
-                        previewImg.src = e.target.result;
-                        previewImg.style.display = 'block';
-                        placeholder.style.display = 'none';
+                    if (previewWrap && placeholder && uploadBtn) {
+                        this.renderSlotImage(previewWrap, 'profilePreviewImg', '', 'Preview', e.target.result, placeholder);
                         uploadBtn.disabled = false;
                     }
                 };
@@ -343,7 +460,8 @@
 
             try {
                 const token = APP.Storage.get('accessToken');
-                const response = await fetch('/api/profile/photo', {
+                const apiBase = (window.APP && window.APP.API_URL) ? window.APP.API_URL : '/api';
+                const response = await fetch(`${apiBase}/profile/photo`, {
                     method: 'POST',
                     headers: {
                         'Authorization': `Bearer ${token}`
@@ -417,14 +535,14 @@
 
             // Load profile picture in ID card
             const savedPicture = localStorage.getItem('profilePicture');
-            const idCardPhoto = document.getElementById('idCardPhoto');
+            const idCardPhotoContainer = document.querySelector('.id-card-photo');
             const idCardPhotoPlaceholder = document.getElementById('idCardPhotoPlaceholder');
             
-            if (savedPicture && idCardPhoto && idCardPhotoPlaceholder) {
-                idCardPhoto.src = savedPicture;
-                idCardPhoto.style.display = 'block';
-                idCardPhotoPlaceholder.style.display = 'none';
+            if (savedPicture && idCardPhotoContainer && idCardPhotoPlaceholder) {
+                this.renderSlotImage(idCardPhotoContainer, 'idCardPhoto', '', 'Photo', savedPicture, idCardPhotoPlaceholder);
             } else if (idCardPhotoPlaceholder) {
+                const existingPhoto = document.getElementById('idCardPhoto');
+                if (existingPhoto) existingPhoto.remove();
                 idCardPhotoPlaceholder.style.display = 'block';
             }
         },
@@ -571,25 +689,26 @@
             // Validate password change if attempted
             if (currentPassword || newPassword || confirmPassword) {
                 if (!currentPassword) {
-                    alert('Please enter your current password');
+                    this.notify('Please enter your current password', 'error');
                     return;
                 }
                 if (newPassword !== confirmPassword) {
-                    alert('New passwords do not match');
+                    this.notify('New passwords do not match', 'error');
                     return;
                 }
-                if (newPassword.length < 6) {
-                    alert('New password must be at least 6 characters');
+                if (newPassword.length < 8) {
+                    this.notify('New password must be at least 8 characters', 'error');
                     return;
                 }
             }
 
             try {
                 const token = APP.Storage.get('accessToken');
-                // Update name and phone only for self via profile controller
-                const updateData = { name, phone };
+                // Self-service settings updates phone via /api/users/me; name & email are read-only
+                const updateData = { phone };
 
-                const response = await fetch('/api/users/me', {
+                const apiBase = (window.APP && window.APP.API_URL) ? window.APP.API_URL : '/api';
+                const response = await fetch(`${apiBase}/users/me`, {
                     method: 'PUT',
                     headers: {
                         'Content-Type': 'application/json',
@@ -626,7 +745,7 @@
                                 } else if (window.SessionTimeout?.logout) {
                                     window.SessionTimeout.logout('password_changed');
                                 } else {
-                                    window.location.href = '../login.html';
+                                    window.location.href = '/login.html';
                                 }
                             }, 1200);
                             return;
@@ -653,7 +772,7 @@
                         if (typeof Toast !== 'undefined') {
                             Toast.error('Session expired. Please log in again.');
                         }
-                        setTimeout(() => { window.location.href = '../login.html'; }, 1000);
+                        setTimeout(() => { window.location.href = '/login.html'; }, 1000);
                         return;
                     }
                     const error = await response.json().catch(() => ({}));
@@ -685,8 +804,7 @@
 
             const profileHTML = `
                 <div id="universalProfileContainer" class="universal-profile">
-                    <button class="profile-avatar-btn" id="profileAvatarBtn" title="Profile Menu">
-                        <img src="" alt="Profile" class="profile-avatar-img" id="profileAvatarImg" style="display: none;">
+                    <button type="button" class="profile-avatar-btn" id="profileAvatarBtn" title="Profile Menu" aria-label="Profile Menu" aria-haspopup="true" aria-controls="profileDropdown" aria-expanded="false">
                         <span class="profile-avatar-initials" id="profileAvatarInitials">U</span>
                         <span class="profile-status-indicator"></span>
                     </button>
@@ -694,7 +812,6 @@
                     <div class="profile-dropdown" id="profileDropdown">
                         <div class="profile-dropdown-header">
                             <div class="profile-dropdown-avatar">
-                                <img src="" alt="Profile" class="profile-dropdown-img" id="profileDropdownImg" style="display: none;">
                                 <span class="profile-dropdown-initials" id="profileDropdownInitials">U</span>
                             </div>
                             <div class="profile-dropdown-info">
@@ -708,19 +825,19 @@
 
                         <ul class="profile-dropdown-menu">
                             <li>
-                                <button class="profile-dropdown-item" id="changeProfilePicBtn">
+                                <button type="button" class="profile-dropdown-item" id="changeProfilePicBtn">
                                     <span class="profile-dropdown-icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7.5h3.2l1.6-2.25h6.4l1.6 2.25H20v11.5H4z"/><circle cx="12" cy="12.25" r="3.25"/></svg></span>
                                     <span>Change Profile Picture</span>
                                 </button>
                             </li>
                             <li>
-                                <button class="profile-dropdown-item" id="viewIdCardBtn">
+                                <button type="button" class="profile-dropdown-item" id="viewIdCardBtn">
                                     <span class="profile-dropdown-icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path d="M14 10h3.5"/><path d="M14 13.5h3.5"/><path d="M6.5 16.25c.5-1.2 1.4-1.85 2.5-1.85s2 .65 2.5 1.85"/></svg></span>
                                     <span>View ID Card</span>
                                 </button>
                             </li>
                             <li>
-                                <button class="profile-dropdown-item" id="settingsBtn">
+                                <button type="button" class="profile-dropdown-item" id="settingsBtn">
                                     <span class="profile-dropdown-icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7.5h9"/><path d="M17 7.5h3"/><circle cx="15" cy="7.5" r="2"/><path d="M4 16.5h3"/><path d="M11 16.5h9"/><circle cx="9" cy="16.5" r="2"/></svg></span>
                                     <span>Settings</span>
                                 </button>
@@ -729,7 +846,7 @@
                                 <div class="profile-dropdown-divider"></div>
                             </li>
                             <li>
-                                <button class="profile-dropdown-item profile-dropdown-item-danger" id="logoutBtn">
+                                <button type="button" class="profile-dropdown-item profile-dropdown-item-danger" id="logoutBtn">
                                     <span class="profile-dropdown-icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 21H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.5"/><path d="M15.5 16.5L20 12l-4.5-4.5"/><path d="M20 12H9.5"/></svg></span>
                                     <span>Logout</span>
                                 </button>
@@ -739,15 +856,14 @@
                 </div>
 
                 <!-- Profile Picture Upload Modal -->
-                <div class="profile-modal" id="profilePicModal" style="display: none;">
+                <div class="profile-modal" id="profilePicModal" style="display: none;" role="dialog" aria-modal="true" aria-label="Change Profile Picture">
                     <div class="profile-modal-content">
                         <div class="profile-modal-header">
                             <h3>Change Profile Picture</h3>
-                            <button class="profile-modal-close" id="closeProfilePicModal">&times;</button>
+                            <button type="button" class="profile-modal-close" id="closeProfilePicModal" aria-label="Close">&times;</button>
                         </div>
                         <div class="profile-modal-body">
                             <div class="profile-upload-preview">
-                                <img src="" alt="Preview" id="profilePreviewImg" style="display: none;">
                                 <div class="profile-preview-placeholder" id="profilePreviewPlaceholder">
                                     <span aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7.5h3.2l1.6-2.25h6.4l1.6 2.25H20v11.5H4z"/><circle cx="12" cy="12.25" r="3.25"/></svg></span>
                                     <p>No image selected</p>
@@ -755,10 +871,10 @@
                             </div>
                             <div style="text-align: center; display: flex; gap: 10px; justify-content: center;">
                                 <input type="file" id="profilePicInput" accept="image/*" style="display: none;">
-                                <button class="btn btn-secondary" onclick="document.getElementById('profilePicInput').click()">
+                                <button type="button" class="btn btn-secondary" onclick="document.getElementById('profilePicInput').click()">
                                     Choose Image
                                 </button>
-                                <button class="btn btn-primary" id="uploadProfilePicBtn" disabled>
+                                <button type="button" class="btn btn-primary" id="uploadProfilePicBtn" disabled>
                                     Upload
                                 </button>
                             </div>
@@ -767,11 +883,11 @@
                 </div>
 
                 <!-- ID Card Modal -->
-                <div class="profile-modal" id="idCardModal" style="display: none;">
+                <div class="profile-modal" id="idCardModal" style="display: none;" role="dialog" aria-modal="true" aria-label="Digital ID Card">
                     <div class="profile-modal-content profile-modal-large">
                         <div class="profile-modal-header">
                             <h3>Digital ID Card</h3>
-                            <button class="profile-modal-close" id="closeIdCardModal">&times;</button>
+                            <button type="button" class="profile-modal-close" id="closeIdCardModal" aria-label="Close">&times;</button>
                         </div>
                         <div class="profile-modal-body">
                             <div class="id-card" id="idCardContent">
@@ -784,44 +900,43 @@
                                 </div>
                                 <div class="id-card-body">
                                     <div class="id-card-photo">
-                                        <img src="" alt="Photo" id="idCardPhoto" style="display: none;">
                                         <div class="id-card-photo-placeholder" id="idCardPhotoPlaceholder">
                                             <span id="idCardInitials">U</span>
                                         </div>
                                     </div>
                                     <div class="id-card-details">
                                         <div class="id-card-field">
-                                            <label>Name:</label>
+                                            <span class="id-card-field-label">Name:</span>
                                             <span id="idCardName">--</span>
                                         </div>
                                         <div class="id-card-field">
-                                            <label>ID:</label>
+                                            <span class="id-card-field-label">ID:</span>
                                             <span id="idCardId">--</span>
                                         </div>
                                         <div class="id-card-field">
-                                            <label>Role:</label>
+                                            <span class="id-card-field-label">Role:</span>
                                             <span id="idCardRole">--</span>
                                         </div>
                                         <div class="id-card-field">
-                                            <label>Department:</label>
+                                            <span class="id-card-field-label">Department:</span>
                                             <span id="idCardDept">--</span>
                                         </div>
                                         <div class="id-card-field" id="idCardYearField" style="display: none;">
-                                            <label>Year:</label>
+                                            <span class="id-card-field-label">Year:</span>
                                             <span id="idCardYear">--</span>
                                         </div>
                                         <div class="id-card-field">
-                                            <label>Email:</label>
+                                            <span class="id-card-field-label">Email:</span>
                                             <span id="idCardEmail">--</span>
                                         </div>
                                         <div class="id-card-field">
-                                            <label>Blood Group:</label>
+                                            <span class="id-card-field-label">Blood Group:</span>
                                             <span id="idCardBlood">O+</span>
                                         </div>
                                     </div>
                                 </div>
                                 <div class="id-card-footer">
-                                    <p>Valid for Academic Year 2024-25</p>
+                                    <p>Valid for Academic Year ${this.getAcademicYearLabel()}</p>
                                     <div class="id-card-qr">
                                         <svg width="50" height="50" viewBox="0 0 50 50">
                                             <rect x="5" y="5" width="8" height="8" fill="#ff6b5e"/>
@@ -845,7 +960,7 @@
                                 </div>
                             </div>
                             <div class="id-card-actions">
-                                <button class="btn btn-primary" onclick="UniversalProfile.downloadIdCard()">
+                                <button type="button" class="btn btn-primary" onclick="UniversalProfile.downloadIdCard()">
                                     <svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><path d='M12 4v11'/><path d='M7.5 10.5L12 15l4.5-4.5'/><path d='M5 19.5h14'/></svg> Download ID card
                                 </button>
                             </div>
@@ -854,40 +969,40 @@
                 </div>
 
                 <!-- Settings Modal -->
-                <div class="profile-modal" id="settingsModal" style="display: none;">
+                <div class="profile-modal" id="settingsModal" style="display: none;" role="dialog" aria-modal="true" aria-label="Settings">
                     <div class="profile-modal-content">
                         <div class="profile-modal-header">
                             <h3>Settings</h3>
-                            <button class="profile-modal-close" id="closeSettingsModal">&times;</button>
+                            <button type="button" class="profile-modal-close" id="closeSettingsModal" aria-label="Close">&times;</button>
                         </div>
                         <div class="profile-modal-body">
                             <div class="settings-section">
                                 <h4>Account Information</h4>
                                 <div class="form-group">
-                                    <label>Name</label>
+                                    <label for="settingsName">Name</label>
                                     <input type="text" id="settingsName" class="form-control" readonly>
                                 </div>
                                 <div class="form-group">
-                                    <label>Email</label>
+                                    <label for="settingsEmail">Email</label>
                                     <input type="email" id="settingsEmail" class="form-control" readonly title="Email can only be changed by an admin">
                                 </div>
                                 <div class="form-group">
-                                    <label>Phone</label>
+                                    <label for="settingsPhone">Phone</label>
                                     <input type="tel" id="settingsPhone" class="form-control" placeholder="Optional">
                                 </div>
                             </div>
                             <div class="settings-section">
                                 <h4>Change Password</h4>
                                 <div class="form-group">
-                                    <label>Current Password</label>
+                                    <label for="currentPassword">Current Password</label>
                                     <input type="password" id="currentPassword" class="form-control">
                                 </div>
                                 <div class="form-group">
-                                    <label>New Password</label>
+                                    <label for="newPassword">New Password</label>
                                     <input type="password" id="newPassword" class="form-control">
                                 </div>
                                 <div class="form-group">
-                                    <label>Confirm New Password</label>
+                                    <label for="confirmPassword">Confirm New Password</label>
                                     <input type="password" id="confirmPassword" class="form-control">
                                 </div>
                             </div>
@@ -907,8 +1022,8 @@
                                 </div>
                             </div>
                             <div style="display: flex; gap: 10px; justify-content: flex-end;">
-                                <button class="btn btn-secondary" id="cancelSettingsBtn">Cancel</button>
-                                <button class="btn btn-primary" id="saveSettingsBtn">Save Changes</button>
+                                <button type="button" class="btn btn-secondary" id="cancelSettingsBtn">Cancel</button>
+                                <button type="button" class="btn btn-primary" id="saveSettingsBtn">Save Changes</button>
                             </div>
                         </div>
                     </div>

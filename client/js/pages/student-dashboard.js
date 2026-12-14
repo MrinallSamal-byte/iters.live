@@ -24,7 +24,32 @@
   const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   let deadlineFailures = 0;
   let deadlineRetryLink = null;
-  
+  // Per-batch load-failure token (X3): each refresh batch captures its own
+  // `{ generation, failed }` object. Widget getters record failures only on
+  // the token passed in from their batch, and that batch's setStat /
+  // markChartEmpty calls read only that token -- never module-level state.
+  // So a 120s auto-refresh overlapping a slow batch cannot reset or leak
+  // failure state into the other batch's CTA gating. `generation` identifies
+  // the newest batch: a superseded (stale) batch skips its DOM writes so it
+  // cannot clobber the active batch's render, while an initial-load batch
+  // can still toast from its own token (see refreshDashboardData).
+  let loadGeneration = 0;
+  // Generation of the newest full (refreshDashboardData) batch that has
+  // actually rendered. Charts batches never fetch assignments/events, so a
+  // full batch superseded only by charts batches may still render those two
+  // stats (see refreshDashboardData) unless a newer full batch rendered.
+  let lastRenderedFullGeneration = 0;
+  function newLoadBatch() {
+    loadGeneration += 1;
+    return { generation: loadGeneration, failed: false };
+  }
+  function isCurrentLoadBatch(batch) {
+    return Boolean(batch) && batch.generation === loadGeneration;
+  }
+  function noteLoadFailure(batch) {
+    if (batch) batch.failed = true;
+  }
+
   const dataCache = {
     get(key) {
       try {
@@ -68,7 +93,9 @@
     const pendingBox = document.getElementById('pendingAssignments')?.closest('.stat-box');
     if (pendingBox) {
       pendingBox.style.cursor = 'pointer';
-      pendingBox.addEventListener('click', () => { window.location.href = '/dashboard/student-assignments.html'; });
+      pendingBox.addEventListener('click', () => {
+        APP.navigateToDashboard('/dashboard/student-assignments.html');
+      });
     }
 
     // Render static content immediately
@@ -134,33 +161,53 @@
    * Refresh all dashboard data
    */
   async function refreshDashboardData() {
+    const batch = newLoadBatch();
     const [attendance, marks, assignments, events] = await Promise.all([
-      getAttendance(),
-      getMarks(),
-      getAssignments(),
-      getEvents()
+      getAttendance(false, batch),
+      getMarks(false, batch),
+      getAssignments(batch),
+      getEvents(batch)
     ]);
 
-    setStat('overallAttendance', attendance.percent != null ? attendance.percent + '%' : '--');
-    setStat('currentCGPA', marks.gpa != null ? String(marks.gpa) : '--');
-    setStat('pendingAssignments', assignments.pendingCount != null ? String(assignments.pendingCount) : '--');
-    setStat('upcomingEvents', events.count != null ? String(events.count) : '--');
+    // Only the newest batch renders: a stale completion must not overwrite
+    // the active batch's stats/charts (or its CTA gating) with older data.
+    // The toast below deliberately stays outside this guard -- it reads this
+    // batch's own failure token, so a superseded initial load still reports
+    // its failure exactly once instead of losing the toast to the overlap.
+    if (isCurrentLoadBatch(batch)) {
+      lastRenderedFullGeneration = batch.generation;
+      setStat('overallAttendance', attendance.percent != null ? attendance.percent + '%' : '--', { soaStat: true, loadFailed: batch.failed });
+      setStat('currentCGPA', marks.gpa != null ? String(marks.gpa) : '--', { soaStat: true, loadFailed: batch.failed });
+      setStat('pendingAssignments', assignments.pendingCount != null ? String(assignments.pendingCount) : '--');
+      setStat('upcomingEvents', events.count != null ? String(events.count) : '--');
 
-    updateStripAttendance(attendance);
+      updateStripAttendance(attendance);
 
-    if (attendance.total > 0) {
-      clearChartEmpty('attendanceChart');
-      renderAttendanceChart(attendance.present, attendance.absent);
-    } else {
-      markChartEmpty('attendanceChart');
+      if (attendance.total > 0) {
+        clearChartEmpty('attendanceChart');
+        renderAttendanceChart(attendance.present, attendance.absent);
+      } else {
+        markChartEmpty('attendanceChart', batch.failed);
+      }
+
+      if (Array.isArray(marks.summary) && marks.summary.length) {
+        clearChartEmpty('performanceChart');
+        renderPerformanceChart(marks.summary);
+      } else {
+        markChartEmpty('performanceChart', batch.failed);
+      }
+    } else if (batch.generation > lastRenderedFullGeneration) {
+      // Superseded only by charts batch(es), which never fetch
+      // assignments/events: render those two stats from this batch so they
+      // do not stay stuck on the loading skeleton. (If a newer full batch
+      // had already rendered, its generation would exceed this batch's and
+      // this branch is skipped.) Failure gating does not apply here: these
+      // stats never carried the SOA connect CTA.
+      setStat('pendingAssignments', assignments.pendingCount != null ? String(assignments.pendingCount) : '--');
+      setStat('upcomingEvents', events.count != null ? String(events.count) : '--');
     }
 
-    if (Array.isArray(marks.summary) && marks.summary.length) {
-      clearChartEmpty('performanceChart');
-      renderPerformanceChart(marks.summary);
-    } else {
-      markChartEmpty('performanceChart');
-    }
+    if (batch.failed && typeof showToast === 'function') showToast('Some dashboard data could not be loaded. Check your connection and refresh.', 'error');
   }
 
   /**
@@ -170,14 +217,18 @@
     // Clear cache to get fresh data
     dataCache.clear('attendance');
     dataCache.clear('marks');
-    
+
+    // This batch's own failure token only (no toast on auto-refresh), so it
+    // can neither reset nor inherit another batch's failure state.
+    const batch = newLoadBatch();
     const [attendance, marks] = await Promise.all([
-      getAttendance(true), // Force fresh data
-      getMarks(true)
+      getAttendance(true, batch), // Force fresh data
+      getMarks(true, batch)
     ]);
 
-    setStat('overallAttendance', attendance.percent != null ? attendance.percent + '%' : '--');
-    setStat('currentCGPA', marks.gpa != null ? String(marks.gpa) : '--');
+    if (!isCurrentLoadBatch(batch)) return;
+    setStat('overallAttendance', attendance.percent != null ? attendance.percent + '%' : '--', { soaStat: true, loadFailed: batch.failed });
+    setStat('currentCGPA', marks.gpa != null ? String(marks.gpa) : '--', { soaStat: true, loadFailed: batch.failed });
     updateStripAttendance(attendance);
 
     if (attendance.total > 0) {
@@ -207,7 +258,7 @@
     }
   }
 
-  function setStat(id, txt) {
+  function setStat(id, txt, options = {}) {
     const el = document.getElementById(id);
     if (!el) return;
     el.textContent = txt;
@@ -215,7 +266,7 @@
     const box = el.closest('.stat-box');
     if (!box) return;
     let link = box.querySelector('.stat-connect-link');
-    if (txt === '--') {
+    if (txt === '--' && options.soaStat && !options.loadFailed) {
       el.classList.add('stat-muted');
       if (!link) {
         link = document.createElement('a');
@@ -225,7 +276,7 @@
         box.appendChild(link);
       }
     } else {
-      el.classList.remove('stat-muted');
+      el.classList.toggle('stat-muted', txt === '--');
       if (link) link.remove();
     }
   }
@@ -311,7 +362,7 @@
     return now.getHours() * 60 + now.getMinutes();
   }
 
-  function markChartEmpty(canvasId) {
+  function markChartEmpty(canvasId, loadFailed = false) {
     const canvas = document.getElementById(canvasId);
     if (!canvas || !canvas.parentElement) return;
     const wrapper = canvas.parentElement;
@@ -319,7 +370,9 @@
     if (wrapper.querySelector('.chart-empty')) return;
     const empty = document.createElement('div');
     empty.className = 'chart-empty';
-    empty.innerHTML = '<div class="chart-empty-label">NO DATA YET</div><a class="stat-connect-link" href="/connect-portal.html">CONNECT SOA PORTAL \u2192</a>';
+    empty.innerHTML = loadFailed
+      ? '<div class="chart-empty-label">DATA COULD NOT BE LOADED</div>'
+      : '<div class="chart-empty-label">NO DATA YET</div><a class="stat-connect-link" href="/connect-portal.html">CONNECT SOA PORTAL \u2192</a>';
     wrapper.appendChild(empty);
   }
 
@@ -345,7 +398,7 @@
     });
   }
 
-  async function getAttendance(forceFresh = false) {
+  async function getAttendance(forceFresh = false, batch = null) {
     // Check cache first (unless forcing fresh)
     if (!forceFresh) {
       const cached = dataCache.get('attendance');
@@ -353,7 +406,7 @@
     }
 
     try {
-      const r = await APP.API.get(`/attendance/student/${user.id}`);
+      const r = await APP.API.get(`/attendance/student/${encodeURIComponent(user.id)}`);
       const result = normalizeAttendance(r.data);
       dataCache.set('attendance', result);
       await offlineCachePut('attendance', r.data);
@@ -365,6 +418,7 @@
         await showCachedBadge();
         return result;
       }
+      noteLoadFailure(batch);
       return { present: 0, absent: 0, total: 0, percent: null, summary: [] };
     }
   }
@@ -381,7 +435,7 @@
     return { present, total, absent, percent, summary };
   }
 
-  async function getMarks(forceFresh = false) {
+  async function getMarks(forceFresh = false, batch = null) {
     // Check cache first (unless forcing fresh)
     if (!forceFresh) {
       const cached = dataCache.get('marks');
@@ -389,7 +443,7 @@
     }
 
     try {
-      const r = await APP.API.get(`/marks/student/${user.id}`);
+      const r = await APP.API.get(`/marks/student/${encodeURIComponent(user.id)}`);
       const result = normalizeMarks(r.data);
       dataCache.set('marks', result);
       await offlineCachePut('marks', r.data);
@@ -401,6 +455,7 @@
         await showCachedBadge();
         return result;
       }
+      noteLoadFailure(batch);
       return { gpa: null, summary: [] };
     }
   }
@@ -419,7 +474,7 @@
     return { gpa, summary };
   }
 
-  async function getAssignments() {
+  async function getAssignments(batch = null) {
     // Check cache first
     const cached = dataCache.get('assignments');
     if (cached) return cached;
@@ -430,20 +485,21 @@
       dataCache.set('assignments', result);
       return result;
     } catch (_) {
+      noteLoadFailure(batch);
       return { pendingCount: null };
     }
   }
 
   function normalizeAssignments(list) {
     const arr = Array.isArray(list) ? list : (list?.data || []);
-    if (!arr.length) return { pendingCount: null };
+    if (!arr.length) return { pendingCount: 0 };
     // /api/assignments/student returns submission_status null for unsubmitted work
     // ('submitted' / 'graded' otherwise), never the words "pending" or "not submitted".
     const pendingCount = arr.filter(a => !a.submission_status).length;
     return { pendingCount };
   }
 
-  async function getEvents() {
+  async function getEvents(batch = null) {
     // Check cache first
     const cached = dataCache.get('events');
     if (cached) return cached;
@@ -454,6 +510,7 @@
       dataCache.set('events', result);
       return result;
     } catch (_) {
+      noteLoadFailure(batch);
       return { count: null };
     }
   }
@@ -461,6 +518,10 @@
   // Store chart instances to destroy before re-creating
   let attendanceChartInstance = null;
   let performanceChartInstance = null;
+  // Last rendered inputs, re-rendered on app:themechange so legend/tick/grid
+  // colours baked at creation (chartTextColor/chartGridColor) follow the theme.
+  let lastAttendance = null;
+  let lastPerformance = null;
 
   function isLightTheme() {
     return document.body.classList.contains('light-theme');
@@ -476,7 +537,8 @@
 
   function renderAttendanceChart(present, absent) {
     const el = document.getElementById('attendanceChart');
-    if (!el) return;
+    if (!el || typeof Chart === 'undefined') return;
+    lastAttendance = { present, absent };
     clearChartEmpty('attendanceChart');
     
     // Destroy existing chart if it exists
@@ -486,10 +548,10 @@
     }
     
     // Also check for Chart.js internal reference
-    const existingChart = Chart.getChart(el);
-    if (existingChart) {
-      existingChart.destroy();
-    }
+    try {
+      const existingChart = typeof Chart.getChart === 'function' ? Chart.getChart(el) : null;
+      if (existingChart) existingChart.destroy();
+    } catch (_) {}
     
     try {
       attendanceChartInstance = new Chart(el, {
@@ -525,6 +587,7 @@
    * Update attendance chart data without destroying it
    */
   function updateAttendanceChart(present, absent) {
+    lastAttendance = { present, absent };
     if (attendanceChartInstance) {
       // Use proper Chart.js data update - splice and push for proper reactivity
       attendanceChartInstance.data.datasets[0].data.splice(0, attendanceChartInstance.data.datasets[0].data.length);
@@ -537,7 +600,7 @@
 
   function renderPerformanceChart(summary) {
     const el = document.getElementById('performanceChart');
-    if (!el) return;
+    if (!el || typeof Chart === 'undefined') return;
     clearChartEmpty('performanceChart');
 
     // Destroy existing chart if it exists
@@ -547,14 +610,15 @@
     }
     
     // Also check for Chart.js internal reference
-    const existingChart = Chart.getChart(el);
-    if (existingChart) {
-      existingChart.destroy();
-    }
+    try {
+      const existingChart = typeof Chart.getChart === 'function' ? Chart.getChart(el) : null;
+      if (existingChart) existingChart.destroy();
+    } catch (_) {}
 
     if (!summary || !summary.length) {
       return;
     }
+    lastPerformance = summary;
 
     const labels = summary.map(s => s.subject || 'Unknown');
     const data = summary.map(s => {
@@ -601,6 +665,13 @@
     }
   }
 
+  // main.js dispatches this on window after toggling body.light-theme;
+  // render*Chart destroy/recreate, so re-calling them rebakes text/grid colours.
+  window.addEventListener('app:themechange', () => {
+    if (lastAttendance) renderAttendanceChart(lastAttendance.present, lastAttendance.absent);
+    if (lastPerformance) renderPerformanceChart(lastPerformance);
+  });
+
   /**
    * Update performance chart data without destroying it
    */
@@ -608,6 +679,7 @@
     if (!summary || !summary.length) {
       return;
     }
+    lastPerformance = summary;
 
     const data = summary.map(s => {
       const marks = Number(s.avg_marks || 0);

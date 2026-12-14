@@ -84,7 +84,7 @@
             </div>
         </aside>
 
-        <div class="auth-panel" id="register-panel">
+        <div class="auth-panel" id="register-panel" tabindex="-1">
             <div class="auth-topbar">
                 <a href="/" class="back-link" data-public-nav="home" data-replace-history="true">Back to home</a>
                 <div class="auth-topbar-actions">
@@ -175,15 +175,15 @@
                 <div class="form-group">
                     <label for="password">Password</label>
                     <div class="password-field">
-                        <input type="password" id="password" name="password" placeholder="Create a strong password" autocomplete="new-password" minlength="10" aria-describedby="passwordRules" required>
+                        <input type="password" id="password" name="password" placeholder="Create a strong password" autocomplete="new-password" minlength="6" maxlength="128" aria-describedby="passwordRules" required>
                         <button type="button" class="password-toggle-btn" data-password-toggle="password"
                             aria-label="Toggle password visibility" aria-pressed="false">Show</button>
                     </div>
                     <ul class="password-rules" id="passwordRules">
-                        <li data-rule="length">10+ characters</li>
-                        <li data-rule="case">Upper and lowercase</li>
-                        <li data-rule="number">At least one number</li>
-                        <li data-rule="symbol">One symbol (for example @ # $ ! %)</li>
+                        <li data-rule="length">6–128 characters</li>
+                        <li data-rule="case">For a stronger password: mix upper and lowercase</li>
+                        <li data-rule="number">Adding a number helps</li>
+                        <li data-rule="symbol">Adding a symbol helps (for example @ # $ ! %)</li>
                     </ul>
                     <div class="password-meter" id="passwordMeter" data-score="0" aria-hidden="true">
                         <span></span><span></span><span></span><span></span>
@@ -226,11 +226,13 @@
             student: 'Student accounts also need a year and section.',
             teacher: 'Teacher accounts skip year and section; your department is still required.'
         };
-        // Any non-space characters are allowed, and any symbol counts: restricting the set to
-        // @$!%*?& rejected passwords like "Passw0rd#12345" while the message promised "a symbol".
-        const PASSWORD_PATTERN = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z\d\s])\S{10,128}$/;
+        // Server truth for registration (auth.routes.js register-student/register-teacher):
+        // password isLength { min: 6, max: 128 } — length only, no case/number/symbol
+        // requirement. The case/number/symbol checks below only feed the strength
+        // meter as friendly guidance; they must not block a server-valid password.
+        const PASSWORD_PATTERN = /^[\s\S]{6,128}$/;
         const PASSWORD_CHECKS = {
-            length: (value) => value.length >= 10,
+            length: (value) => value.length >= 6 && value.length <= 128,
             case: (value) => /[a-z]/.test(value) && /[A-Z]/.test(value),
             number: (value) => /\d/.test(value),
             symbol: (value) => /[^A-Za-z\d\s]/.test(value)
@@ -378,9 +380,9 @@
                             return;
                         }
 
-                        // Validate password strength (any symbol is allowed)
+                        // Validate password length (server register rule: 6-128 characters)
                         if (!PASSWORD_PATTERN.test(data.password)) {
-                            showError('Password must be 10-128 characters with uppercase, lowercase, a number and a symbol, and no spaces.');
+                            showError('Please use a password between 6 and 128 characters.');
                             if (passwordInput) passwordInput.focus();
                             return;
                         }
@@ -454,7 +456,7 @@
             }
         }
 
-        document.querySelectorAll('.login-footer a[data-public-nav]').forEach((link) => {
+        document.querySelectorAll('a[data-public-nav]').forEach((link) => {
             link.addEventListener('click', (ev) => {
                 if (
                     ev.defaultPrevented ||

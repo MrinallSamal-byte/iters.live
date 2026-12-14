@@ -13,7 +13,6 @@ class TeacherStudentsPage {
     this.page = 1;
     this.pageSize = 20;
     this.currentView = 'table';
-    this.init();
   }
 
   init() {
@@ -35,7 +34,9 @@ class TeacherStudentsPage {
   }
 
   escape(str) { return String(str ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
-  jsId(id) { return String(id ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'"); }
+  // Escape for a single-quoted JS string inside a double-quoted onclick
+  // attribute: backslash/quote/newline for JS, & " < > for the attribute.
+  jsId(id) { return String(id ?? '').replace(/\\/g, '\\\\').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/'/g, "\\'").replace(/\r/g, '\\r').replace(/\n/g, '\\n'); }
 
   async load() {
     try {
@@ -150,7 +151,9 @@ class TeacherStudentsPage {
         </td>
         <td><span class="performance-badge ${badgeClass}">${badgeText}</span></td>
         <td>
-          <button class="btn-icon" title="View Details" onclick="viewStudent('${this.jsId(s.id)}')"></button>
+          <button type="button" class="btn-icon" title="View Details" aria-label="View student details" onclick="viewStudent('${this.jsId(s.id)}')">
+            <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="2.5"/></svg>
+          </button>
         </td>
       </tr>
     `;
@@ -214,6 +217,9 @@ class TeacherStudentsPage {
     if (!list) return;
 
     const needy = this.students.filter(s => Number(s.attendance_percent || 0) < 75 || Number(s.avg_marks || 0) < 50);
+    // Draw the performance chart even when nobody needs attention; returning
+    // early here left it permanently blank for a class that is on track.
+    this.renderPerformanceChart();
     if (!needy.length) {
       list.innerHTML = '<div class="loading-text">All students are on track</div>';
       return;
@@ -235,8 +241,6 @@ class TeacherStudentsPage {
         </div>
       `;
     }).join('');
-
-    this.renderPerformanceChart();
   }
 
   renderPerformanceChart() {
@@ -252,20 +256,36 @@ class TeacherStudentsPage {
       else buckets['Poor (<50)']++;
     });
 
+    const isLight = document.body.classList.contains('light-theme');
+    const tickColor = isLight ? '#1d1d20' : '#f6f3ee';
+    const gridColor = isLight ? 'rgba(29, 29, 32, 0.12)' : 'rgba(255, 255, 255, 0.12)';
+    const barColors = [isLight ? '#1d1d20' : '#f4f4f4', '#8a8a8a', '#4a4a4a', '#d71921'];
     if (window.__perfChart instanceof Chart) window.__perfChart.destroy();
     window.__perfChart = new Chart(ctx.getContext('2d'), {
       type: 'bar',
       data: {
         labels: Object.keys(buckets),
-        datasets: [{ label: 'Students', data: Object.values(buckets), backgroundColor: ['#f4f4f4', '#8a8a8a', '#4a4a4a', '#d71921'] }]
+        datasets: [{ label: 'Students', data: Object.values(buckets), backgroundColor: barColors }]
       },
-      options: { responsive: true, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } }
+      options: {
+        responsive: true,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { ticks: { color: tickColor }, grid: { display: false } },
+          y: { beginAtZero: true, ticks: { precision: 0, color: tickColor }, grid: { color: gridColor } }
+        }
+      }
     });
   }
 }
 
 const teacherStudentsPage = new TeacherStudentsPage();
 window.TeacherStudentsPageInstance = teacherStudentsPage;
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', () => teacherStudentsPage.init());
+} else {
+  teacherStudentsPage.init();
+}
 
 function applyFilters() { teacherStudentsPage.applyLocalFilters(); }
 

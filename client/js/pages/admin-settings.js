@@ -27,8 +27,11 @@ console.log('Admin Settings Page Loaded');
     const FORMS_SELECTOR = SETTINGS_FORM_IDS.map((id) => `#${id}`).join(',');
 
     let warnedDbActionsUnavailable = false;
+    let settingsLoaded = false;
+    let settingsLoadFailed = false;
 
     function warnDbActionsUnavailable() {
+        notify('Database maintenance actions are disabled: run backups and indexing from Firebase console.', 'info');
         if (!warnedDbActionsUnavailable) {
             warnedDbActionsUnavailable = true;
             console.warn('Database management actions are disabled: the server exposes no backup/restore/cache/optimize endpoints yet.');
@@ -82,13 +85,29 @@ console.log('Admin Settings Page Loaded');
     // ---- Load / save -----------------------------------------------------
 
     async function loadSettings() {
+        const saveBtn = document.getElementById('saveAllBtn');
+        settingsLoadFailed = false;
+        if (saveBtn) {
+            saveBtn.disabled = true;
+            saveBtn.textContent = 'Loading…';
+        }
         let data;
         try {
             const res = await APP.API.get('/admin/settings');
             data = res?.data;
         } catch (err) {
             console.error('Error loading settings:', err);
-            notify('Failed to load settings. Showing saved defaults.', 'error');
+            settingsLoaded = false;
+            settingsLoadFailed = true;
+            notify('Failed to load settings. Showing saved defaults — use "Retry loading settings" to try again.', 'error');
+            // Turn #saveAllBtn into a retry affordance: enabled, but its click
+            // re-runs loadSettings() (see handleSaveButtonClick) instead of
+            // saving. Saving stays blocked via the settingsLoaded guard, so
+            // baked HTML defaults still cannot overwrite server settings.
+            if (saveBtn) {
+                saveBtn.disabled = false;
+                saveBtn.textContent = 'Retry loading settings';
+            }
             return;
         }
 
@@ -100,9 +119,21 @@ console.log('Admin Settings Page Loaded');
             Object.assign(map, data);
         }
         applySettings(map);
+        settingsLoaded = true;
+        settingsLoadFailed = false;
+        if (saveBtn) {
+            saveBtn.disabled = false;
+            saveBtn.textContent = 'Save All Changes';
+        }
     }
 
     async function saveAllSettings() {
+        if (!settingsLoaded) {
+            notify(settingsLoadFailed
+                ? 'Settings failed to load — use "Retry loading settings" before saving.'
+                : 'Settings are still loading — wait for them to load before saving.', 'error');
+            return;
+        }
         const saveBtn = document.getElementById('saveAllBtn');
         if (saveBtn) {
             saveBtn.disabled = true;
@@ -123,6 +154,19 @@ console.log('Admin Settings Page Loaded');
         }
     }
 
+    // #saveAllBtn is the primary action, and doubles as the retry affordance
+    // after a failed load: while settingsLoadFailed its click re-runs
+    // loadSettings() (which disables it with a loading label while retrying);
+    // once settingsLoaded it saves as before. Form submits (Enter) always go
+    // through saveAllSettings(), whose settingsLoaded guard still blocks them.
+    function handleSaveButtonClick() {
+        if (!settingsLoaded && settingsLoadFailed) {
+            loadSettings();
+            return;
+        }
+        saveAllSettings();
+    }
+
     // ---- Wiring ----------------------------------------------------------
 
     document.addEventListener('DOMContentLoaded', () => {
@@ -135,7 +179,7 @@ console.log('Admin Settings Page Loaded');
             });
         });
 
-        document.getElementById('saveAllBtn')?.addEventListener('click', saveAllSettings);
+        document.getElementById('saveAllBtn')?.addEventListener('click', handleSaveButtonClick);
 
         loadSettings();
     });

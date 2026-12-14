@@ -86,7 +86,7 @@
             </div>
         </aside>
 
-        <div class="auth-panel" id="login-panel">
+        <div class="auth-panel" id="login-panel" tabindex="-1">
             <div class="auth-topbar">
                 <a href="/" class="back-link" data-public-nav="home" data-replace-history="true">Back to home</a>
                 <div class="auth-topbar-actions">
@@ -687,7 +687,7 @@
                 }
             }
 
-            document.querySelectorAll('.login-footer a[data-public-nav]').forEach((link) => {
+            document.querySelectorAll('a[data-public-nav]').forEach((link) => {
                 link.addEventListener('click', (ev) => {
                     if (
                         ev.defaultPrevented ||

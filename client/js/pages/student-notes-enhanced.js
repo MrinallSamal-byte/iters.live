@@ -47,6 +47,38 @@
     // Whitelist of valid link type keys for security
     const VALID_LINK_TYPES = Object.keys(LINK_TYPE_LABELS);
 
+    // Valid `?type=` filter values: the #typeFilter option values in
+    // student-notes.html (''/All Types is the default and needs no param).
+    // Distinct from VALID_LINK_TYPES above, which are Drive link keys
+    // (previousYearQuestions/classNotes/midTerm), not filter values.
+    const VALID_TYPE_FILTERS = ['notes', 'pyqs', 'assignments', 'books'];
+
+    // Merged query params for this page. In production the visible route is
+    // `/r/<base64(path?query)>`, so `window.location.search` is empty and the
+    // query only survives inside the encoded token. Decode it via
+    // LinkEncoding.getEncodedRedirectUrl (same pattern as chatbot.js) and
+    // merge it over the plain `location.search` fallback (direct/localhost
+    // loads, or if LinkEncoding is unavailable/throws). Decoded values win
+    // when present; empty decoded values never clobber the fallback.
+    function getMergedUrlParams() {
+        const params = new URLSearchParams(window.location.search || '');
+        try {
+            if (window.LinkEncoding && typeof window.LinkEncoding.getEncodedRedirectUrl === 'function') {
+                const decodedUrl = window.LinkEncoding.getEncodedRedirectUrl(window.location.pathname) || '';
+                const queryIndex = decodedUrl.indexOf('?');
+                if (queryIndex !== -1) {
+                    const decodedParams = new URLSearchParams(decodedUrl.slice(queryIndex + 1).split('#')[0]);
+                    decodedParams.forEach((value, key) => {
+                        if (value) params.set(key, value);
+                    });
+                }
+            }
+        } catch (_) {
+            // Decoding is best-effort only: fall back to location.search.
+        }
+        return params;
+    }
+
     const NotesManager = {
         currentFilters: {
             branch: '',
@@ -63,7 +95,20 @@
         },
 
         jsId(id) {
-            return String(id ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+            // Escape for a JS single-quoted string inside a double-quoted HTML
+            // attribute: JS-escape backslash/quote/newlines first, then
+            // HTML-escape the delimiters (&, ", <, >) that would end the
+            // attribute early. The browser decodes the entities back before
+            // the handler runs, so the id value itself is unchanged.
+            return String(id ?? '')
+                .replace(/\\/g, '\\\\')
+                .replace(/'/g, "\\'")
+                .replace(/\r/g, '\\r')
+                .replace(/\n/g, '\\n')
+                .replace(/&/g, '&amp;')
+                .replace(/"/g, '&quot;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;');
         },
 
         findNote(noteId) {
@@ -80,10 +125,13 @@
 
         handleUrlParams() {
             // Check for URL parameters to pre-select filters
-            const urlParams = new URLSearchParams(window.location.search);
+            const urlParams = getMergedUrlParams();
             const typeParam = urlParams.get('type');
-            
-            if (typeParam) {
+
+            // Reject values outside the filter whitelist: leaving the select
+            // and currentFilters.type at their defaults (''/All Types)
+            // instead of blanking the select and filtering out every note.
+            if (typeParam && VALID_TYPE_FILTERS.includes(typeParam)) {
                 const typeSelect = document.getElementById('typeFilter');
                 if (typeSelect) {
                     typeSelect.value = typeParam;
@@ -1281,7 +1329,7 @@
                 }
 
                 // Semester filter
-                if (this.currentFilters.semester && note.semester.toString() !== this.currentFilters.semester) {
+                if (this.currentFilters.semester && String(note.semester ?? '') !== this.currentFilters.semester) {
                     return false;
                 }
 
@@ -1298,8 +1346,8 @@
                 // Search filter
                 if (this.currentFilters.search) {
                     const searchLower = this.currentFilters.search.toLowerCase();
-                    const titleMatch = note.title.toLowerCase().includes(searchLower);
-                    const subjectMatch = note.subject.toLowerCase().includes(searchLower);
+                    const titleMatch = String(note.title || '').toLowerCase().includes(searchLower);
+                    const subjectMatch = String(note.subject || '').toLowerCase().includes(searchLower);
                     return titleMatch || subjectMatch;
                 }
 
@@ -1390,12 +1438,12 @@
 
             // Exam type info for PYQs
             const examTypeInfo = (note.type === 'pyqs' && note.examType) 
-                ? `<span class="resource-meta-item"><span></span> ${examTypeLabels[note.examType] || this.esc(note.examType)}</span>` 
+                ? `<span class="resource-meta-item">${examTypeLabels[note.examType] || this.esc(note.examType)}</span>` 
                 : '';
 
             // Drive path info
             const drivePathInfo = note.isGoogleDrive && note.drivePath
-                ? `<span class="resource-meta-item drive-path"><span></span> ${this.esc(note.drivePath)}</span>`
+                ? `<span class="resource-meta-item drive-path">${this.esc(note.drivePath)}</span>`
                 : '';
 
             // Action buttons - different for Google Drive files and unavailable links
@@ -1474,18 +1522,18 @@
                     <h4 class="resource-title">${this.esc(note.title)}</h4>
                     <div class="resource-meta-grid">
                         <span class="resource-meta-item">
-                            <span></span> ${this.esc(note.subject)}
+                            ${this.esc(note.subject)}
                         </span>
                         <span class="resource-meta-item">
-                            <span></span> ${this.esc(note.branch)} - Sem ${this.esc(note.semester)}
+                            ${this.esc(note.branch)} - Sem ${this.esc(note.semester)}
                         </span>
                         ${examTypeInfo}
                         ${drivePathInfo}
                         <span class="resource-meta-item">
-                            <span></span> ${this.esc(note.file_type)} - ${this.esc(note.file_size)}
+                            ${this.esc(note.file_type)} - ${this.esc(note.file_size)}
                         </span>
                         <span class="resource-meta-item">
-                            <span></span> ${this.formatDownloads(note.downloads)} downloads
+                            ${this.formatDownloads(note.downloads)} downloads
                         </span>
                     </div>
                     <div class="resource-actions" onclick="event.stopPropagation()">
@@ -1627,7 +1675,7 @@
                 }
 
                 const token = APP.Storage.get('accessToken');
-                const response = await fetch(`/api/notes/${noteId}/download`, {
+                const response = await fetch(`/api/notes/${encodeURIComponent(noteId)}/download`, {
                     headers: {
                         'Authorization': `Bearer ${token}`
                     }
@@ -1638,7 +1686,7 @@
                     const url = window.URL.createObjectURL(blob);
                     const a = document.createElement('a');
                     a.href = url;
-                    a.download = note.title + '.' + note.file_type.toLowerCase();
+                    a.download = note.title + '.' + String(note.file_type || '').toLowerCase();
                     document.body.appendChild(a);
                     a.click();
                     document.body.removeChild(a);

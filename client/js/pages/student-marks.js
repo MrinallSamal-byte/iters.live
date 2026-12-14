@@ -301,8 +301,8 @@
                 <tr>
                     <td><strong>${escapeHtml(subject.subject_code || 'N/A')}</strong></td>
                     <td>${escapeHtml(subject.subject || 'Unknown')}</td>
-                    <td>${internal}</td>
-                    <td>${external}</td>
+                    <td>${escapeHtml(String(internal))}</td>
+                    <td>${escapeHtml(String(external))}</td>
                     <td><strong>${marks.toFixed(1)}</strong></td>
                     <td><span class="badge badge-${grade.replace('+', '')}">${grade}</span></td>
                     <td>${escapeHtml(String(credits))}</td>

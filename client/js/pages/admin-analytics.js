@@ -13,6 +13,13 @@ document.addEventListener('DOMContentLoaded', () => {
     loadAnalytics();
 });
 
+// D1: charts bake tick/grid colors at creation; re-render from cached stats
+// when main.js flips the theme (no fetch). No-op until stats have loaded.
+let cachedStatsData = null;
+window.addEventListener('app:themechange', () => {
+    if (cachedStatsData) renderAnalyticsCharts(cachedStatsData);
+});
+
 async function loadAnalytics() {
     let res;
     try {
@@ -33,28 +40,8 @@ async function loadAnalytics() {
     };
     ids.forEach(id => { const el = document.getElementById(id); if (el) el.textContent = map[id] ?? '--'; });
 
-    const userCtx = document.getElementById('userChart');
-    if (userCtx && window.Chart) {
-        new Chart(userCtx, {
-            type: 'pie',
-            data: {
-                labels: ['Students', 'Teachers', 'Admins'],
-                datasets: [{ data: [res.data.totalStudents, res.data.totalTeachers, res.data.totalAdmins || 0], backgroundColor: ['#6366f1','#22c55e','#f59e0b'] }]
-            }
-        });
-    }
-
-    const deptCtx = document.getElementById('deptChart');
-    if (deptCtx && window.Chart) {
-        new Chart(deptCtx, {
-            type: 'bar',
-            data: {
-                labels: (res.data.departments||[]).map(d=>d.name),
-                datasets: [{ label: 'Students', data: (res.data.departments||[]).map(d=>d.total ?? d.count ?? 0), backgroundColor: '#6366f1' }]
-            },
-            options: { plugins: { legend: { display: false } } }
-        });
-    }
+    cachedStatsData = res.data;
+    renderAnalyticsCharts(res.data);
 
     // Activity log
     const body = document.getElementById('activityLogBody');
@@ -70,11 +57,57 @@ async function loadAnalytics() {
         body.innerHTML = items.map(l => `
             <tr>
                 <td>${l.created_at || l.timestamp ? new Date(l.created_at || l.timestamp).toLocaleString() : '--'}</td>
-                <td>${escapeHtml(l.user_name)}</td>
+                <td>${escapeHtml(l.actor_name || l.user_name || l.user_id || 'System')}</td>
                 <td><span class="badge primary">${escapeHtml(l.action)}</span></td>
                 <td>${escapeHtml(l.summary || l.details || '--')}</td>
             </tr>
         `).join('') || '<tr><td colspan="4" style="text-align:center; padding: 1.5rem; font-family: \'IBM Plex Mono\', ui-monospace, monospace; letter-spacing: 0.08em; color: var(--text-secondary);">NO ACTIVITY RECORDED</td></tr>';
+    }
+}
+
+function renderAnalyticsCharts(data) {
+    if (!data || !window.Chart) return;
+
+    const isLight = document.body.classList.contains('light-theme');
+    const tickColor = isLight ? '#1d1d20' : '#f6f3ee';
+    const gridColor = isLight ? 'rgba(29, 29, 32, 0.12)' : 'rgba(255, 255, 255, 0.12)';
+
+    const userCtx = document.getElementById('userChart');
+    if (userCtx && window.Chart) {
+        const existingUser = typeof Chart.getChart === 'function' ? Chart.getChart(userCtx) : null;
+        if (existingUser) existingUser.destroy();
+        new Chart(userCtx, {
+            type: 'pie',
+            data: {
+                labels: ['Students', 'Teachers', 'Admins'],
+                datasets: [{ data: [data.totalStudents, data.totalTeachers, data.totalAdmins || 0], backgroundColor: ['#6366f1','#22c55e','#f59e0b'], borderWidth: 0 }]
+            },
+            options: {
+                plugins: {
+                    legend: { position: 'bottom', labels: { color: tickColor } }
+                }
+            }
+        });
+    }
+
+    const deptCtx = document.getElementById('deptChart');
+    if (deptCtx && window.Chart) {
+        const existingDept = typeof Chart.getChart === 'function' ? Chart.getChart(deptCtx) : null;
+        if (existingDept) existingDept.destroy();
+        new Chart(deptCtx, {
+            type: 'bar',
+            data: {
+                labels: (data.departments||[]).map(d=>d.name),
+                datasets: [{ label: 'Students', data: (data.departments||[]).map(d=>d.total ?? d.count ?? 0), backgroundColor: '#d71921' }]
+            },
+            options: {
+                plugins: { legend: { display: false } },
+                scales: {
+                    x: { ticks: { color: tickColor }, grid: { display: false } },
+                    y: { beginAtZero: true, ticks: { color: tickColor, precision: 0 }, grid: { color: gridColor } }
+                }
+            }
+        });
     }
 }
 

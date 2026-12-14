@@ -12,7 +12,11 @@ class AdvancedAnimations {
 
     init() {
         if (this.initialized) return;
-        
+
+        if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            return;
+        }
+
         // Check if GSAP is loaded
         if (typeof gsap === 'undefined') {
             console.warn('GSAP not loaded. Advanced animations disabled.');
@@ -337,8 +341,10 @@ class AdvancedAnimations {
             elem.addEventListener('click', createRipple);
         });
 
-        // Also add to all buttons without specific class
-        document.querySelectorAll('.btn:not(.no-ripple)').forEach(elem => {
+        // Also add to all buttons without specific class (elements with
+        // .ripple-effect were bound above; binding them again spawned two
+        // ripples per click)
+        document.querySelectorAll('.btn:not(.no-ripple):not(.ripple-effect)').forEach(elem => {
             elem.classList.add('ripple-effect');
             elem.addEventListener('click', createRipple);
         });
@@ -369,6 +375,7 @@ class AdvancedAnimations {
      * Navbar hide/show on scroll
      */
     initNavbarScroll() {
+        if (window.NavbarScrollBehavior) return;
         const navbar = document.querySelector('.navbar, .dashboard-nav');
         if (!navbar) return;
 
@@ -545,6 +552,11 @@ class ParticleSystem {
     }
 
     init() {
+        // The auto-init below constructs ParticleSystem unconditionally; a
+        // reduced-motion user must not get the perpetual canvas loop either.
+        if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            return;
+        }
         this.canvas.width = window.innerWidth;
         this.canvas.height = window.innerHeight;
 

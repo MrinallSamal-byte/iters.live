@@ -60,16 +60,20 @@
   top: 70px;
   right: 20px;
   width: 420px;
-  max-width: 100%;
+  max-width: calc(100vw - 24px);
   max-height: 80vh;
-  background: color-mix(in oklab, var(--color-ink) 95%, transparent);
+  background: var(--color-paper-2);
+  color: var(--color-ink);
+  border: 1px solid var(--color-rule);
   backdrop-filter: none;
   border-radius: 16px;
-  box-shadow: none;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.28);
   z-index: 10000;
   opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
   transform: translateY(-20px);
-  transition: color var(--dur-micro) var(--ease-out), background-color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out), opacity var(--dur-micro) var(--ease-out);
+  transition: color var(--dur-micro) var(--ease-out), background-color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out), opacity var(--dur-micro) var(--ease-out), transform var(--dur-micro) var(--ease-out), visibility var(--dur-micro) var(--ease-out);
   overflow: clip;
   display: flex;
   flex-direction: column;
@@ -77,6 +81,8 @@
 
 .notification-panel.open {
   opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
   transform: translateY(0);
 }
 
@@ -141,7 +147,7 @@
 }
 
 .filter-btn {
-  background: color-mix(in oklab, var(--color-paper) 8%, transparent);
+  background: color-mix(in oklab, var(--color-ink) 8%, transparent);
   border: none;
   padding: var(--space-xs) var(--space-md);
   border-radius: 20px;
@@ -153,11 +159,11 @@
 }
 
 .filter-btn:hover {
-  background: color-mix(in oklab, var(--color-paper) 10%, transparent);
+  background: color-mix(in oklab, var(--color-ink) 14%, transparent);
 }
 
 .filter-btn.active {
-  background: color-mix(in oklab, var(--color-info) 14%, var(--color-paper-2));
+  background: color-mix(in oklab, var(--color-info) 18%, var(--color-paper-2));
   color: var(--color-ink);
 }
 
@@ -174,7 +180,7 @@
 }
 
 .notification-list::-webkit-scrollbar-thumb {
-  background: color-mix(in oklab, var(--color-paper) 20%, transparent);
+  background: color-mix(in oklab, var(--color-ink) 22%, transparent);
   border-radius: 3px;
 }
 
@@ -421,48 +427,26 @@
   }
 }
 
-/* Dark Mode Support */
-@media (prefers-color-scheme: dark) {
-  .notification-panel {
-    background: color-mix(in oklab, var(--color-paper) 95%, transparent);
-  }
+/* Light & Dark Theme Token Parity (driven by tokens.css on body.light-theme) */
+.notification-title {
+  color: var(--color-ink);
+}
 
-  .notification-list {
-    background: var(--color-paper-2);
-  }
+.notification-message,
+.notification-time {
+  color: var(--color-ink-2);
+}
 
-  .notification-item {
-    background: var(--color-paper-2);
-  }
+.notification-item {
+  border: 1px solid transparent;
+}
 
-  .notification-item.unread {
-    background: color-mix(in oklab, var(--color-info) 20%, transparent);
-  }
+.notification-item:hover {
+  border-color: var(--color-rule);
+}
 
-  .notification-title {
-    color: var(--color-ink);
-  }
-
-  .notification-message {
-    color: var(--color-ink-2);
-  }
-
-  .notification-time {
-    color: var(--color-ink-2);
-  }
-
-  .filter-btn {
-    color: var(--color-ink);
-    background: color-mix(in oklab, var(--color-ink) 8%, transparent);
-  }
-
-  .filter-btn:hover {
-    background: color-mix(in oklab, var(--color-ink) 10%, transparent);
-  }
-
-  .notification-footer {
-    background: var(--color-paper-2);
-  }
+.notification-item.unread {
+  background: color-mix(in oklab, var(--color-info) 16%, var(--color-paper-2));
 }
 
 /* Animations */

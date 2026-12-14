@@ -115,6 +115,18 @@
     wrapper.appendChild(msg);
   }
 
+  function isLightTheme() {
+    return document.body.classList.contains('light-theme');
+  }
+
+  function chartTextColor() {
+    return isLightTheme() ? '#1d1d20' : '#f6f3ee';
+  }
+
+  function chartGridColor() {
+    return isLightTheme() ? 'rgba(29, 29, 32, 0.12)' : 'rgba(255, 255, 255, 0.12)';
+  }
+
   function renderAttendanceChart(trend){
     const el = document.getElementById('attendanceChart');
     if (!el || typeof Chart === 'undefined') return;
@@ -126,6 +138,8 @@
     }
 
     try {
+      const existing = typeof Chart.getChart === 'function' ? Chart.getChart(el) : null;
+      if (existing) existing.destroy();
       new Chart(el, {
         type: 'line',
         data: {
@@ -136,8 +150,8 @@
           datasets: [{
             label: 'Attendance %',
             data: rows.map((row) => row.percent ?? 0),
-            borderColor: '#6366f1',
-            backgroundColor: 'rgba(99, 102, 241, 0.1)',
+            borderColor: '#d71921',
+            backgroundColor: 'rgba(215, 25, 33, 0.12)',
             tension: 0.4,
             fill: true
           }]
@@ -152,11 +166,11 @@
             y: { 
               beginAtZero: true, 
               max: 100,
-              ticks: { color: '#fff' },
-              grid: { color: 'rgba(255,255,255,0.1)' }
+              ticks: { color: chartTextColor() },
+              grid: { color: chartGridColor() }
             },
             x: {
-              ticks: { color: '#fff' },
+              ticks: { color: chartTextColor() },
               grid: { display: false }
             }
           }
@@ -178,6 +192,8 @@
     }
 
     try {
+      const existing = typeof Chart.getChart === 'function' ? Chart.getChart(el) : null;
+      if (existing) existing.destroy();
       new Chart(el, {
         type: 'bar',
         data: {
@@ -201,11 +217,11 @@
           scales: {
             y: { 
               beginAtZero: true,
-              ticks: { color: '#fff' },
-              grid: { color: 'rgba(255,255,255,0.1)' }
+              ticks: { color: chartTextColor() },
+              grid: { color: chartGridColor() }
             },
             x: {
-              ticks: { color: '#fff' },
+              ticks: { color: chartTextColor() },
               grid: { display: false }
             }
           }
@@ -246,7 +262,7 @@
             <td>${escapeHtml(s.subject || '—')}</td>
             <td>${dateStr}</td>
             <td>
-              <button class="btn-small btn-primary" disabled title="Grading is not available yet">
+              <button type="button" class="btn-small btn-primary" onclick="gradeSubmission('${jsId(s.assignment_id)}', '${jsId(s.student_id)}')">
                 Grade
               </button>
             </td>
@@ -267,10 +283,23 @@
     ));
   }
 
-  // Make function global for onclick handlers
-  window.gradeSubmission = function() {
-    if (window.Toast && typeof window.Toast.show === 'function') {
-      window.Toast.show({ type: 'warning', title: 'Coming soon', message: 'Grading from the dashboard is not available yet.' });
+  // For onclick="fn('${...}')" contexts: escapeHtml's &#39; is decoded back to
+  // a quote by the HTML parser before the JS runs, so it cannot protect a
+  // JS string literal. Escape for the JS string first, then the attribute.
+  function jsId(value){
+    return String(value ?? '').replace(/\\/g, '\\\\').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/'/g, "\\'").replace(/\r/g, '\\r').replace(/\n/g, '\\n');
+  }
+
+  // Navigate directly to the assignments grading workspace
+  window.gradeSubmission = function(assignmentId, studentId) {
+    const params = new URLSearchParams();
+    if (assignmentId) params.set('assignment', assignmentId);
+    if (studentId) params.set('student', studentId);
+    const target = `/dashboard/teacher-assignments.html${params.toString() ? '?' + params.toString() : ''}`;
+    if (window.APP && typeof window.APP.navigateToDashboard === 'function') {
+      window.APP.navigateToDashboard(target);
+    } else {
+      window.location.href = target;
     }
   };
 

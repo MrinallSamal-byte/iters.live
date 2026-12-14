@@ -49,9 +49,9 @@ async function loadApprovals() {
             <td>${item.created_at ? escapeHtml(new Date(item.created_at).toLocaleDateString()) : '--'}</td>
             <td>${priority ? `<span class="badge ${priorityClass}">${escapeHtml(priority)}</span>` : '--'}</td>
             <td class="action-btns">
-                <button class="btn btn-success btn-sm" onclick="approveApproval('${escapeHtml(String(item.id))}')">✓ Approve</button>
-                <button class="btn btn-danger btn-sm" onclick="rejectApproval('${escapeHtml(String(item.id))}')">✗ Reject</button>
-                ${item.file_url ? `<a href="${escapeHtml(String(item.file_url))}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">View</a>` : ''}
+                <button class="btn btn-success btn-sm" onclick="approveApproval('${jsId(item.id)}')">✓ Approve</button>
+                <button class="btn btn-danger btn-sm" onclick="rejectApproval('${jsId(item.id)}')">✗ Reject</button>
+                <a href="/api/files/download/${encodeURIComponent(String(item.id))}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">View</a>
             </td>
         </tr>
     `}).join('');
@@ -70,6 +70,10 @@ async function approveApproval(id) {
         else if (window.Toast?.show) window.Toast.show({ type: 'success', message: 'Item approved' });
         if (row) row.remove();
         updateApprovalCount(-1);
+        const tbody = document.getElementById('approvalsTableBody');
+        if (tbody && !tbody.querySelector('tr[data-id]')) {
+            tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; padding: 2rem; font-family: \'IBM Plex Mono\', ui-monospace, monospace; letter-spacing: 0.08em;">NO PENDING ITEMS</td></tr>';
+        }
     } catch (err) {
         console.error('Approve failed:', err);
         if (typeof showToast === 'function') showToast(`Approve failed: ${err.message || 'request failed'}`, 'error');
@@ -91,6 +95,10 @@ async function rejectApproval(id) {
         else if (window.Toast?.show) window.Toast.show({ type: 'success', message: 'Item rejected' });
         if (row) row.remove();
         updateApprovalCount(-1);
+        const tbody = document.getElementById('approvalsTableBody');
+        if (tbody && !tbody.querySelector('tr[data-id]')) {
+            tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; padding: 2rem; font-family: \'IBM Plex Mono\', ui-monospace, monospace; letter-spacing: 0.08em;">NO PENDING ITEMS</td></tr>';
+        }
     } catch (err) {
         console.error('Reject failed:', err);
         if (typeof showToast === 'function') showToast(`Reject failed: ${err.message || 'request failed'}`, 'error');
@@ -132,4 +140,11 @@ function escapeHtml(str) {
     div.textContent = str;
     // innerHTML does not escape quotes, and this is used inside attribute values.
     return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+// For onclick="fn('${...}')" contexts: escapeHtml's &#39; is decoded back to a
+// quote by the HTML parser before the JS runs, so it cannot protect a JS string
+// literal. Escape for the JS string first, then the attribute.
+function jsId(value) {
+    return String(value ?? '').replace(/\\/g, '\\\\').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/'/g, "\\'").replace(/\r/g, '\\r').replace(/\n/g, '\\n');
 }

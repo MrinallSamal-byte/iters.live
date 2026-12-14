@@ -1,5 +1,5 @@
 // ITERasn hub service worker — offline-first caching strategies
-const CACHE_VERSION = 'v10-app-redesign';
+const CACHE_VERSION = 'v13-precache-trimmed-css-universal-profile';
 const CACHE_NAME = `iter-core-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `iter-runtime-${CACHE_VERSION}`;
 const RUNTIME_MAX_ENTRIES = 200;
@@ -11,24 +11,13 @@ const PRECACHE_URLS = [
   '/manifest.json',
   '/assets/icon.png',
   '/assets/soa-logo.png',
-  '/css/style.css',
-  '/css/responsive.css',
-  '/css/responsive-enhanced.css',
-  '/css/mobile.css',
-  '/css/responsive-universal.css',
-  '/css/button-fixes.css',
-  '/css/mobile-touch-fixes.css',
-  '/css/navbar-scroll-behavior.css',
-  '/css/chatbot.css',
-  '/css/home-minimal.css',
-  '/css/refined-ui.css',
-  '/css/home-nothing.css',
   '/css/site/tokens.css',
   '/css/site/base.css',
   '/css/site/site.css',
   '/css/site/chatbot.css',
   '/css/site/app.css',
   '/css/base/notification-center.css',
+  '/css/universal-profile.css',
   '/js/main.js',
   '/js/landing.js',
   '/js/mobile-fixes.js',
@@ -115,7 +104,11 @@ async function handleNavigation(request) {
   try {
     const response = await fetch(request);
     // Dashboard pages are user-specific; never put them in a shared cache.
-    if (response && response.ok && !new URL(request.url).pathname.startsWith('/dashboard/')) {
+    // Production serves them at /r/<encoded> (legacy at /web/<session>), not
+    // only /dashboard/, so those forms must be excluded too.
+    const pathname = new URL(request.url).pathname;
+    const isUserPage = pathname.startsWith('/dashboard/') || pathname.startsWith('/r/') || pathname.startsWith('/web/');
+    if (response && response.ok && !isUserPage) {
       const cache = await caches.open(RUNTIME_CACHE);
       cache.put(request, response.clone())
         .then(() => pruneCache(RUNTIME_CACHE, RUNTIME_MAX_ENTRIES))
@@ -172,7 +165,10 @@ async function handleNetworkFirstAsset(request) {
   // be shadowed by yesterday's cached copy alongside new HTML. The cache is
   // only the offline fallback.
   try {
-    const response = await fetch(request);
+    // Express serves /js and /css with 'public, max-age=3600'; a default fetch
+    // would return that HTTP-cached copy for an hour, defeating network-first.
+    // 'no-cache' forces revalidation (cheap 304 when unchanged).
+    const response = await fetch(request, { cache: 'no-cache' });
     if (response && response.ok) {
       const cache = await caches.open(RUNTIME_CACHE);
       cache.put(request, response.clone())
@@ -181,9 +177,8 @@ async function handleNetworkFirstAsset(request) {
     }
     return response;
   } catch (err) {
-    // Runtime cache only; caches.match() would resolve the oldest matching
-    // cache first and serve frozen iter-core copies forever.
-    const cached = await caches.open(RUNTIME_CACHE).then((cache) => cache.match(request));
+    const cached = await caches.open(RUNTIME_CACHE).then((cache) => cache.match(request))
+      || await caches.open(CACHE_NAME).then((cache) => cache.match(request));
     if (cached) return cached;
     return new Response('', { status: 503, statusText: 'Offline' });
   }
@@ -256,11 +251,29 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
 
-  if (event.action === 'open' || !event.action) {
-    event.waitUntil(
-      clients.openWindow(event.notification.data || '/')
-    );
-  }
+  if (event.action === 'close') return;
+
+  const raw = event.notification.data && typeof event.notification.data === 'object'
+    ? event.notification.data.url
+    : event.notification.data;
+  let target = '/';
+  try {
+    const url = new URL(typeof raw === 'string' && raw ? raw : '/', self.location.href);
+    if (url.origin === self.location.origin) target = url.pathname + url.search + url.hash;
+  } catch (err) { /* keep '/' */ }
+
+  event.waitUntil((async () => {
+    // Focus an existing window instead of spawning a new tab per click.
+    const windows = await clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const client of windows) {
+      if ('focus' in client) {
+        await client.focus();
+        if ('navigate' in client) await client.navigate(target).catch(() => {});
+        return;
+      }
+    }
+    await clients.openWindow(target);
+  })());
 });
 
 console.log('[SW] Service worker loaded');

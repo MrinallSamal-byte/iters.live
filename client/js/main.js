@@ -4,7 +4,8 @@
 // Only index.html sets it inline, so every other page must set it once scripts run.
 document.documentElement.classList.add('js');
 
-const API_URL = window.location.hostname === 'localhost'
+const SPLIT_DEV_PORTS = new Set(['3000', '4173', '5173', '5500', '8080']);
+const API_URL = (window.location.hostname === 'localhost' && SPLIT_DEV_PORTS.has(window.location.port))
     ? 'http://localhost:5000/api'
     : '/api';
 
@@ -906,6 +907,7 @@ function initThemeToggle() {
         Storage.set('theme', newTheme);
         updateThemeIcon(newTheme);
         updateThemeColor(newTheme);
+        window.dispatchEvent(new CustomEvent('app:themechange', { detail: { lightTheme: document.body.classList.contains('light-theme') } }));
     });
 
     // A choice made in one tab is the choice everywhere; keep other tabs in sync.
@@ -921,6 +923,7 @@ function initThemeToggle() {
         document.body.classList.toggle('light-theme', nextTheme === 'light');
         updateThemeIcon(nextTheme);
         updateThemeColor(nextTheme);
+        window.dispatchEvent(new CustomEvent('app:themechange', { detail: { lightTheme: document.body.classList.contains('light-theme') } }));
     });
 
     themeToggle.dataset.bound = 'true';
@@ -975,6 +978,9 @@ function showToast(message, type = 'info') {
 
     const toast = document.createElement('div');
     toast.className = `toast toast-${type} toast-enter`;
+    // Fallback toasts (Toast widget not loaded) still need a live region.
+    toast.setAttribute('role', type === 'error' ? 'alert' : 'status');
+    toast.setAttribute('aria-live', type === 'error' ? 'assertive' : 'polite');
     toast.textContent = message;
 
     toast.style.cssText = `
@@ -982,12 +988,12 @@ function showToast(message, type = 'info') {
         top: 20px;
         right: 20px;
         padding: 0.85rem 1.15rem;
-        background: #111111;
+        background: var(--color-paper-2, #111111);
         backdrop-filter: blur(10px);
-        border: 1px solid rgba(255, 255, 255, 0.08);
+        border: 1px solid var(--color-rule, rgba(255,255,255,0.08));
         border-left: 3px solid var(--primary, #d71921);
         border-radius: 10px;
-        color: var(--text-primary, #f6f3ee);
+        color: var(--color-ink, var(--text-primary, #f6f3ee));
         font-family: 'IBM Plex Mono', ui-monospace, monospace;
         font-size: 0.8rem;
         z-index: 10000;
@@ -1269,17 +1275,24 @@ window.APP = {
         // innerHTML leaves quotes alone; callers also use this inside attribute values.
         return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     },
+    API_URL,
     openProfile: function () {
         // Try to open edit panel if profile control exists
         if (window.profileControl && typeof window.profileControl.openEditPanel === 'function') {
             window.profileControl.openEditPanel();
-        } else {
-            // Navigate to settings as fallback with encoded URL
-            if (window.LinkEncoding && typeof window.LinkEncoding.navigateTo === 'function') {
-                window.LinkEncoding.navigateTo('/settings.html');
-            } else {
-                window.location.href = '/settings.html';
+        } else if (window.UniversalProfile && typeof window.UniversalProfile.openModal === 'function') {
+            window.UniversalProfile.openModal('settingsModal');
+            if (typeof window.UniversalProfile.populateSettings === 'function') {
+                window.UniversalProfile.populateSettings();
             }
+        } else {
+            const role = (checkAuth()?.role || 'student').toLowerCase();
+            // Whitelist real routes only: an unexpected role must not build a
+            // /dashboard/<role>.html URL that does not exist.
+            const fallbackPath = role === 'admin'
+                ? '/dashboard/admin-settings.html'
+                : (role === 'teacher' ? '/dashboard/teacher.html' : '/dashboard/student-personal-info.html');
+            this.navigateToDashboard(fallbackPath);
         }
     },
     // Secure navigation to dashboard pages

@@ -32,6 +32,13 @@
         return String(str ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     }
 
+    // JS string literal safe inside a double-quoted HTML attribute. esc alone
+    // is not enough for onclick args: the browser decodes &#39; back to a
+    // quote before the handler runs, ending the JS string early.
+    function jsArg(value) {
+        return esc(JSON.stringify(String(value ?? '')));
+    }
+
     // ---- API -> renderer mapping ----
     // Server rows are flat (author_name, tags string, answer_count); renderers
     // expect an author object, tag arrays and camelCase dates, so map instead of rewrite.
@@ -118,6 +125,12 @@
             document.getElementById('activeUsers').textContent = stats.active_users ?? 0;
         } catch (err) {
             console.error('Forum stats error:', err);
+            // X5: don't leave placeholders/zeros masquerading as real stats
+            ['totalQuestions', 'answeredQuestions', 'activeUsers'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.textContent = '\u2014';
+            });
+            toast(err.message || 'Failed to load forum stats', 'error');
         }
     }
 
@@ -239,11 +252,11 @@
         }
 
         container.innerHTML = questions.map(q => `
-            <div class="question-card" onclick="openQuestionDetail('${esc(q.id)}')">
+            <div class="question-card" onclick="openQuestionDetail(${jsArg(q.id)})">
                 <div class="question-header">
                     <h3 class="question-title">${esc(q.title)}</h3>
                     <span class="question-status ${q.status === 'answered' ? 'status-answered' : 'status-open'}">
-                        ${q.status === 'answered' ? ' Answered' : ' Open'}
+                        ${q.status === 'answered' ? 'Answered' : 'Open'}
                     </span>
                 </div>
                 <p class="question-excerpt">${esc(q.description)}</p>
@@ -253,9 +266,9 @@
                         <span>${esc(q.author.name)}</span>
                     </div>
                     <div class="question-stats">
-                        <span class="stat-item"> ${q.answers} answers</span>
-                        <span class="stat-item"> ${q.views} views</span>
-                        <span class="stat-item"> ${q.upvotes}</span>
+                        <span class="stat-item">${esc(q.answers)} answers</span>
+                        <span class="stat-item">${esc(q.views)} views</span>
+                        <span class="stat-item">${esc(q.upvotes)} upvotes</span>
                     </div>
                     <div class="question-tags">
                         ${q.tags.map(tag => `<span class="question-tag">${esc(tag)}</span>`).join('')}
@@ -285,16 +298,18 @@
             const topEl = document.getElementById('topContributors');
             if (topEl) topEl.textContent = forumData.contributors.length;
 
-            container.innerHTML = forumData.contributors.map(c => `
+            container.innerHTML = forumData.contributors.length
+                ? forumData.contributors.map(c => `
                 <div class="contributor-card">
                     <div class="contributor-avatar">${esc(c.name.split(' ').map(n => n[0]).join(''))}</div>
                     <div class="contributor-info">
                         <div class="contributor-name">${esc(c.name)}</div>
-                        <div class="contributor-stats">${esc(c.role)} • ${c.answers} answers</div>
+                        <div class="contributor-stats">${esc(c.role)} • ${esc(c.answers)} answers</div>
                     </div>
                     <span class="contributor-badge">${c.badge}</span>
                 </div>
-            `).join('');
+            `).join('')
+                : '<div class="loading-text">No contributors yet. Answers you post will appear here.</div>';
         } catch (err) {
             console.error('Load contributors error:', err);
             container.innerHTML = '<div class="loading-text">Failed to load contributors.</div>';
@@ -348,8 +363,8 @@
             if (currentCategory !== 'all' && q.category !== currentCategory) return false;
 
             // Search filter
-            if (searchTerm && !q.title.toLowerCase().includes(searchTerm) &&
-                !q.description.toLowerCase().includes(searchTerm)) return false;
+            if (searchTerm && !String(q.title || '').toLowerCase().includes(searchTerm) &&
+                !String(q.description || '').toLowerCase().includes(searchTerm)) return false;
 
             // Status filter
             if (statusFilter) {
@@ -491,8 +506,8 @@
                     ${question.tags.map(tag => `<span class="question-tag">${esc(tag)}</span>`).join('')}
                 </div>
                 <div class="question-stats" style="margin-bottom: 1.5rem;">
-                    <span class="stat-item"> ${question.views} views</span>
-                    <span class="stat-item"> ${question.upvotes} upvotes</span>
+                    <span class="stat-item"> ${esc(question.views)} views</span>
+                    <span class="stat-item"> ${esc(question.upvotes)} upvotes</span>
                 </div>
                 
                 <div class="answer-section">
@@ -506,7 +521,7 @@
                         <textarea id="answerContent" class="form-textarea" rows="4" 
                             placeholder="Share your knowledge or insights..."></textarea>
                         <div style="margin-top: 0.75rem;">
-                            <button class="btn btn-primary" id="postAnswerBtn" onclick="submitAnswer('${esc(question.id)}')">
+                            <button class="btn btn-primary" id="postAnswerBtn" onclick="submitAnswer(${jsArg(question.id)})">
                                 Post Answer
                             </button>
                         </div>
@@ -529,15 +544,14 @@
                         <span class="author-avatar">${esc(a.avatar)}</span>
                         <span style="font-weight: 600; color: var(--text-primary);">${esc(a.author)}</span>
                         <span style="color: var(--text-secondary); font-size: 0.85rem;">${esc(a.role)}</span>
-                        ${a.accepted ? '<span style="color: #22c55e; font-weight: 600; margin-left: 0.5rem;"> Accepted</span>' : ''}
+                        ${a.accepted ? '<span style="color: #22c55e; font-weight: 600; margin-left: 0.5rem;">Accepted</span>' : ''}
                     </div>
                 </div>
                 <p class="answer-content">${esc(a.content)}</p>
                 <div class="answer-actions">
-                    <button class="vote-btn" onclick="upvoteAnswer('${esc(a.id)}', this)"> ${a.upvotes}</button>
-                    <button class="vote-btn"></button>
-                    <button class="vote-btn"> Reply</button>
-                    ${isAuthor && !a.accepted ? `<button class="vote-btn" onclick="acceptAnswer('${esc(question.id)}', '${esc(a.id)}')"> Accept</button>` : ''}
+                    <button type="button" class="vote-btn" onclick="upvoteAnswer(${jsArg(a.id)}, this)">Upvote (${esc(a.upvotes)})</button>
+                    <button type="button" class="vote-btn" onclick="document.getElementById('answerContent')?.focus()">Reply</button>
+                    ${isAuthor && !a.accepted ? `<button type="button" class="vote-btn" onclick="acceptAnswer(${jsArg(question.id)}, ${jsArg(a.id)})">Accept Answer</button>` : ''}
                 </div>
             </div>
         `).join('');
@@ -548,12 +562,32 @@
         document.getElementById('questionDetailModal').style.display = 'none';
     };
 
+    document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape') return;
+        const newModal = document.getElementById('newQuestionModal');
+        const detailModal = document.getElementById('questionDetailModal');
+        if (newModal && newModal.style.display === 'flex') window.closeNewQuestionModal();
+        if (detailModal && detailModal.style.display === 'flex') window.closeQuestionDetailModal();
+    });
+
+    ['newQuestionModal', 'questionDetailModal'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) {
+            el.addEventListener('click', (event) => {
+                if (event.target === el) {
+                    if (id === 'newQuestionModal') window.closeNewQuestionModal();
+                    else window.closeQuestionDetailModal();
+                }
+            });
+        }
+    });
+
     // Upvote an answer
     window.upvoteAnswer = async function(answerId, btn) {
         try {
             const res = await APP.API.post(`/forum/answers/${encodeURIComponent(answerId)}/upvote`, {});
             if (btn && typeof res.upvotes === 'number') {
-                btn.textContent = ` ${res.upvotes}`;
+                btn.textContent = `Upvote (${res.upvotes})`;
             }
         } catch (err) {
             console.error('Upvote error:', err);

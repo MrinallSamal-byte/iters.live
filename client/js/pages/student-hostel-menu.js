@@ -23,12 +23,20 @@
         loadMenu();
     }
 
+    function formatLocalDate(date) {
+        const d = date instanceof Date && !Number.isNaN(date.getTime()) ? date : new Date();
+        const year = d.getFullYear();
+        const month = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${year}-${month}-${day}`;
+    }
+
     function setTodayDate() {
         const dateInput = document.getElementById('menuDate');
+        const today = new Date();
+        selectedDate = today;
         if (dateInput) {
-            const today = new Date();
-            dateInput.valueAsDate = today;
-            selectedDate = today;
+            dateInput.value = formatLocalDate(today);
         }
     }
 
@@ -52,7 +60,7 @@
         if (prevDayBtn) {
             prevDayBtn.addEventListener('click', () => {
                 selectedDate.setDate(selectedDate.getDate() - 1);
-                dateInput.valueAsDate = selectedDate;
+                if (dateInput) dateInput.value = formatLocalDate(selectedDate);
                 loadMenu();
             });
         }
@@ -60,15 +68,19 @@
         if (nextDayBtn) {
             nextDayBtn.addEventListener('click', () => {
                 selectedDate.setDate(selectedDate.getDate() + 1);
-                dateInput.valueAsDate = selectedDate;
+                if (dateInput) dateInput.value = formatLocalDate(selectedDate);
                 loadMenu();
             });
         }
 
         if (dateInput) {
             dateInput.addEventListener('change', function() {
-                selectedDate = this.valueAsDate;
-                loadMenu();
+                if (!this.value) return;
+                const [y, m, d] = this.value.split('-').map(Number);
+                if (y && m && d) {
+                    selectedDate = new Date(y, m - 1, d);
+                    loadMenu();
+                }
             });
         }
     }
@@ -76,7 +88,7 @@
     async function loadMenu() {
         try {
             const token = APP.Storage.get('accessToken');
-            const dateStr = selectedDate.toISOString().split('T')[0];
+            const dateStr = formatLocalDate(selectedDate);
             
             const response = await fetch(`/api/hostel/menu?date=${dateStr}`, {
                 headers: {
@@ -96,7 +108,8 @@
             }
         } catch (error) {
             console.error('Error loading menu:', error);
-            showNoMenuMessage();
+            showNoMenuMessage('Menu could not be loaded');
+            if (window.APP && window.APP.showToast) window.APP.showToast('Could not load the hostel menu. Please try again later.', 'error');
         }
     }
 
@@ -113,6 +126,7 @@
         // Hide no menu message and show menu
         if (noMenuMessage) noMenuMessage.style.display = 'none';
         if (menuSection) menuSection.style.display = 'block';
+        if (menuContainer) menuContainer.style.display = 'block';
 
         const mealTypes = {
             'breakfast': ' Breakfast',
@@ -153,13 +167,17 @@
         }
     }
 
-    function showNoMenuMessage() {
+    function showNoMenuMessage(message) {
         const menuSection = document.getElementById('menuSection');
+        const menuContainer = document.getElementById('menuContainer');
         const noMenuMessage = document.getElementById('noMenuMessage');
         const selectedBlockEl = document.getElementById('selectedBlock');
         const selectedDateEl = document.getElementById('selectedDate');
 
-        if (menuSection) menuSection.style.display = 'none';
+        // #noMenuMessage lives inside #menuSection, so hide the menu list
+        // itself instead of the section that contains the message.
+        if (menuContainer) menuContainer.style.display = 'none';
+        if (menuSection) menuSection.style.display = 'block';
         if (noMenuMessage) noMenuMessage.style.display = 'block';
         
         if (selectedBlockEl) {
@@ -174,6 +192,25 @@
                 day: 'numeric'
             });
             selectedDateEl.textContent = dateStr;
+        }
+
+        if (noMenuMessage) {
+            const label = noMenuMessage.querySelector('.empty-state-label');
+            if (label) label.textContent = message || 'No Menu Published';
+
+            // Keep the explanatory sentence in step with the label without
+            // dropping the block/date spans it contains.
+            const paragraph = noMenuMessage.querySelector('p');
+            if (paragraph && paragraph.childNodes.length >= 3) {
+                const firstText = paragraph.childNodes[0];
+                const lastText = paragraph.childNodes[paragraph.childNodes.length - 1];
+                if (firstText.nodeType === 3) {
+                    firstText.textContent = message ? 'The hostel menu could not be loaded for ' : 'No hostel menu has been published for ';
+                }
+                if (lastText.nodeType === 3) {
+                    lastText.textContent = message ? '. Please try again later.' : ' yet. Please check back later.';
+                }
+            }
         }
     }
 

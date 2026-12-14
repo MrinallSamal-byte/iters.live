@@ -21,12 +21,12 @@
       <td>${Number(d.active_courses||0)}</td>
     </tr>`;
   }
-  function render(items){
+  function render(items, allItems = items){
     if(!bodyEl) return;
-    bodyEl.innerHTML = items && items.length ? items.map(row).join('') : '<tr><td colspan="6">No departments</td></tr>';
+    bodyEl.innerHTML = items && items.length ? items.map(row).join('') : '<tr><td colspan="6">No departments match the current filter</td></tr>';
     
-    // Update summary stats
-    updateStats(items);
+    // Update overall summary stats from unfiltered collection so search doesn't distort totals
+    updateStats(allItems);
   }
   function escapeHtml(s){ return String(s??'').replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c])); }
 
@@ -64,7 +64,7 @@
       const items = res?.data || [];
       const q = searchEl?.value?.trim()?.toLowerCase();
       const filtered = q? items.filter(d=>`${d.code} ${d.name} ${d.hod}`.toLowerCase().includes(q)) : items;
-      render(filtered);
+      render(filtered, items);
     }catch(err){ console.error('Departments load failed', err); render([]); }
   }
 
@@ -72,7 +72,13 @@
   function debounce(fn,ms){ let t; return (...a)=>{ clearTimeout(t); t=setTimeout(()=>fn.apply(this,a),ms); }; }
 
   const modalEl = document.getElementById('departmentModal');
-  let warnedNoEndpoint = false;
+
+  function notifyDept(message, type) {
+    if (window.Toast?.[type]) window.Toast[type](message);
+    else if (window.Toast?.show) window.Toast.show({ type, message });
+    else if (window.APP?.showToast) window.APP.showToast(message, type);
+    else console.warn(message);
+  }
 
   function openDepartmentModal(){
     if (!modalEl) { console.warn('Department modal not found'); return; }
@@ -89,12 +95,13 @@
       .then(r => r.ok ? r.json() : null)
       .then(res => {
         const items = res?.data || [];
-        if (!items.length) { console.warn('No departments to export'); return; }
+        if (!items.length) { notifyDept('No departments available to export', 'warning'); return; }
         const rows = [['Code','Name','HOD','Students','Faculty','Courses']].concat(
           items.map(d => [d.code, d.name, d.hod || '', d.total_students || 0, d.total_teachers || 0, d.active_courses || 0])
         );
         const csv = rows.map(row => row.map(cell => {
-          const val = String(cell ?? '');
+          const raw = String(cell ?? '');
+          const val = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
           return /[",\n]/.test(val) ? '"' + val.replace(/"/g, '""') + '"' : val;
         }).join(',')).join('\n');
         const blob = new Blob(["\ufeff" + csv], { type: 'text/csv;charset=utf-8;' });
@@ -105,6 +112,7 @@
         link.click();
         document.body.removeChild(link);
         URL.revokeObjectURL(link.href);
+        notifyDept('Departments exported to CSV', 'success');
       })
       .catch(err => console.error('Export departments failed', err));
   };
@@ -114,10 +122,11 @@
     const form = document.getElementById('departmentForm');
     form?.addEventListener('submit', (e) => {
       e.preventDefault();
-      if (!warnedNoEndpoint) {
-        warnedNoEndpoint = true;
-        console.warn('Department creation is not available: the server has no POST /api/admin/departments endpoint yet.');
-      }
+      notifyDept('Department creation via web UI is read-only; manage departments in backend config.', 'info');
+      window.closeDepartmentModal();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && modalEl && modalEl.style.display === 'flex') window.closeDepartmentModal();
     });
   });
 

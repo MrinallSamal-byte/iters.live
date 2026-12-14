@@ -27,7 +27,13 @@
         try { sessionStorage.setItem(UNREAD_KEY, String(unread)); } catch (e) { /* private mode */ }
     }
 
+    function hasNotificationCenter() {
+        return Boolean(window.notificationCenter && typeof window.notificationCenter.refreshCount === 'function');
+    }
+
     function renderBadge() {
+        // notification-center.js owns the authoritative server unread count when present
+        if (hasNotificationCenter()) return;
         var bell = document.getElementById('notificationBell');
         if (!bell) return;
         var badge = bell.querySelector('.notification-badge');
@@ -42,31 +48,32 @@
     }
 
     function incrementUnread() {
+        if (hasNotificationCenter()) {
+            window.notificationCenter.refreshCount();
+            return;
+        }
         unread += 1;
         saveUnread();
         renderBadge();
     }
 
     function clearUnread() {
-        if (!unread) return;
+        if (hasNotificationCenter() || !unread) return;
         unread = 0;
         saveUnread();
         renderBadge();
     }
 
     loadUnread();
-    // Badge element is injected by notification-center.js - retry briefly.
+    // Fallback badge when notification-center.js is not present on the page
     (function waitForBell(attempts) {
+        if (hasNotificationCenter()) return;
         renderBadge();
         if (document.getElementById('notificationBell') || attempts <= 0) return;
         setTimeout(function () { waitForBell(attempts - 1); }, 500);
     })(20);
 
-    // Clear when the notification center opens: listen on the bell itself,
-    // plus a custom event other code can dispatch.
-    document.addEventListener('click', function (event) {
-        if (event.target && event.target.closest && event.target.closest('#notificationBell')) clearUnread();
-    }, true);
+    // Clear fallback session badge only when notificationCenter isn't managing server read state
     window.addEventListener('notification-center:opened', clearUnread);
 
     // ---------- Toasts ----------
@@ -78,28 +85,36 @@
     }
 
     function notifyCenterRefresh() {
-        if (window.notificationCenter && typeof window.notificationCenter.loadNotifications === 'function') {
-            window.notificationCenter.loadNotifications();
-        } else {
-            window.dispatchEvent(new CustomEvent('notifications:refresh'));
-        }
+        // notification-center listens for this event: it refreshes the count
+        // and only reloads the list when the panel is open. Calling its
+        // loadNotifications() directly fetched the full list (and overwrote
+        // the unread count with a possibly stale one) on every socket event.
+        window.dispatchEvent(new CustomEvent('notifications:refresh'));
     }
 
     // ---------- Socket listeners ----------
+    // APP.Socket.on (main.js) has no dedup: registering twice doubles every
+    // toast/badge bump, so guard against a second register() call.
+    var registered = false;
     function register(socket) {
+        if (registered) return;
         if (!socket || typeof socket.on !== 'function') return;
+        registered = true;
 
         // Events create / register / cancel broadcasts (server/routes/event.routes.js).
         socket.on('events:update', function (payload) {
             var data = payload || {};
             var title = data.title ? String(data.title) : null;
             toast('info', data.count != null ? 'EVENT UPDATED' : 'EVENTS UPDATE',
-                title ? ('Event updated: ' + title + (data.count != null ? ' (' + data.count + ' registered)' : '')) : 'Event details have changed.');
+                title ? ('Event updated: ' + title + (data.count != null ? ' (' + data.count + ' registered)' : ''))
+                    : (data.count != null ? ('Event registrations updated (' + data.count + ' registered).') : 'Event details have changed.'));
             notifyCenterRefresh();
         });
 
-        // Targeted notifications (emitToUser / emitToRole / emitToDept in server/socket/socket.js).
-        ['notifyUser', 'notifyRole', 'notifyDept'].forEach(function (eventName) {
+        // Targeted notifications. The server emits 'notification:new' via
+        // emitToUser (notification.service.js); notify* are kept for compat
+        // but nothing on the server emits them today.
+        ['notification:new', 'notifyUser', 'notifyRole', 'notifyDept'].forEach(function (eventName) {
             socket.on(eventName, function (payload) {
                 var data = payload || {};
                 incrementUnread();

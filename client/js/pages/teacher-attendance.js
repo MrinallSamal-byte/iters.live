@@ -12,10 +12,17 @@ let attendanceRoster = [];
 let attendanceSubmitting = false;
 let attendanceConfirmArmed = false;
 
+function localDateString(date = new Date()) {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     const dateInput = document.getElementById('attDate');
     if (dateInput && !dateInput.value) {
-        dateInput.value = new Date().toISOString().slice(0, 10);
+        dateInput.value = localDateString();
     }
 });
 
@@ -191,8 +198,8 @@ async function submitAttendance() {
             })
         });
         const payload = await resp.json().catch(() => ({}));
-        if (!resp.ok && !payload.data) {
-            throw new Error(payload.message || `Request failed (${resp.status})`);
+        if (!resp.ok || payload.success === false) {
+            throw new Error(payload.message || payload.error || `Request failed (${resp.status})`);
         }
         saved = payload.data?.marked ?? 0;
         const rejected = payload.data?.rejected || [];
@@ -224,7 +231,7 @@ function resetForm() {
     const form = document.getElementById('attendanceForm');
     if (form) form.reset();
     const dateInput = document.getElementById('attDate');
-    if (dateInput) dateInput.value = new Date().toISOString().slice(0, 10);
+    if (dateInput) dateInput.value = localDateString();
     const tbody = document.getElementById('studentsTableBody');
     if (tbody) tbody.innerHTML = '';
     const countEl = document.getElementById('studentCount');

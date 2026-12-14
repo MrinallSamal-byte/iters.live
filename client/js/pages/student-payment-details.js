@@ -27,11 +27,37 @@
         else console.log(`[${type}] ${message}`);
     }
 
+    // Merged query params for this page. In production the visible route is
+    // `/r/<base64(path?query)>`, so `window.location.search` is empty and the
+    // query only survives inside the encoded token. Decode it via
+    // LinkEncoding.getEncodedRedirectUrl (same pattern as chatbot.js) and
+    // merge it over the plain `location.search` fallback (direct/localhost
+    // loads, or if LinkEncoding is unavailable/throws). Decoded values win
+    // when present; empty decoded values never clobber the fallback.
+    function getMergedUrlParams() {
+        const params = new URLSearchParams(window.location.search || '');
+        try {
+            if (window.LinkEncoding && typeof window.LinkEncoding.getEncodedRedirectUrl === 'function') {
+                const decodedUrl = window.LinkEncoding.getEncodedRedirectUrl(window.location.pathname) || '';
+                const queryIndex = decodedUrl.indexOf('?');
+                if (queryIndex !== -1) {
+                    const decodedParams = new URLSearchParams(decodedUrl.slice(queryIndex + 1).split('#')[0]);
+                    decodedParams.forEach((value, key) => {
+                        if (value) params.set(key, value);
+                    });
+                }
+            }
+        } catch (_) {
+            // Decoding is best-effort only: fall back to location.search.
+        }
+        return params;
+    }
+
     document.addEventListener('DOMContentLoaded', init);
 
     async function init() {
-        // Get payment ID from URL
-        const urlParams = new URLSearchParams(window.location.search);
+        // Get payment ID from URL (decoded /r/ query merged with location.search)
+        const urlParams = getMergedUrlParams();
         const paymentId = urlParams.get('id');
 
         if (!paymentId) {
@@ -67,7 +93,7 @@
             if (errorState) errorState.style.display = 'none';
             if (content) content.style.display = 'none';
 
-            const response = await APP.API.get(`/payments/${paymentId}`);
+            const response = await APP.API.get(`/payments/${encodeURIComponent(paymentId)}`);
 
             if (response.success) {
                 currentPayment = response.data;
@@ -145,7 +171,7 @@
         setText('category', payment.category);
         setText('paymentMethod', payment.paymentMethod);
         setText('description', payment.description || 'N/A');
-        setText('amount', `₹ ${payment.amount.toFixed(2)}`);
+        setText('amount', `₹ ${Number(payment.amount || 0).toFixed(2)}`);
     }
 
     function showError(message) {

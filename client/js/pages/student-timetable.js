@@ -327,6 +327,16 @@
             return entries;
         }
 
+        // Row-oriented tables (day name in the first column, as handled by
+        // extractTodayEntries): count only the class cells in those rows, so
+        // the day labels themselves are not counted as classes/subjects.
+        const rowOriented = model.rows.filter((row) => DAY_NAMES.some((day) => normalizeLabel(row[0]) === normalizeLabel(day)));
+        if (rowOriented.length) {
+            return rowOriented
+                .flatMap((row) => row.slice(1).map((cell) => parseTimetableCell(cell)))
+                .filter(Boolean);
+        }
+
         return model.rows
             .flatMap((row) => row.map((cell) => parseTimetableCell(cell)))
             .filter(Boolean);
@@ -460,9 +470,28 @@
         const data = response?.data;
         if (!data?.url) throw new Error('The server did not return a calendar link');
         document.getElementById('calendarSubscribeUrl').value = data.url;
-        document.getElementById('calendarSubscribeWebcal').href = data.webcalUrl || data.url;
+        const webcalLink = document.getElementById('calendarSubscribeWebcal');
+        if (webcalLink) {
+            webcalLink.href = data.webcalUrl || data.url;
+            webcalLink.hidden = false;
+        }
         return response;
     }
+
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') {
+            const modal = document.getElementById('calendarSubscribeModal');
+            if (modal && modal.style.display === 'flex') {
+                window.closeCalendarSubscription();
+            }
+        }
+    });
+
+    document.getElementById('calendarSubscribeModal')?.addEventListener('click', (event) => {
+        if (event.target && event.target.id === 'calendarSubscribeModal') {
+            window.closeCalendarSubscription();
+        }
+    });
 
     window.openCalendarSubscription = async function openCalendarSubscription() {
         try {

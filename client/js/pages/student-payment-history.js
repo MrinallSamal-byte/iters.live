@@ -53,16 +53,18 @@
             
             if (response.success) {
                 const stats = response.data;
-                setText('totalPaid', `₹ ${stats.totalPaid.toFixed(2)}`);
+                setText('totalPaid', `₹ ${Number(stats.totalPaid || 0).toFixed(2)}`);
                 setText('totalPayments', stats.totalPayments);
                 setText('pendingPayments', stats.pendingPayments);
+            } else {
+                throw new Error(response.error || 'Failed to load payment stats');
             }
         } catch (error) {
             console.error('Failed to load payment stats:', error);
-            // Show fallback values
-            setText('totalPaid', '₹ 0.00');
-            setText('totalPayments', '0');
-            setText('pendingPayments', '0');
+            notify('Failed to load payment stats', 'error');
+            setText('totalPaid', '—');
+            setText('totalPayments', '—');
+            setText('pendingPayments', '—');
         }
     }
 
@@ -85,7 +87,15 @@
                 if (allPayments.length === 0) {
                     // Show empty state
                     if (loadingState) loadingState.style.display = 'none';
-                    if (emptyState) emptyState.style.display = 'block';
+                    if (emptyState) {
+                        const label = emptyState.querySelector('.empty-state-label');
+                        if (label) label.textContent = 'No Payments Recorded';
+                        const hint = emptyState.querySelector('.empty-state-hint');
+                        if (hint) hint.textContent = 'You haven’t made any payments yet.';
+                        const cta = emptyState.querySelector('a.btn');
+                        if (cta) cta.style.display = '';
+                        emptyState.style.display = 'block';
+                    }
                 } else {
                     // Show table with data
                     renderPaymentsTable(allPayments);
@@ -98,10 +108,18 @@
         } catch (error) {
             console.error('Failed to load payment history:', error);
             notify('Failed to load payment history', 'error');
-            
-            // Show empty state on error
+
+            // Show an error state on failure — not the genuine "no payments" empty state.
             if (loadingState) loadingState.style.display = 'none';
-            if (emptyState) emptyState.style.display = 'block';
+            if (emptyState) {
+                const label = emptyState.querySelector('.empty-state-label');
+                if (label) label.textContent = 'Payments could not be loaded';
+                const hint = emptyState.querySelector('.empty-state-hint');
+                if (hint) hint.textContent = 'Please try again later.';
+                const cta = emptyState.querySelector('a.btn');
+                if (cta) cta.style.display = 'none';
+                emptyState.style.display = 'block';
+            }
         }
     }
 
@@ -127,7 +145,7 @@
             });
 
             // Status badge class
-            const statusClass = `status-${payment.status}`;
+            const statusClass = esc(`status-${payment.status}`);
 
             row.innerHTML = `
                 <td><strong>${esc(payment.paymentId)}</strong></td>
@@ -141,10 +159,10 @@
                 <td><span class="status-badge ${statusClass}">${esc(payment.status)}</span></td>
                 <td>
                     <div class="action-buttons">
-                        <button class="btn-small btn-view" data-payment-id="${payment.id}">
+                        <button class="btn-small btn-view" data-payment-id="${esc(payment.id)}">
                             View
                         </button>
-                        <button class="btn-small btn-download" data-payment-id="${payment.id}">
+                        <button class="btn-small btn-download" data-payment-id="${esc(payment.id)}">
                             Receipt
                         </button>
                     </div>
@@ -204,7 +222,7 @@
     }
 
     function viewPayment(paymentId) {
-        APP.navigateToDashboard(`/dashboard/student-payment-details.html?id=${paymentId}`);
+        APP.navigateToDashboard(`/dashboard/student-payment-details.html?id=${encodeURIComponent(paymentId)}`);
     }
 
     async function downloadReceipt(paymentId) {

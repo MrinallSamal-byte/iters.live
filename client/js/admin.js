@@ -268,6 +268,13 @@
       .replace(/'/g, '&#39;');
   }
 
+  // For onclick="fn('${...}')" contexts: escapeHtml's &#39; is decoded back to
+  // a quote by the HTML parser before the JS runs, so it cannot protect a
+  // JS string literal. Escape for the JS string first, then the attribute.
+  function jsId(value) {
+    return String(value ?? '').replace(/\\/g, '\\\\').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/'/g, "\\'").replace(/\r/g, '\\r').replace(/\n/g, '\\n');
+  }
+
   async function getAdminStats(){
     // Check cache first
     const cached = dataCache.get('stats');
@@ -297,6 +304,18 @@
     wrapper.appendChild(msg);
   }
 
+  function isLightTheme() {
+    return document.body.classList.contains('light-theme');
+  }
+
+  function chartTextColor() {
+    return isLightTheme() ? '#1d1d20' : '#f6f3ee';
+  }
+
+  function chartGridColor() {
+    return isLightTheme() ? 'rgba(29, 29, 32, 0.12)' : 'rgba(255, 255, 255, 0.12)';
+  }
+
   function renderUserChart(stats){
     const el = document.getElementById('userChart');
     if (!el || typeof Chart === 'undefined') return;
@@ -312,6 +331,8 @@
     }
 
     try {
+      const existing = typeof Chart.getChart === 'function' ? Chart.getChart(el) : null;
+      if (existing) existing.destroy();
       new Chart(el, {
         type: 'doughnut',
         data: {
@@ -333,7 +354,7 @@
             legend: {
               position: 'bottom',
               labels: {
-                color: '#fff',
+                color: chartTextColor(),
                 font: { size: 13 }
               }
             }
@@ -350,8 +371,14 @@
     if (!el || typeof Chart === 'undefined') return;
 
     const departments = stats.departments || [];
+    if (!departments.length) {
+      showChartEmptyState(el);
+      return;
+    }
 
     try {
+      const existing = typeof Chart.getChart === 'function' ? Chart.getChart(el) : null;
+      if (existing) existing.destroy();
       new Chart(el, {
         type: 'bar',
         data: {
@@ -360,7 +387,7 @@
             label: 'Students',
             // /admin/stats sends {name, total}; `count` is the older field name.
             data: departments.map(d => d.total ?? d.count ?? 0),
-            backgroundColor: '#6366f1',
+            backgroundColor: '#d71921',
             borderRadius: 2
           }]
         },
@@ -373,11 +400,11 @@
           scales: {
             y: { 
               beginAtZero: true,
-              ticks: { color: '#fff' },
-              grid: { color: 'rgba(255,255,255,0.1)' }
+              ticks: { color: chartTextColor(), precision: 0 },
+              grid: { color: chartGridColor() }
             },
             x: {
-              ticks: { color: '#fff' },
+              ticks: { color: chartTextColor() },
               grid: { display: false }
             }
           }
@@ -443,10 +470,10 @@
             <td>${escapeHtml(dateStr)}</td>
             <td>
               <div style="display: flex; gap: 0.5rem;">
-                <button class="btn-small btn-success" onclick="approveItem('${escapeHtml(String(a.id))}')" title="Approve">
+                <button class="btn-small btn-success" onclick="approveItem('${jsId(a.id)}')" title="Approve">
                   ✓
                 </button>
-                <button class="btn-small btn-danger" onclick="rejectItem('${escapeHtml(String(a.id))}')" title="Reject">
+                <button class="btn-small btn-danger" onclick="rejectItem('${jsId(a.id)}')" title="Reject">
                   ✕
                 </button>
               </div>

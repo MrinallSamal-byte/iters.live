@@ -25,7 +25,9 @@
         return String(str ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     }
 
-    function jsId(id) { return String(id ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'"); }
+    // Escape for a single-quoted JS string inside a double-quoted onclick
+    // attribute: backslash/quote/newline for JS, & " < > for the attribute.
+    function jsId(id) { return String(id ?? '').replace(/\\/g, '\\\\').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/'/g, "\\'").replace(/\r/g, '\\r').replace(/\n/g, '\\n'); }
 
     function authHeaders() {
         const t = window.APP?.Storage?.get?.('accessToken');
@@ -123,6 +125,11 @@
 
         els.addForm?.addEventListener('submit', onSubmitQuestion);
         els.paperForm?.addEventListener('submit', (e) => { e.preventDefault(); buildPaper(); });
+        // els.modal is only populated by cacheEls(), so this must be bound
+        // here (after caching), not at script-evaluation time.
+        els.modal?.addEventListener('click', (event) => {
+            if (event.target === els.modal) window.closeQuestionModal();
+        });
     }
 
     async function loadQuestions(targetPage = 1) {
@@ -268,6 +275,10 @@
             notify('Subject, type, difficulty, and question text are required', 'error');
             return;
         }
+        if (!Number.isInteger(payload.marks) || payload.marks < 0 || payload.marks > 100) {
+            notify('Marks must be a whole number from 0 to 100', 'error');
+            return;
+        }
         if (payload.question_type === 'mcq' && !(payload.options || []).every(o => o.text)) {
             notify('Please fill in all four MCQ options', 'error');
             return;
@@ -286,8 +297,9 @@
                 throw new Error(errPayload?.message || `Request failed (${resp.status})`);
             }
             notify(editingId ? 'Question updated successfully!' : 'Question added successfully!', 'success');
+            const wasEditing = editingId;
             resetQuestionForm();
-            loadQuestions(editingId ? page : 1);
+            loadQuestions(wasEditing ? page : 1).then(refreshSubjectOptions);
         } catch (err) {
             console.error('Save question failed:', err);
             notify(err.message || 'Failed to save question', 'error');
@@ -314,6 +326,14 @@
 
         const topicParts = String(q.topic || '').split('•').map(p => p.trim());
         const setVal = (id, val) => { const el = document.getElementById(id); if (el) el.value = val; };
+        // Records carry subject_id, not a subject name; resolve the name back
+        // from the registry so editing does not blank (and then reject) it.
+        let subjectName = q.subject || q.subject_code || '';
+        if (!subjectName && q.subject_id != null) {
+            const registry = loadSubjectRegistry();
+            subjectName = Object.keys(registry).find((name) => String(registry[name]) === String(q.subject_id)) || '';
+        }
+        setVal('subject', subjectName);
         setVal('unit', topicParts.length > 1 ? topicParts[0] : '');
         setVal('topic', topicParts.length > 1 ? topicParts.slice(1).join(' • ') : (q.topic || ''));
         setVal('questionType', q.question_type);
@@ -366,7 +386,7 @@
         if (!q || !els.modalBody) return;
         const optionRows = (q.options || []).map(o => `
             <div style="padding:0.35rem 0;">
-                ${o.letter === q.correct_answer ? '' : ''} <strong>${esc(o.letter)})</strong> ${esc(o.text)}
+                ${o.letter === q.correct_answer ? '<span style="color:var(--color-success,#22c55e);font-weight:700;" aria-label="Correct answer">[✓]</span> ' : ''}<strong>${esc(o.letter)})</strong> ${esc(o.text)}
             </div>
         `).join('');
         els.modalBody.innerHTML = `
@@ -382,6 +402,14 @@
     window.closeQuestionModal = function () {
         if (els.modal) els.modal.style.display = 'none';
     };
+
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && els.modal && els.modal.style.display === 'flex') {
+            window.closeQuestionModal();
+        }
+    });
+    // Backdrop-click binding lives in bindEvents(): els.modal is not cached
+    // until DOMContentLoaded, so binding it here would never happen.
 
     window.importQuestions = function () {
         const input = document.createElement('input');
@@ -400,7 +428,10 @@
                 });
                 const payload = await resp.json().catch(() => null);
                 if (!resp.ok) throw new Error(payload?.message || `Import failed (${resp.status})`);
-                notify(`Imported ${(payload?.inserted || payload?.data?.inserted || []).length || 'some'} questions`, 'success');
+                // Server reports data.inserted as a count and summarises
+                // rejected rows in message; prefer that over guessing here.
+                const imported = payload?.data?.inserted;
+                notify(payload?.message || `Imported ${typeof imported === 'number' ? imported : 'some'} questions`, 'success');
                 loadQuestions(1);
             } catch (err) {
                 console.error('Import failed:', err);
@@ -421,7 +452,8 @@
             ])
         );
         const csv = rows.map(row => row.map(cell => {
-            const val = String(cell ?? '');
+            const raw = String(cell ?? '');
+            const val = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
             return /[",\n]/.test(val) ? '"' + val.replace(/"/g, '""') + '"' : val;
         }).join(',')).join('\n');
         const blob = new Blob(["\ufeff" + csv], { type: 'text/csv;charset=utf-8;' });

@@ -332,9 +332,9 @@
 
             const renderItems = (items) => items.map(item => `
                                 <li class="sidebar-nav-item">
-                                    <a href="${item.href}" class="sidebar-nav-link" data-page="${item.page}">
+                                    <a href="${escapeHtml(item.href)}" class="sidebar-nav-link" data-page="${escapeHtml(item.page)}" aria-label="${escapeHtml(item.text)}">
                                         ${this.getNavIcon(item.page)}
-                                        <span class="sidebar-nav-text">${item.text}</span>
+                                        <span class="sidebar-nav-text">${escapeHtml(item.text)}</span>
                                     </a>
                                 </li>
                             `).join('');
@@ -342,8 +342,8 @@
             const renderSections = menuSections.map(section => {
                 if (section.section) {
                     return `
-                            <li class="sidebar-nav-section" aria-hidden="true">
-                                <span class="sidebar-nav-section-label">${section.section}</span>
+                            <li class="sidebar-nav-section">
+                                <span class="sidebar-nav-section-label">${escapeHtml(section.section)}</span>
                             </li>
                             ${renderItems(section.items)}`;
                 }
@@ -356,14 +356,14 @@
                         <img src="/assets/soa-logo.png" alt="ITER Logo" class="sidebar-logo">
                         <div class="sidebar-branding">
                             <span class="sidebar-title">ITERasn hub</span>
-                            <span class="sidebar-subtitle">${roleTitle} Dashboard</span>
+                            <span class="sidebar-subtitle">${escapeHtml(roleTitle)} Dashboard</span>
                         </div>
                         <button class="sidebar-toggle" id="sidebarToggle" type="button" aria-controls="universalSidebar" aria-expanded="true" aria-label="Collapse sidebar" title="Collapse sidebar">
                             <span class="sidebar-toggle-icon" aria-hidden="true">${SIDEBAR_ICONS.chevron}</span>
                         </button>
                     </div>
 
-                    <nav class="sidebar-nav">
+                    <nav class="sidebar-nav" aria-label="Primary">
                         ${isDemoMode ? `
                             <div class="sidebar-mode-pill" title="Local demo session is active">
                                 <span class="sidebar-mode-text">Demo Mode</span>
@@ -387,6 +387,13 @@
             document.body.insertAdjacentHTML('afterbegin', sidebarHTML);
         },
 
+        hideProfileDropdown() {
+            const dropdown = document.getElementById('profileDropdown');
+            if (dropdown) dropdown.classList.remove('show');
+            const icon = document.getElementById('profileIcon');
+            if (icon) icon.setAttribute('aria-expanded', 'false');
+        },
+
         createProfileIcon() {
             let user = {};
             try {
@@ -398,20 +405,25 @@
             const userInitial = userName.charAt(0).toUpperCase();
             const roleText = this.currentRole.charAt(0).toUpperCase() + this.currentRole.slice(1);
             const safeUserName = escapeHtml(userName);
+            // Mirror the server allowlist for profile_picture (http(s) URL or
+            // site-relative path, never protocol-relative): an arbitrary stored
+            // value must not become an <img src> that loads third-party content.
+            const pic = user.profile_picture;
+            const safeProfilePic = (typeof pic === 'string' && (/^https?:\/\//i.test(pic) || (pic.startsWith('/') && !pic.startsWith('//')))) ? pic : '';
 
             const profileHTML = `
                 <div class="top-profile-container">
                     <div class="profile-icon-wrapper">
-                        <div class="profile-icon" id="profileIcon" title="${safeUserName}">
-                            ${user.profile_picture ?
-                    `<img src="${escapeHtml(user.profile_picture)}" alt="${safeUserName}">` :
-                    userInitial
+                        <div class="profile-icon" id="profileIcon" title="${safeUserName}" tabindex="0" role="button" aria-label="Profile menu for ${safeUserName}" aria-haspopup="true" aria-expanded="false" aria-controls="profileDropdown">
+                            ${safeProfilePic ?
+                    `<img src="${escapeHtml(safeProfilePic)}" alt="${safeUserName}">` :
+                    escapeHtml(userInitial)
                 }
                         </div>
                         <div class="profile-dropdown" id="profileDropdown">
                             <div class="profile-dropdown-header">
                                 <div class="profile-dropdown-name">${safeUserName}</div>
-                                <div class="profile-dropdown-role">${roleText}</div>
+                                <div class="profile-dropdown-role">${escapeHtml(roleText)}</div>
                             </div>
                             <ul class="profile-dropdown-menu">
                                 <li class="profile-dropdown-item">
@@ -468,12 +480,26 @@
                 profileIcon.addEventListener('click', (e) => {
                     e.stopPropagation();
                     profileDropdown.classList.toggle('show');
+                    profileIcon.setAttribute('aria-expanded', String(profileDropdown.classList.contains('show')));
+                });
+
+                // The fallback profile icon is a div with role="button": make
+                // Enter/Space activate it like a real button.
+                profileIcon.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        profileIcon.click();
+                    } else if (e.key === 'Escape' && profileDropdown.classList.contains('show')) {
+                        profileDropdown.classList.remove('show');
+                        profileIcon.setAttribute('aria-expanded', 'false');
+                    }
                 });
 
                 // Close dropdown when clicking outside
                 document.addEventListener('click', (e) => {
                     if (!profileDropdown.contains(e.target) && !profileIcon.contains(e.target)) {
                         profileDropdown.classList.remove('show');
+                        profileIcon.setAttribute('aria-expanded', 'false');
                     }
                 });
             }
@@ -657,6 +683,13 @@
                 });
             }
 
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape' && sidebar && sidebar.classList.contains('mobile-open')) {
+                    this.closeMobileSidebar();
+                    if (mobileToggle) mobileToggle.focus();
+                }
+            });
+
         },
 
         closeMobileSidebar() {
@@ -713,6 +746,9 @@
                 } else if (pageFiles[pageName] && pageFiles[pageName] === currentPage) {
                     // Exact match against the nav config hrefs
                     isActive = true;
+                } else if (pageName === 'payments' && currentPage.startsWith('student-payment')) {
+                    // Payment make & details sub-pages highlight the Payments nav entry
+                    isActive = true;
                 } else if (currentPage.startsWith(pageName)) {
                     // Safe fallback for sub-pages that extend a nav page name
                     isActive = true;
@@ -729,8 +765,7 @@
 
         // Profile Actions
         changeProfilePicture() {
-            const dropdown = document.getElementById('profileDropdown');
-            if (dropdown) dropdown.classList.remove('show');
+            this.hideProfileDropdown();
 
             // Create file input dynamically
             const input = document.createElement('input');
@@ -756,7 +791,8 @@
 
                     try {
                         const token = APP.Storage.get('accessToken');
-                        const response = await fetch('/api/profile/photo', {
+                        const apiBase = (typeof window !== 'undefined' && window.APP && window.APP.API_URL) ? window.APP.API_URL : '/api';
+                        const response = await fetch(`${apiBase}/profile/photo`, {
                             method: 'POST',
                             headers: {
                                 'Authorization': `Bearer ${token}`
@@ -795,8 +831,7 @@
         },
 
         showIDCard() {
-            const dropdown = document.getElementById('profileDropdown');
-            if (dropdown) dropdown.classList.remove('show');
+            this.hideProfileDropdown();
 
             // Open the actual ID Card modal via ProfileControl if available
             try {
@@ -843,34 +878,35 @@
             overlay.id = 'fallbackIdCardOverlay';
             overlay.setAttribute('role', 'dialog');
             overlay.setAttribute('aria-modal', 'true');
+            overlay.setAttribute('aria-label', 'ID Card Preview');
             overlay.style.cssText = `
                 position: fixed; inset: 0; background: rgba(0,0,0,0.6); backdrop-filter: blur(4px);
                 display: flex; align-items: center; justify-content: center; z-index: 10020;`;
 
             const modal = document.createElement('div');
             modal.style.cssText = `
-                width: 720px; max-width: 95vw; background: var(--card-bg, #141414);
-                color: var(--text-primary, #f6f3ee); border: 1px solid rgba(255,255,255,0.08); border-radius: 16px; box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+                width: 720px; max-width: 95vw; background: var(--color-paper-2, #141414);
+                color: var(--color-ink, var(--text-primary, #f6f3ee)); border: 1px solid var(--color-rule, rgba(255,255,255,0.08)); border-radius: 16px; box-shadow: 0 10px 30px rgba(0,0,0,0.5);
                 padding: 20px 24px;`;
 
             const header = document.createElement('div');
             header.style.cssText = 'display:flex; align-items:center; justify-content:space-between; margin-bottom: 12px;';
             header.innerHTML = `
                 <div style="font-weight:700; font-size:18px;">ID Card Preview</div>
-                <button id="fallbackIdCardClose" style="background:transparent; border:none; color:inherit; font-size:18px; cursor:pointer;">✕</button>
+                <button type="button" id="fallbackIdCardClose" aria-label="Close" style="background:transparent; border:none; color:inherit; font-size:18px; cursor:pointer;">✕</button>
             `;
 
             const canvas = document.createElement('canvas');
             canvas.id = 'idCardCanvas';
             canvas.width = 640;
             canvas.height = 360;
-            canvas.style.cssText = 'width:100%; height:auto; border-radius:12px; background:#0a0a0a; border:1px solid rgba(255,255,255,0.08); display:block;';
+            canvas.style.cssText = 'width:100%; height:auto; border-radius:12px; background:var(--color-paper, #0a0a0a); border:1px solid var(--color-rule, rgba(255,255,255,0.08)); display:block;';
 
             const actions = document.createElement('div');
             actions.style.cssText = 'display:flex; gap:10px; justify-content:flex-end; margin-top:12px;';
             actions.innerHTML = `
-                <button id="idCardDownload" class="btn btn-primary" style="padding:10px 14px; border-radius:8px; border:none; background:#d71921; color:white; cursor:pointer;">Download PNG</button>
-                <button id="idCardPrint" class="btn" style="padding:10px 14px; border-radius:8px; border:1px solid rgba(255,255,255,0.15); background:transparent; color:inherit; cursor:pointer;">Print</button>
+                <button type="button" id="idCardDownload" class="btn btn-primary" style="padding:10px 14px; border-radius:8px; border:none; background:#d71921; color:white; cursor:pointer;">Download PNG</button>
+                <button type="button" id="idCardPrint" class="btn" style="padding:10px 14px; border-radius:8px; border:1px solid rgba(255,255,255,0.15); background:transparent; color:inherit; cursor:pointer;">Print</button>
             `;
 
             modal.appendChild(header);
@@ -1040,8 +1076,7 @@
         },
 
         openSettings() {
-            const dropdown = document.getElementById('profileDropdown');
-            if (dropdown) dropdown.classList.remove('show');
+            this.hideProfileDropdown();
 
             // Only /dashboard/admin-settings.html exists; students/teachers have
             // no settings page yet, so omit the entry entirely for them.
@@ -1081,8 +1116,7 @@
         },
 
         logout() {
-            const dropdown = document.getElementById('profileDropdown');
-            if (dropdown) dropdown.classList.remove('show');
+            this.hideProfileDropdown();
 
             if (confirm('Are you sure you want to logout?')) {
                 // Use APP.logout if available (already uses encoded URLs)

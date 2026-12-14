@@ -194,15 +194,15 @@
                 ">
                     <div style="margin-bottom: 1rem;">
                         <small style="color: var(--text-secondary); display: block; margin-bottom: 0.25rem;">Payment ID</small>
-                        <strong style="color: var(--text-primary);">${esc(paymentData.paymentId)}</strong>
+                        <strong style="color: var(--text-primary);">${esc(paymentData?.paymentId)}</strong>
                     </div>
                     <div style="margin-bottom: 1rem;">
                         <small style="color: var(--text-secondary); display: block; margin-bottom: 0.25rem;">Transaction ID</small>
-                        <strong style="color: var(--text-primary);">${esc(paymentData.transactionId)}</strong>
+                        <strong style="color: var(--text-primary);">${esc(paymentData?.transactionId)}</strong>
                     </div>
                     <div>
                         <small style="color: var(--text-secondary); display: block; margin-bottom: 0.25rem;">Amount</small>
-                        <strong style="color:var(--color-accent-text); font-size: 1.5rem;">₹ ${paymentData.amount.toFixed(2)}</strong>
+                        <strong style="color:var(--color-accent-text); font-size: 1.5rem;">₹ ${Number(paymentData?.amount || 0).toFixed(2)}</strong>
                     </div>
                 </div>
                 <p style="color: var(--text-secondary); font-size: 0.875rem;">

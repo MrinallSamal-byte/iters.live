@@ -75,7 +75,7 @@ async function loadStudentsForMarks() {
     let valid = true;
     if (!examType) { setFieldError(document.getElementById('examType'), 'Select an exam type'); valid = false; }
     if (!subject) { setFieldError(document.getElementById('subject'), 'Subject is required'); valid = false; }
-    if (!Number.isFinite(maxMarks) || maxMarks < 1) { setFieldError(document.getElementById('maxMarks'), 'Max marks must be at least 1'); valid = false; }
+    if (!Number.isFinite(maxMarks) || !Number.isInteger(maxMarks) || maxMarks < 1) { setFieldError(document.getElementById('maxMarks'), 'Max marks must be a whole number of at least 1'); valid = false; }
     if (!Number.isFinite(passingMarks) || passingMarks < 1) { setFieldError(document.getElementById('passingMarks'), 'Passing marks must be at least 1'); valid = false; }
     else if (Number.isFinite(maxMarks) && passingMarks > maxMarks) { setFieldError(document.getElementById('passingMarks'), 'Passing marks cannot exceed max marks'); valid = false; }
     if (!dept) { setFieldError(document.getElementById('dept'), 'Department is required'); valid = false; }
@@ -154,8 +154,9 @@ function recalcMarksRow(input, statusCell) {
     }
 
     const value = Number(raw);
-    if (!Number.isFinite(value) || value < 0 || (Number.isFinite(maxMarks) && value > maxMarks)) {
-        statusCell.innerHTML = `<span style="${MONO_ERROR_STYLE}">ERR: enter 0-${Number.isFinite(maxMarks) ? maxMarks : '?'}</span>`;
+    // The bulk endpoint also rejects marks with more than one decimal place.
+    if (!Number.isFinite(value) || value < 0 || (Number.isFinite(maxMarks) && value > maxMarks) || Math.abs(value * 10 - Math.round(value * 10)) > 1e-9) {
+        statusCell.innerHTML = `<span style="${MONO_ERROR_STYLE}">ERR: enter 0-${Number.isFinite(maxMarks) ? maxMarks : '?'} (max 1 decimal)</span>`;
         return null;
     }
 
@@ -237,7 +238,7 @@ async function submitMarks() {
     let valid = true;
     if (!examType) { setFieldError(document.getElementById('examType'), 'Select an exam type'); valid = false; }
     if (!subject) { setFieldError(document.getElementById('subject'), 'Subject is required'); valid = false; }
-    if (!Number.isFinite(maxMarks) || maxMarks < 1) { setFieldError(document.getElementById('maxMarks'), 'Max marks must be at least 1'); valid = false; }
+    if (!Number.isFinite(maxMarks) || !Number.isInteger(maxMarks) || maxMarks < 1) { setFieldError(document.getElementById('maxMarks'), 'Max marks must be a whole number of at least 1'); valid = false; }
     if (!marksRoster.length) {
         marksToast('warning', 'Load students and enter marks first.', 'Nothing to upload');
         return;
@@ -284,7 +285,7 @@ async function submitMarks() {
                 subject,
                 exam_type: examType,
                 total_marks: maxMarks,
-                exam_date: new Date().toISOString().slice(0, 10),
+                exam_date: localDateString(),
                 records: entries
             })
         });
@@ -327,13 +328,44 @@ function closeCsvModal() {
     if (modal) modal.style.display = 'none';
 }
 
+function localDateString(date = new Date()) {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+}
+
+function parseCsvLine(line) {
+    const result = [];
+    let current = '';
+    let inQuotes = false;
+    for (let i = 0; i < line.length; i += 1) {
+        const ch = line[i];
+        if (ch === '"') {
+            if (inQuotes && line[i + 1] === '"') {
+                current += '"';
+                i += 1;
+            } else {
+                inQuotes = !inQuotes;
+            }
+        } else if (ch === ',' && !inQuotes) {
+            result.push(current.trim());
+            current = '';
+        } else {
+            current += ch;
+        }
+    }
+    result.push(current.trim());
+    return result;
+}
+
 function parseMarksCsv(file) {
     const reader = new FileReader();
     reader.onload = () => {
         const lines = String(reader.result || '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
         const regToMark = new Map();
         lines.forEach((line, i) => {
-            const cols = line.split(',').map((c) => c.trim());
+            const cols = parseCsvLine(line);
             if (i === 0 && /[^0-9.,-]/.test(cols[cols.length - 1] || '')) return;
             if (cols.length >= 2 && cols[0]) regToMark.set(cols[0].toUpperCase(), cols[1]);
         });
@@ -355,9 +387,15 @@ function parseMarksCsv(file) {
     reader.readAsText(file);
 }
 
+function safeCsvCell(value) {
+    const text = String(value ?? '');
+    const neutralized = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+    return /[",\n]/.test(neutralized) ? `"${neutralized.replace(/"/g, '""')}"` : neutralized;
+}
+
 function downloadTemplate() {
     const rows = ['registration_number,marks'];
-    marksRoster.forEach((s) => rows.push(`${s.registration_number || ''},`));
+    marksRoster.forEach((s) => rows.push(`${safeCsvCell(s.registration_number || '')},`));
     const blob = new Blob([rows.join('\n')], { type: 'text/csv' });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);

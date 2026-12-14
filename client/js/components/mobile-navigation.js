@@ -56,17 +56,54 @@ class MobileNavigation {
     
     const userRole = this.getCurrentUserRole();
     const navItems = this.getNavItemsForRole(userRole);
-    const currentPath = window.location.pathname;
-    
+    const normalizePath = (p) => {
+      if (!p) return '';
+      const clean = String(p).split(/[?#]/)[0].replace(/\.html$/, '').replace(/\/$/, '');
+      return clean || '/';
+    };
+    let currentPath = window.location.pathname || '/';
+    if (currentPath.startsWith('/r/')) {
+      try {
+        if (window.LinkEncoding && typeof window.LinkEncoding.getEncodedRedirectUrl === 'function') {
+          currentPath = window.LinkEncoding.getEncodedRedirectUrl(currentPath) || currentPath;
+        } else {
+          // Server strips base64 padding (encodeVisiblePath); restore it, as
+          // universal-sidebar's getVisiblePath does.
+          let token = currentPath.slice(3).replace(/-/g, '+').replace(/_/g, '/');
+          while (token.length % 4) token += '=';
+          currentPath = decodeURIComponent(escape(atob(token)));
+        }
+      } catch (_) {}
+    }
+    // Exactly one active item: roles without a page reuse the home href as a
+    // fallback (admin/teacher timetable etc.), so matching by href alone lit
+    // up Home + every fallback item at once. First match (Home) wins.
+    const normalizedCurrent = normalizePath(currentPath);
+    const activeItem = navItems.find(item => item.href && normalizePath(item.href) === normalizedCurrent);
+
     nav.innerHTML = `
-      ${navItems.map(item => `
+      ${navItems.map(item => {
+        if (item.id === 'more') {
+          return `
+        <button type="button"
+                class="nav-item nav-item-btn"
+                data-route="more"
+                aria-label="More navigation options">
+          <span class="icon">${item.icon}</span>
+          <span>${item.label}</span>
+        </button>
+      `;
+        }
+        const isActive = Boolean(activeItem && item.id === activeItem.id);
+        return `
         <a href="${item.href}" 
-           class="nav-item ${item.href === currentPath ? 'active' : ''}" 
+           class="nav-item ${isActive ? 'active' : ''}" 
            data-route="${item.id}">
           <span class="icon">${item.icon}</span>
           <span>${item.label}</span>
         </a>
-      `).join('')}
+      `;
+      }).join('')}
     `;
 
     document.body.appendChild(nav);
@@ -143,7 +180,7 @@ class MobileNavigation {
       { id: 'attendance', label: 'Attendance', icon: MOBILE_NAV_ICONS.attendance, href: links.attendance || links.home },
       { id: 'marks', label: 'Marks', icon: MOBILE_NAV_ICONS.marks, href: links.marks || links.home },
       { id: 'timetable', label: 'Timetable', icon: MOBILE_NAV_ICONS.timetable, href: links.timetable || links.home },
-      { id: 'more', label: 'More', icon: MOBILE_NAV_ICONS.more, href: '#' }
+      { id: 'more', label: 'More', icon: MOBILE_NAV_ICONS.more, href: null }
     ];
   }
   
@@ -223,15 +260,29 @@ class MobileNavigation {
       }
     }
 
-    menuBtn.addEventListener('click', () => {
-      this.toggleSidebar();
-    });
+    // A pre-existing button (earlier init) must not get a second listener:
+    // two toggleSidebar() calls per tap cancel each other out.
+    if (!menuBtn.dataset.mobileNavBound) {
+      menuBtn.dataset.mobileNavBound = '1';
+      menuBtn.addEventListener('click', () => {
+        this.toggleSidebar();
+      });
+    }
   }
 
   /**
    * Toggle sidebar
    */
   toggleSidebar() {
+    if (document.getElementById('universalSidebar')) {
+      if (document.getElementById('universalSidebar').classList.contains('mobile-open')) {
+        this.closeSidebar();
+      } else {
+        this.openSidebar();
+      }
+      return;
+    }
+
     const sidebar = document.querySelector('.sidebar, .side-nav, aside');
     if (!sidebar) return;
 
@@ -246,10 +297,20 @@ class MobileNavigation {
    * Open sidebar
    */
   openSidebar() {
-    // Prefer the universal sidebar's own toggle so its state stays in sync
-    const universalToggle = document.getElementById('mobileSidebarToggle');
-    if (universalToggle) {
-      universalToggle.click();
+    // Universal sidebar drawer: apply the same state its own toggle handler
+    // does ('mobile-open' + #sidebarOverlay), but directly — clicking the
+    // toggle early-returns even if its listener is not attached yet, and it
+    // can only ever open, never close.
+    const universalSidebar = document.getElementById('universalSidebar');
+    if (universalSidebar) {
+      universalSidebar.classList.add('mobile-open');
+      const overlay = document.getElementById('sidebarOverlay');
+      if (overlay) overlay.classList.add('active');
+      const toggle = document.getElementById('mobileSidebarToggle');
+      if (toggle) {
+        toggle.setAttribute('aria-expanded', 'true');
+        toggle.setAttribute('aria-label', 'Close sidebar menu');
+      }
       return;
     }
 
@@ -278,6 +339,23 @@ class MobileNavigation {
    * Close sidebar
    */
   closeSidebar() {
+    // The universal drawer uses 'mobile-open'/'#sidebarOverlay', not the
+    // generic 'mobile-visible' classes below — swipe-left previously removed
+    // classes the universal sidebar never set and left the drawer open.
+    const universalSidebar = document.getElementById('universalSidebar');
+    if (universalSidebar) {
+      universalSidebar.classList.remove('mobile-open');
+      const overlay = document.getElementById('sidebarOverlay');
+      if (overlay) overlay.classList.remove('active');
+      const toggle = document.getElementById('mobileSidebarToggle');
+      if (toggle) {
+        toggle.setAttribute('aria-expanded', 'false');
+        toggle.setAttribute('aria-label', 'Open sidebar menu');
+      }
+      document.body.style.overflow = '';
+      return;
+    }
+
     const sidebar = document.querySelector('.sidebar, .side-nav, aside');
     const overlay = document.getElementById('mobile-sidebar-overlay');
     

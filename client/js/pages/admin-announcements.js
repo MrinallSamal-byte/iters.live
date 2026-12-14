@@ -39,6 +39,11 @@
   });
 
   async function loadAnnouncements() {
+    if (elements.list) {
+      elements.list.style.display = 'block';
+      if (elements.empty) elements.empty.style.display = 'none';
+      elements.list.innerHTML = '<div class="announcement-card" style="grid-column: 1 / -1; text-align: center; padding: 2rem;">Loading...</div>';
+    }
     try {
       const result = await APP.API.get('/admin/announcements');
       announcements = result.data || [];
@@ -127,31 +132,28 @@
     const dateStr = date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
     const timeStr = date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
 
-    const priorityIcon = {urgent: '', normal: '', info: ''}[ann.priority] || '';
-    const audienceIcon = {all: '', students: '‍', teachers: '‍', department: ''}[ann.target_audience] || '';
-
     return `
       <div class="announcement-card" data-priority="${escapeHtml(String(ann.priority || ''))}" data-id="${escapeHtml(String(ann.id))}">
-        ${ann.pinned ? '<div class="pinned-badge"> Pinned</div>' : ''}
+        ${ann.pinned ? '<div class="pinned-badge">Pinned</div>' : ''}
 
         <h3 class="announcement-title">${escapeHtml(ann.title)}</h3>
 
         <div class="announcement-meta">
-          <span class="announcement-meta-item"> ${dateStr}</span>
-          <span class="announcement-meta-item"> ${timeStr}</span>
-          <span class="announcement-meta-item"> ${escapeHtml(ann.created_by || 'Admin')}</span>
+          <span class="announcement-meta-item">${dateStr}</span>
+          <span class="announcement-meta-item">${timeStr}</span>
+          <span class="announcement-meta-item">${escapeHtml(ann.created_by || 'Admin')}</span>
         </div>
 
         <p class="announcement-content">${escapeHtml(ann.content)}</p>
 
         <div class="announcement-badges">
-          <span class="priority-badge ${escapeHtml(String(ann.priority || ''))}">${priorityIcon} ${escapeHtml(String(ann.priority || ''))}</span>
-          <span class="audience-badge">${audienceIcon} ${escapeHtml(formatAudience(ann))}</span>
+          <span class="priority-badge ${escapeHtml(String(ann.priority || ''))}">${escapeHtml(String(ann.priority || ''))}</span>
+          <span class="audience-badge">${escapeHtml(formatAudience(ann))}</span>
         </div>
 
         <div class="announcement-actions">
-          <button class="btn btn-sm btn-primary" onclick="editAnnouncement('${escapeHtml(String(ann.id))}')"> Edit</button>
-          <button class="btn btn-sm btn-danger" onclick="deleteAnnouncement('${escapeHtml(String(ann.id))}', this)"> Delete</button>
+          <button type="button" class="btn btn-sm btn-primary" onclick="editAnnouncement('${jsId(ann.id)}')">Edit</button>
+          <button type="button" class="btn btn-sm btn-danger" onclick="deleteAnnouncement('${jsId(ann.id)}', this)">Delete</button>
         </div>
       </div>
     `;
@@ -171,6 +173,13 @@
     return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
 
+  // For onclick="fn('${...}')" contexts: escapeHtml's &#39; is decoded back to
+  // a quote by the HTML parser before the JS runs, so it cannot protect a JS
+  // string literal. Escape for the JS string first, then the attribute.
+  function jsId(value) {
+    return String(value ?? '').replace(/\\/g, '\\\\').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/'/g, "\\'").replace(/\r/g, '\\r').replace(/\n/g, '\\n');
+  }
+
   function notify(message, type) {
     if (typeof showToast === 'function') showToast(message, type);
     else if (window.Toast?.show) window.Toast.show({ type, message });
@@ -184,6 +193,14 @@
     elements.resetFilters?.addEventListener('click', resetFilters);
     elements.newBtn?.addEventListener('click', openNewAnnouncementModal);
     elements.form?.addEventListener('submit', handleFormSubmit);
+    elements.modal?.addEventListener('click', (e) => {
+      if (e.target === elements.modal) window.closeAnnouncementModal();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && elements.modal?.classList.contains('active')) {
+        window.closeAnnouncementModal();
+      }
+    });
   }
 
   function debounce(func, wait) {
@@ -334,7 +351,8 @@
         a.created_by || '', a.created_at || ''
       ]));
     const csv = rows.map(row => row.map(cell => {
-      const val = String(cell ?? '');
+      const raw = String(cell ?? '');
+      const val = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
       return /[",\n]/.test(val) ? '"' + val.replace(/"/g, '""') + '"' : val;
     }).join(',')).join('\n');
     const blob = new Blob(["\ufeff" + csv], { type: 'text/csv;charset=utf-8;' });

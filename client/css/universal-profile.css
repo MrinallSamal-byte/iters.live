@@ -1,17 +1,17 @@
 /* Universal Profile Styles */
 .universal-profile {
     position: fixed;
-    top: 20px;
-    right: 20px;
+    top: var(--space-md, 16px);
+    right: var(--space-lg, 24px);
     z-index: 1000;
 }
 
-.profile-avatar-btn {
-    width: 50px;
-    height: 50px;
+.universal-profile .profile-avatar-btn {
+    width: 40px;
+    height: 40px;
     border-radius: 50%;
-    border: 3px solid var(--primary, #d71921);
-    background: var(--glass-bg, rgba(255,255,255,0.1));
+    border: 1px solid var(--color-rule, rgba(255, 255, 255, 0.2));
+    background: var(--color-paper-2, rgba(255, 255, 255, 0.1));
     backdrop-filter: blur(10px);
     cursor: pointer;
     position: relative;
@@ -21,10 +21,11 @@
     align-items: center;
     justify-content: center;
     box-shadow: none;
+    padding: 0;
 }
 
-.profile-avatar-btn:hover {
-    transform: scale(1.1);
+.universal-profile .profile-avatar-btn:hover {
+    transform: scale(1.06);
     box-shadow: none;
 }
 
@@ -35,19 +36,19 @@
 }
 
 .profile-avatar-initials {
-    font-size: 20px;
+    font-size: 15px;
     font-weight: 700;
-    color: var(--text-primary, #fff);
+    color: var(--color-ink, var(--text-primary, #fff));
 }
 
 .profile-status-indicator {
     position: absolute;
-    bottom: 2px;
-    right: 2px;
-    width: 14px;
-    height: 14px;
+    bottom: 1px;
+    right: 1px;
+    width: 10px;
+    height: 10px;
     background: #10b981;
-    border: 2px solid var(--bg-primary, #0a0a1a);
+    border: 2px solid var(--color-paper, var(--bg-primary, #0a0a1a));
     border-radius: 50%;
     animation: pulse-status 2s infinite;
 }
@@ -129,7 +130,8 @@
 
 .profile-dropdown-role {
     font-size: 13px;
-    color: var(--primary, #d71921);
+    /* accent-text is the tokenised text-safe red in both themes (accent itself fails on small text) */
+    color: var(--color-accent-text, var(--primary, #d71921));
     text-transform: capitalize;
     font-weight: 600;
 }
@@ -179,7 +181,8 @@
 }
 
 .profile-dropdown-item-danger {
-    color: #ef4444;
+    /* theme-aware error token instead of a fixed mid-red that fails on light surfaces */
+    color: var(--color-error, #ef4444);
 }
 
 .profile-dropdown-item-danger:hover {
@@ -434,7 +437,8 @@
     border: 1px solid rgba(255,255,255,0.06);
 }
 
-.id-card-field label {
+.id-card-field label,
+.id-card-field .id-card-field-label {
     font-size: 10px;
     opacity: 0.72;
     text-transform: uppercase;
@@ -499,48 +503,49 @@
     border-bottom: 2px solid var(--glass-border, rgba(255,255,255,0.1));
 }
 
-.form-group {
+.profile-modal .form-group {
     margin-bottom: 18px;
 }
 
-.form-group label {
+.profile-modal .form-group label {
     display: block;
     margin-bottom: 8px;
-    color: var(--text-secondary, rgba(255,255,255,0.8));
+    color: var(--color-ink-2, rgba(255,255,255,0.8));
     font-size: 14px;
     font-weight: 500;
 }
 
-.form-control {
+.profile-modal .form-control {
     width: 100%;
     padding: 12px 15px;
-    background: rgba(255,255,255,0.05);
-    border: 1px solid var(--glass-border, rgba(255,255,255,0.2));
+    background: color-mix(in oklab, var(--color-ink) 6%, var(--color-paper));
+    border: 1px solid var(--color-rule, rgba(255,255,255,0.2));
     border-radius: 10px;
-    color: var(--text-primary, #fff);
+    color: var(--color-ink, #fff);
     font-size: 14px;
     transition: all 0.2s ease;
     box-sizing: border-box;
 }
 
-.form-control:focus {
+.profile-modal .form-control:focus {
     outline: none;
-    border-color: var(--primary, #d71921);
-    background: rgba(215, 25, 33, 0.08);
-    box-shadow: 0 0 0 4px rgba(215, 25, 33, 0.1);
+    border-color: var(--color-accent, #d71921);
+    background: color-mix(in oklab, var(--color-accent) 8%, var(--color-paper));
+    box-shadow: 0 0 0 4px rgba(215, 25, 33, 0.12);
 }
 
-.form-control:read-only {
-    opacity: 0.6;
+.profile-modal .form-control:read-only {
+    opacity: 0.68;
     cursor: not-allowed;
 }
 
-.form-control::placeholder {
-    color: rgba(255,255,255,0.62);
+.profile-modal .form-control::placeholder {
+    color: var(--color-muted, rgba(255,255,255,0.62));
 }
 
-/* Button Styles */
-.btn {
+/* Scoped Button Styles for Profile Modals only (never override dashboard app.css buttons) */
+.universal-profile .btn,
+.profile-modal .btn {
     padding: 12px 24px;
     border: none;
     border-radius: 10px;
@@ -554,52 +559,59 @@
     gap: 8px;
 }
 
-.btn-primary {
+.universal-profile .btn-primary,
+.profile-modal .btn-primary {
     background: var(--primary, #d71921);
     color: white;
     box-shadow: none;
 }
 
-.btn-primary:hover {
+.universal-profile .btn-primary:hover,
+.profile-modal .btn-primary:hover {
     transform: translateY(-2px);
     box-shadow: none;
 }
 
-.btn-primary:disabled {
+.universal-profile .btn-primary:disabled,
+.profile-modal .btn-primary:disabled {
     opacity: 0.5;
     cursor: not-allowed;
     transform: none;
 }
 
-.btn-secondary {
-    background: rgba(255,255,255,0.1);
-    color: white;
-    border: 1px solid rgba(255,255,255,0.2);
+.universal-profile .btn-secondary,
+.profile-modal .btn-secondary {
+    background: color-mix(in oklab, var(--color-ink) 8%, transparent);
+    color: var(--color-ink, #fff);
+    border: 1px solid var(--color-rule, rgba(255,255,255,0.2));
 }
 
-.btn-secondary:hover {
-    background: rgba(255,255,255,0.15);
+.universal-profile .btn-secondary:hover,
+.profile-modal .btn-secondary:hover {
+    background: color-mix(in oklab, var(--color-ink) 14%, transparent);
     transform: translateY(-2px);
+}
+
+@media (max-width: 1023px) {
+    .universal-profile {
+        top: var(--space-sm, 12px);
+        right: var(--space-md, 16px);
+    }
+
+    .universal-profile .profile-avatar-btn {
+        width: 40px;
+        height: 40px;
+    }
+
+    .profile-avatar-initials {
+        font-size: 15px;
+    }
 }
 
 @media (max-width: 768px) {
     .profile-modal {
         align-items: flex-start;
         padding: 14px;
-    }
-
-    .universal-profile {
-        top: 15px;
-        right: 15px;
-    }
-
-    .profile-avatar-btn {
-        width: 45px;
-        height: 45px;
-    }
-
-    .profile-avatar-initials {
-        font-size: 18px;
     }
 
     .profile-dropdown {
@@ -727,7 +739,8 @@
         border-radius: 16px;
     }
 
-    .id-card-field label {
+    .id-card-field label,
+    .id-card-field .id-card-field-label {
         letter-spacing: 0.14em;
     }
 
@@ -770,20 +783,26 @@ body.light-theme .id-card-footer {
 }
 
 /* ITERasn hub workspace profile refresh */
-body:not(.nothing-home) .profile-avatar-btn,
+body:not(.nothing-home) .universal-profile .profile-avatar-btn,
 body:not(.nothing-home) .profile-icon {
     border-color: rgba(215, 25, 33, 0.2);
-    background: rgba(16, 16, 16, 0.92);
-    box-shadow: 0 16px 30px rgba(0, 0, 0, 0.24);
+    background: var(--color-paper-2, rgba(16, 16, 16, 0.92));
+    box-shadow: 0 12px 24px rgba(0, 0, 0, 0.16);
 }
 
-body:not(.nothing-home) .profile-avatar-btn:hover,
+body.light-theme:not(.nothing-home) .universal-profile .profile-avatar-btn,
+body.light-theme:not(.nothing-home) .profile-icon {
+    border-color: rgba(19, 19, 19, 0.14);
+    background: var(--color-paper-2, #ffffff);
+}
+
+body:not(.nothing-home) .universal-profile .profile-avatar-btn:hover,
 body:not(.nothing-home) .profile-icon:hover {
     box-shadow: none;
 }
 
 body:not(.nothing-home) .profile-status-indicator {
-    border-color: rgba(12, 12, 12, 0.95);
+    border-color: var(--color-paper, rgba(12, 12, 12, 0.95));
     box-shadow: 0 0 0 6px rgba(34, 197, 94, 0.08);
 }
 
@@ -797,8 +816,8 @@ body:not(.nothing-home) .profile-modal-content {
 
 body.light-theme .profile-dropdown,
 body.light-theme .profile-modal-content {
-    background: rgba(255, 255, 255, 0.94);
-    border-color: rgba(19, 19, 19, 0.08);
+    background: rgba(255, 255, 255, 0.96);
+    border-color: rgba(19, 19, 19, 0.1);
 }
 
 body:not(.nothing-home) .profile-dropdown-header,
@@ -811,7 +830,7 @@ body:not(.nothing-home) .profile-dropdown-name {
 }
 
 body:not(.nothing-home) .profile-dropdown-role {
-    color: var(--primary, #d71921);
+    color: var(--color-accent-text, var(--primary, #d71921));
     letter-spacing: 0.08em;
     text-transform: uppercase;
 }
@@ -825,20 +844,23 @@ body:not(.nothing-home) .profile-dropdown-item {
     border-radius: 14px;
 }
 
-body:not(.nothing-home) .btn-primary {
+body:not(.nothing-home) .universal-profile .btn-primary,
+body:not(.nothing-home) .profile-modal .btn-primary {
     background: var(--primary, #d71921);
     box-shadow: none;
 }
 
-body:not(.nothing-home) .btn-secondary {
+body:not(.nothing-home) .universal-profile .btn-secondary,
+body:not(.nothing-home) .profile-modal .btn-secondary {
     background: rgba(255, 255, 255, 0.06);
     border-color: rgba(255, 255, 255, 0.12);
 }
 
-body.light-theme .btn-secondary {
+body.light-theme .universal-profile .btn-secondary,
+body.light-theme .profile-modal .btn-secondary {
     background: rgba(19, 19, 19, 0.04);
     border-color: rgba(19, 19, 19, 0.1);
-    color: var(--text-primary, #161616);
+    color: var(--color-ink, #161616);
 }
 
 

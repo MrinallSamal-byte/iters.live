@@ -21,7 +21,9 @@
         return String(str ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     }
 
-    function jsId(id) { return String(id ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'"); }
+    // Escape for a single-quoted JS string inside a double-quoted onclick
+    // attribute: backslash/quote/newline for JS, & " < > for the attribute.
+    function jsId(id) { return String(id ?? '').replace(/\\/g, '\\\\').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/'/g, "\\'").replace(/\r/g, '\\r').replace(/\n/g, '\\n'); }
 
     function authHeaders() {
         const t = window.APP?.Storage?.get?.('accessToken');
@@ -114,12 +116,17 @@
         if (els.assessmentType) els.assessmentType.value = tpl.type;
         if (els.totalPoints) els.totalPoints.value = tpl.points;
 
-        const levelGroups = document.querySelectorAll('.level-input-group');
+        const container = document.querySelector('.levels-row');
+        const levelGroups = Array.from(document.querySelectorAll('.level-input-group'));
+        // Remove stale extra rows when switching from a larger template (e.g. 5 levels -> 4)
+        for (let i = tpl.levels.length; i < levelGroups.length; i += 1) {
+            levelGroups[i].remove();
+        }
         tpl.levels.forEach(([name, weight], i) => {
             if (i < levelGroups.length) {
                 levelGroups[i].querySelector('.level-name-input').value = name;
                 levelGroups[i].querySelector('.level-weight-input').value = weight;
-            } else {
+            } else if (container) {
                 addLevelRow(name, weight);
             }
         });
@@ -177,7 +184,9 @@
         div.innerHTML = `
             <input type="text" class="level-name-input" placeholder="Level name" value="${esc(name)}">
             <input type="number" class="level-weight-input" placeholder="%" value="${esc(weight)}">
+            <button type="button" class="btn btn-sm btn-secondary remove-level-btn" aria-label="Remove level" title="Remove level">&times;</button>
         `;
+        div.querySelector('.remove-level-btn')?.addEventListener('click', () => div.remove());
         container.appendChild(div);
     }
 
@@ -305,6 +314,9 @@
         if (!name) { notify('Rubric title is required', 'error'); els.title?.focus(); return; }
         if (!criteria.length) { notify('Add at least one criterion before saving', 'error'); return; }
         if (criteria.some(c => !c.name?.trim())) { notify('Every criterion needs a name', 'error'); return; }
+        if (criteria.some(c => !Number.isFinite(Number(c.max_points)) || Number(c.max_points) <= 0)) { notify('Every criterion needs positive max points', 'error'); return; }
+        if (!levels.length) { notify('Add at least one performance level before saving', 'error'); return; }
+        if (levels.some(l => !Number.isFinite(l.weight_percent) || l.weight_percent < 0 || l.weight_percent > 100)) { notify('Level weights must be between 0 and 100%', 'error'); return; }
 
         const payload = {
             name,
@@ -384,6 +396,14 @@
     window.closeRubricModal = function () {
         if (els.modal) els.modal.style.display = 'none';
     };
+
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && els.modal && els.modal.style.display === 'flex') {
+            window.closeRubricModal();
+        }
+    });
+    // Backdrop-click is already bound in bindEvents() after cacheEls();
+    // els.modal is empty at this point, so binding it here would be dead.
 
     window.exportRubric = function () {
         const data = {

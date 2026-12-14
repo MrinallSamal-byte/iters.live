@@ -13,18 +13,68 @@ let assignmentCreating = false;
 let gradingContext = null;
 let gradingSubmitting = false;
 
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
     renderAssignmentStats();
     renderAssignmentsList();
     renderPendingSubmissions();
-    loadMyAssignments();
-    loadPendingSubmissions();
 
+    // Bind forms before the first loads finish so a slow request cannot leave
+    // the page's forms (and Escape handling) inert.
     const form = document.getElementById('createAssignmentForm');
     if (form) form.addEventListener('submit', handleCreateAssignment);
 
     const gradingForm = document.getElementById('gradingForm');
     if (gradingForm) gradingForm.addEventListener('submit', handleGradeSubmit);
+
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') {
+            closeModal();
+            closeGradingModal();
+        }
+    });
+
+    await Promise.all([loadMyAssignments(), loadPendingSubmissions()]);
+
+    // In production /dashboard/:page 302s to /r/<base64(path?query)> and the
+    // file is served keeping that encoded URL, so the deep-link query never
+    // reaches location.search. Recover it from the encoded redirect (the
+    // pattern chatbot.js/mobile-navigation.js use), merged over the visible
+    // query string as fallback (localhost/direct loads).
+    const params = new URLSearchParams();
+    try {
+        const pathname = window.location.pathname || '';
+        let decodedUrl = '';
+        if (window.LinkEncoding && typeof window.LinkEncoding.getEncodedRedirectUrl === 'function') {
+            decodedUrl = String(window.LinkEncoding.getEncodedRedirectUrl(pathname) || '');
+        } else if (pathname.startsWith('/r/')) {
+            // LinkEncoding not loaded: decode the token directly (the server
+            // strips base64 padding, so restore it before atob).
+            let token = pathname.slice(3).replace(/-/g, '+').replace(/_/g, '/');
+            while (token.length % 4) token += '=';
+            decodedUrl = decodeURIComponent(escape(atob(token)));
+        }
+        const queryIndex = decodedUrl.indexOf('?');
+        if (queryIndex !== -1) {
+            const encodedParams = new URLSearchParams(decodedUrl.slice(queryIndex + 1).split('#')[0]);
+            // Mirror getMergedUrlParams (payment-details/notes): only merge
+            // non-empty decoded values, so an empty encoded value (e.g.
+            // `?assignment=`) cannot clobber a real location.search value
+            // via the !params.has(key) fallback below.
+            encodedParams.forEach((value, key) => {
+                if (typeof value === 'string' && value) params.set(key, value);
+            });
+        }
+    } catch (_) {}
+    try {
+        new URLSearchParams(window.location.search || '').forEach((value, key) => {
+            if (!params.has(key)) params.set(key, value);
+        });
+    } catch (_) {}
+    const initialAssignment = params.get('assignment');
+    const initialStudent = params.get('student');
+    if (initialAssignment) {
+        openGradingModal(initialAssignment, initialStudent || undefined);
+    }
 });
 
 function assignmentsAuthHeaders() {
@@ -41,6 +91,13 @@ function assignmentsEscape(value) {
     return String(value ?? '').replace(/[&<>"']/g, (ch) => (
         { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]
     ));
+}
+
+// For onclick="fn('${...}')" contexts: assignmentsEscape's &#39; is decoded back
+// to a quote by the HTML parser before the JS runs, so it cannot protect a JS
+// string literal. Escape for the JS string first, then the attribute.
+function assignmentsJsId(value) {
+    return String(value ?? '').replace(/\\/g, '\\\\').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/'/g, "\\'").replace(/\r/g, '\\r').replace(/\n/g, '\\n');
 }
 
 function assignmentsToast(type, message, title) {
@@ -117,7 +174,10 @@ async function loadPendingSubmissions() {
         if (!resp.ok || !payload.success) throw new Error(payload.message || payload.error || `Request failed (${resp.status})`);
         const rows = payload.data || [];
         setStat('pendingCount', String(rows.length));
-        if (!rows.length) return;
+        if (!rows.length) {
+            tbody.innerHTML = '<tr><td colspan="6" class="loading-text">No pending submissions right now.</td></tr>';
+            return;
+        }
         tbody.innerHTML = rows.map((row) => `
             <tr>
                 <td>${assignmentsEscape(row.assignment_title)}</td>
@@ -125,7 +185,7 @@ async function loadPendingSubmissions() {
                 <td>${assignmentsEscape(row.student_reg)}</td>
                 <td>${assignmentsEscape(row.submitted_at ? new Date(row.submitted_at).toLocaleString() : '-')}</td>
                 <td>${assignmentsEscape(row.status === 'submitted' ? 'Awaiting grade' : row.status)}</td>
-                <td><button class="btn btn-sm btn-secondary" onclick="openGradingModal('${assignmentsEscape(row.assignment_id)}', '${assignmentsEscape(row.student_id)}')">Grade</button></td>
+                <td><button class="btn btn-sm btn-secondary" onclick="openGradingModal('${assignmentsJsId(row.assignment_id)}', '${assignmentsJsId(row.student_id)}')">Grade</button></td>
             </tr>
         `).join('');
     } catch (err) {
@@ -158,15 +218,15 @@ function renderAssignmentsList() {
                 <span class="assignment-status ${a.is_open === false ? 'status-closed' : 'status-active'}">${a.is_open === false ? 'Closed' : 'Active'}</span>
             </div>
             <div class="assignment-meta">
-                <span class="meta-item"> ${assignmentsEscape(a.department)} · Year ${assignmentsEscape(a.year)}</span>
-                <span class="meta-item"> ${assignmentsEscape(a.total_marks)} marks</span>
-                <span class="meta-item"> Due ${assignmentsEscape(formatDeadline(a.deadline))}</span>
-                ${a.counts ? `<span class="meta-item"> ${assignmentsEscape(a.counts.submitted)}/${assignmentsEscape(a.counts.expected)} submitted · ${assignmentsEscape(a.counts.pending)} to grade${a.counts.late ? ` · ${assignmentsEscape(a.counts.late)} late` : ''}</span>` : ''}
+                <span class="meta-item">${assignmentsEscape(a.department)} · Year ${assignmentsEscape(a.year)}</span>
+                <span class="meta-item">${assignmentsEscape(a.total_marks)} marks</span>
+                <span class="meta-item">Due ${assignmentsEscape(formatDeadline(a.deadline))}</span>
+                ${a.counts ? `<span class="meta-item">${assignmentsEscape(a.counts.submitted)}/${assignmentsEscape(a.counts.expected)} submitted · ${assignmentsEscape(a.counts.pending)} to grade${a.counts.late ? ` · ${assignmentsEscape(a.counts.late)} late` : ''}</span>` : ''}
             </div>
             <p style="font-size: 0.875rem; color: var(--text-secondary);">${assignmentsEscape(a.description)}</p>
             <div class="assignment-actions">
-                <button class="btn btn-sm btn-primary" onclick="viewAssignment('${assignmentsEscape(a.id)}')">View Details</button>
-                <button class="btn btn-sm btn-secondary" onclick="openGradingModal('${assignmentsEscape(a.id)}')">Grade</button>
+                <button class="btn btn-sm btn-primary" onclick="viewAssignment('${assignmentsJsId(a.id)}')">View Details</button>
+                <button class="btn btn-sm btn-secondary" onclick="openGradingModal('${assignmentsJsId(a.id)}')">Grade</button>
             </div>
         </div>
     `).join('');
@@ -306,14 +366,34 @@ function showSubmissionPreview(studentId) {
     const preview = document.getElementById('gradeSubmissionPreview');
     if (!group || !preview) return;
     const submission = (gradingContext?.submissions || []).find((s) => String(s.student_id) === String(studentId));
-    const text = submission?.submission_text || (submission?.file_id ? `Attached file: ${submission.file_id}` : '');
+    const text = submission?.submission_text || '';
+    const hasFile = Boolean(submission?.file_id);
     preview.textContent = text;
-    group.style.display = text ? '' : 'none';
+    if (hasFile) {
+        const wrap = document.createElement('div');
+        wrap.style.marginTop = text ? '0.6rem' : '0';
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn btn-sm btn-secondary';
+        btn.textContent = 'Download Attached File';
+        btn.addEventListener('click', () => {
+            if (window.APP && typeof window.APP.downloadWithAuth === 'function') {
+                window.APP.downloadWithAuth(`/api/files/download/${encodeURIComponent(String(submission.file_id))}`, `submission-${submission.file_id}`)
+                    .catch((err) => assignmentsToast('error', err.message || 'Download failed', 'Download'));
+            }
+        });
+        wrap.appendChild(btn);
+        preview.appendChild(wrap);
+    }
+    group.style.display = (text || hasFile) ? '' : 'none';
 }
 
 async function openGradingModal(assignmentId, preselectStudentId) {
+    // The assignment may be absent from the locally loaded list (deep link
+    // from the dashboard, or /mine failed to load). The submissions request
+    // below is still ownership-checked server-side, so do not bail silently;
+    // only the max-marks hint comes from the local copy when it is present.
     const assignment = createdAssignments.find((a) => String(a.id) === String(assignmentId));
-    if (!assignment) return;
 
     gradingContext = { assignmentId, submissions: [] };
 
@@ -322,7 +402,7 @@ async function openGradingModal(assignmentId, preselectStudentId) {
     const feedbackInput = document.getElementById('feedback');
     if (marksInput) {
         marksInput.value = '';
-        marksInput.max = assignment.total_marks || undefined;
+        marksInput.max = assignment?.total_marks || '';
         clearAssignmentFieldError(marksInput);
     }
     if (feedbackInput) feedbackInput.value = '';
@@ -400,8 +480,8 @@ async function handleGradeSubmit(e) {
     gradingContext.studentId = studentSelect.value;
 
     const marksObtained = Number(marksInput.value);
-    if (!Number.isFinite(marksObtained) || marksInput.value === '') {
-        setAssignmentFieldError(marksInput, 'Enter a numeric score');
+    if (!Number.isFinite(marksObtained) || marksInput.value === '' || marksObtained < 0) {
+        setAssignmentFieldError(marksInput, 'Enter a numeric score of 0 or more');
         return;
     }
     const maxMarks = Number(marksInput.max);

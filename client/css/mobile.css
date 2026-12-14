@@ -44,6 +44,10 @@
   padding: 8px 12px;
   border-radius: 0; /* ponytail: was 12px */
   margin: 0 4px;
+  background: transparent;
+  border: none;
+  font: inherit;
+  cursor: pointer;
 }
 
 .mobile-bottom-nav .nav-item .icon {
@@ -128,11 +132,10 @@ body.light-theme .mobile-bottom-nav .nav-item.active {
   justify-content: space-between;
   width: 32px;
   height: 26px;
-  padding: 9px 6px; /* expands hit area to ~44x44 without resizing lines */
+  padding: 9px 6px; /* expands hit area to ~44x44 without resizing lines (a later padding:0 silently shrank it to 32x26) */
   background: transparent;
   border: none;
   cursor: pointer;
-  padding: 0;
   z-index: 1001;
   transition: transform 0.3s ease;
 }
