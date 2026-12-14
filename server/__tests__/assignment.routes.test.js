@@ -127,6 +127,100 @@ describe('assignment routes', () => {
       expect(rows[0].submission_text).toBe('v2');
     });
 
+    test('accepts a file the student uploaded, even while it is still pending approval', async () => {
+      const id = await createAndGetId();
+      // Student uploads land as pending (approved only by an admin); the
+      // assignment client submits the new id straight away, so pending must pass.
+      firebase.__seed('files', 'file-own', { uploaded_by: 'STU1', category: 'assignment', approved: false, status: 'pending' });
+
+      const res = await submit(id, { file_id: 'file-own' });
+
+      expect(res.status).toBe(200);
+      expect(firebase.__all('assignment_submissions')[0]).toMatchObject({ student_id: 'STU1', file_id: 'file-own', status: 'submitted' });
+    });
+
+    test('accepts the student\'s own file whatever its upload category label', async () => {
+      const id = await createAndGetId();
+      // Upload category is a free-form required label (no server enum), so
+      // ownership — not the label — is what is enforced on submit.
+      firebase.__seed('files', 'file-own-note', { uploaded_by: 'STU1', category: 'note', approved: true });
+
+      const res = await submit(id, { file_id: 'file-own-note' });
+
+      expect(res.status).toBe(200);
+      expect(firebase.__all('assignment_submissions')[0].file_id).toBe('file-own-note');
+    });
+
+    test('rejects another student\'s file with 403 and stores nothing', async () => {
+      const id = await createAndGetId();
+      // Approved files are listable by every student (download_url exposes the
+      // id), which is exactly how this id would be known to the attacker.
+      firebase.__seed('files', 'file-other', { uploaded_by: 'STU2', category: 'assignment', approved: true });
+
+      const res = await submit(id, { file_id: 'file-other' });
+
+      expect(res.status).toBe(403);
+      expect(res.body.success).toBe(false);
+      expect(res.body.message).toMatch(/only attach a file that you uploaded/);
+      expect(firebase.__all('assignment_submissions')).toHaveLength(0);
+    });
+
+    test('rejects a file with no recorded uploader with 403', async () => {
+      const id = await createAndGetId();
+      firebase.__seed('files', 'file-anon', { category: 'assignment', approved: true });
+
+      const res = await submit(id, { file_id: 'file-anon' });
+
+      expect(res.status).toBe(403);
+      expect(firebase.__all('assignment_submissions')).toHaveLength(0);
+    });
+
+    test('rejects a nonexistent file_id with 400 and stores nothing', async () => {
+      const id = await createAndGetId();
+
+      const res = await submit(id, { file_id: 'no-such-file' });
+
+      expect(res.status).toBe(400);
+      expect(res.body.success).toBe(false);
+      expect(res.body.message).toMatch(/file_id/);
+      expect(firebase.__all('assignment_submissions')).toHaveLength(0);
+    });
+
+    test('a submission with no file_id still works and stores file_id as null', async () => {
+      const id = await createAndGetId();
+
+      const res = await submit(id, { submission_text: 'text only' });
+
+      expect(res.status).toBe(200);
+      expect(firebase.__all('assignment_submissions')[0]).toMatchObject({ submission_text: 'text only', file_id: null });
+    });
+
+    test('resubmitting (edit path) reusing the student\'s own file works', async () => {
+      const id = await createAndGetId();
+      firebase.__seed('files', 'file-own', { uploaded_by: 'STU1', category: 'assignment', approved: false, status: 'pending' });
+
+      expect((await submit(id, { submission_text: 'v1', file_id: 'file-own' })).status).toBe(200);
+      const res = await submit(id, { submission_text: 'v2', file_id: 'file-own' });
+
+      expect(res.status).toBe(200);
+      const rows = firebase.__all('assignment_submissions');
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ submission_text: 'v2', file_id: 'file-own' });
+    });
+
+    test('the edit path also rejects another student\'s file and keeps the original submission', async () => {
+      const id = await createAndGetId();
+      firebase.__seed('files', 'file-other', { uploaded_by: 'STU2', category: 'assignment', approved: true });
+      expect((await submit(id, { submission_text: 'v1' })).status).toBe(200);
+
+      const res = await submit(id, { submission_text: 'v2', file_id: 'file-other' });
+
+      expect(res.status).toBe(403);
+      const rows = firebase.__all('assignment_submissions');
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ submission_text: 'v1', file_id: null });
+    });
+
     test('refuses submissions to a deadline that has passed unless late work is allowed', async () => {
       firebase.__seed('assignments', 'strict', { title: 'Strict', department: 'CSE', year: 3, deadline: inHours(-1), allow_late: false, is_active: true });
       firebase.__seed('assignments', 'lenient', { title: 'Lenient', department: 'CSE', year: 3, deadline: inHours(-1), allow_late: true, is_active: true });

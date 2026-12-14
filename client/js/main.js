@@ -568,10 +568,31 @@ const API = {
             }
 
             if (!response.ok) {
-                const message = data.message || data.error || 'Request failed';
+                // express-validator 400s carry only errors[] ({msg,path}) with
+                // no message/error field; surface those messages instead of
+                // flattening to 'Request failed', and keep the raw list plus a
+                // first-wins per-field map for pages that render field errors.
+                const validationErrors = Array.isArray(data.errors) ? data.errors : null;
+                const uniqueMessages = validationErrors
+                    ? [...new Set(validationErrors.map((item) => String(item?.msg ?? '')).filter(Boolean))]
+                    : [];
+                const message = data.message || data.error || (uniqueMessages.length ? uniqueMessages.join('; ') : 'Request failed');
                 const error = new Error(message);
                 error.status = response.status;
                 error.data = data;
+
+                if (validationErrors) {
+                    error.errors = validationErrors;
+                    const fieldErrors = {};
+                    validationErrors.forEach((item) => {
+                        const field = item?.path || item?.param;
+                        const msg = String(item?.msg ?? '');
+                        if (field && msg && !Object.prototype.hasOwnProperty.call(fieldErrors, field)) {
+                            fieldErrors[field] = msg;
+                        }
+                    });
+                    error.fieldErrors = fieldErrors;
+                }
 
                 if (response.status === 401 && !authExpiryHandled && !isAuthEndpoint) {
                     handleAuthExpiry();

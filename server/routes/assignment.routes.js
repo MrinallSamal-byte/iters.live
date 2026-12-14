@@ -635,11 +635,31 @@ router.post('/:id/submit', authMiddleware, roleMiddleware('student'), async (req
       });
     }
 
+    // A supplied file_id must name a real file this student uploaded
+    // (`files.uploaded_by`, set from `id || uid` at upload time). File ids are
+    // exposed in notes download URLs, so trusting the client's id verbatim
+    // would let a student attach another student's file to their submission.
+    // Category is deliberately not enforced: the upload handler requires a
+    // free-form label with no enum/default, so ownership is the provenance
+    // guarantee. This runs before both the create and the resubmit branches.
+    let validatedFileId = null;
+    if (file_id) {
+      validatedFileId = String(file_id);
+      const file = isValidDocId(validatedFileId) ? await getRecord('files', validatedFileId) : null;
+      if (!file) {
+        return res.status(400).json({ success: false, message: 'file_id does not match an existing file' });
+      }
+      const actorId = req.user.id || req.user.uid;
+      if (!file.uploaded_by || !actorId || String(file.uploaded_by) !== String(actorId)) {
+        return res.status(403).json({ success: false, message: 'You can only attach a file that you uploaded' });
+      }
+    }
+
     const payload = {
       assignment_id: assignment.id,
       student_id: req.user.id,
       submission_text: submission_text || null,
-      file_id: file_id || null,
+      file_id: validatedFileId,
       submission_answers: normalizeSubmissionAnswers(submission_answers),
       status: 'submitted',
       is_late: late,

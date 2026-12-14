@@ -7,7 +7,8 @@ const {
   getRecord,
   isValidDocId,
   listRecords,
-  setRecord
+  setRecord,
+  updateRecord
 } = require('./firebase-data.service');
 const {
   getPortalSnapshotForUser,
@@ -574,6 +575,10 @@ function toClubItem(item, joined = false) {
     description: item.description || null,
     members: toNumber(item.members || item.member_count, 0),
     events: toNumber(item.events || item.event_count, 0),
+    // Stored records carry these (demo rows, and `established_year` in the
+    // clubs schema); dropping them left the card header / club icon blank.
+    icon: item.icon || null,
+    established: item.established ?? item.established_year ?? null,
     joined
   };
 }
@@ -1973,20 +1978,90 @@ function clubError(statusCode, message) {
  * Without a database (demo mode) memberships live in memory only.
  */
 async function assertClubIsJoinable(clubId) {
-  if (!isFirebaseAdminReady) return;
+  if (!isFirebaseAdminReady) return null;
   if (!isValidDocId(String(clubId))) throw clubError(400, 'Invalid club id');
   const club = await getRecord('clubs', String(clubId));
   if (!club || club.is_active === false) throw clubError(404, 'Club not found');
+  return club;
 }
 
 async function setClubMembership(userId, clubId, isActive) {
-  await assertClubIsJoinable(clubId);
+  const club = await assertClubIsJoinable(clubId);
 
   const membershipId = `${userId}_${clubId}`;
+  const clubIdStr = String(clubId);
+  const countActiveRows = (rows) => (rows || []).filter(
+    (row) => row.is_active !== false && String(row.club_id) === clubIdStr
+  ).length;
+  const listActiveMemberships = () => listRecords('club_memberships', {
+    filters: [{ field: 'club_id', value: clubIdStr }]
+  });
+  // Demo memberships are Map<userId, Set<clubId>>; count sets holding this club.
+  const countDemoActive = () => {
+    const key = toNumber(clubId, 0);
+    let active = 0;
+    for (const memberships of demoClubMemberships.values()) {
+      if (memberships.has(key)) active += 1;
+    }
+    return active;
+  };
+
+  // Self-healing counter: after the membership write, recompute the count
+  // from the actual active memberships on EVERY call -- including idempotent
+  // repeats (delta 0), which write is_active unchanged so the active count,
+  // and therefore the recomputed total, does not move. A failed counter
+  // write therefore heals on the next membership change for the club
+  // (retry included) instead of being lost permanently.
+  // member_count can also include legacy/imported members with no
+  // club_memberships row (seeded and demo counts), so the recompute is
+  // baseline + active rows. Baseline is captured BEFORE the membership
+  // write and persisted on the club: it is the stored counter when the
+  // club has no active rows yet (counter is the only record of those
+  // legacy members), and 0 once rows exist (rows are then authoritative,
+  // so pre-existing drift -- e.g. a counter write lost under the old
+  // delta code -- heals to the pure membership count on the next change).
+  // Persisting baseline first is what lets a retry heal: if the counter
+  // write then fails, the stored baseline is already correct and the next
+  // recompute converges.
+  // Residual race: concurrent first-joins can capture baselines from
+  // different snapshots, and a concurrent recompute can read the membership
+  // list before the other's row lands and write a stale total; the next
+  // membership change for the club recomputes and converges.
+  let baseline = null;
+  let demoClub = null;
+  if (isFirebaseAdminReady) {
+    if (Number.isFinite(Number(club?.member_count_baseline))) {
+      baseline = Number(club.member_count_baseline);
+    } else {
+      const latestClub = (await getRecord('clubs', clubIdStr)) || club;
+      if (Number.isFinite(Number(latestClub?.member_count_baseline))) {
+        baseline = Number(latestClub.member_count_baseline);
+      } else {
+        const activeBefore = countActiveRows(await listActiveMemberships());
+        baseline = activeBefore === 0
+          ? toNumber(latestClub.members || latestClub.member_count, 0)
+          : 0;
+        await updateRecord('clubs', clubIdStr, { member_count_baseline: baseline });
+      }
+    }
+  } else {
+    demoClub = demoClubs.find((item) => String(item.id) === clubIdStr) || null;
+    if (demoClub) {
+      if (Number.isFinite(Number(demoClub.member_count_baseline))) {
+        baseline = Number(demoClub.member_count_baseline);
+      } else {
+        baseline = countDemoActive() === 0
+          ? toNumber(demoClub.members || demoClub.member_count, 0)
+          : 0;
+        demoClub.member_count_baseline = baseline;
+      }
+    }
+  }
+
   try {
     await setRecord('club_memberships', membershipId, {
       user_id: String(userId),
-      club_id: String(clubId),
+      club_id: clubIdStr,
       is_active: isActive
     }, { merge: true });
   } catch (error) {
@@ -1995,6 +2070,24 @@ async function setClubMembership(userId, clubId, isActive) {
     if (isActive) memberships.add(toNumber(clubId, 0));
     else memberships.delete(toNumber(clubId, 0));
   }
+
+  if (!isFirebaseAdminReady) {
+    if (demoClub) {
+      const next = Math.max(0, (baseline || 0) + countDemoActive());
+      demoClub.members = next;
+      demoClub.member_count = next;
+    }
+    return;
+  }
+
+  // Both count spellings are written so neither reader resurrects a stale one.
+  const activeAfter = countActiveRows(await listActiveMemberships());
+  const next = Math.max(0, baseline + activeAfter);
+  await updateRecord('clubs', clubIdStr, {
+    member_count: next,
+    members: next,
+    member_count_baseline: baseline
+  });
 }
 
 async function joinClub(userId, clubId) {

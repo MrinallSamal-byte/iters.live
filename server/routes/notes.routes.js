@@ -190,6 +190,27 @@ router.get('/stats', authMiddleware, async (req, res) => {
   }
 });
 
+// Registered before the parameterized GET /:id routes below so a specific
+// path can never be consumed as a note id (Express matches in order).
+router.get('/favorites/list', authMiddleware, async (req, res) => {
+  try {
+    const favorites = await listRecords('note_favorites', {
+      filters: [{ field: 'user_id', value: req.user.id }],
+      orderBy: [{ field: 'created_at', direction: 'desc' }]
+    });
+    const noteIds = new Set(favorites.map((item) => item.note_id));
+    const notes = await listRecords('notes', {
+      orderBy: [{ field: 'created_at', direction: 'desc' }]
+    });
+
+    const enriched = await enrichNotes(notes.filter((note) => noteIds.has(note.id) && note.status === 'approved'), req.user.id);
+    res.json({ success: true, favorites: enriched });
+  } catch (error) {
+    console.error('Error fetching favorites:', error);
+    res.status(500).json({ success: false, message: 'Failed to fetch favorites' });
+  }
+});
+
 router.get('/:id', authMiddleware, async (req, res) => {
   try {
     const note = await getRecord('notes', req.params.id);
@@ -353,25 +374,6 @@ router.post('/:id/favorite', authMiddleware, async (req, res) => {
   } catch (error) {
     console.error('Error toggling favorite:', error);
     res.status(500).json({ success: false, message: 'Failed to update favorite' });
-  }
-});
-
-router.get('/favorites/list', authMiddleware, async (req, res) => {
-  try {
-    const favorites = await listRecords('note_favorites', {
-      filters: [{ field: 'user_id', value: req.user.id }],
-      orderBy: [{ field: 'created_at', direction: 'desc' }]
-    });
-    const noteIds = new Set(favorites.map((item) => item.note_id));
-    const notes = await listRecords('notes', {
-      orderBy: [{ field: 'created_at', direction: 'desc' }]
-    });
-
-    const enriched = await enrichNotes(notes.filter((note) => noteIds.has(note.id) && note.status === 'approved'), req.user.id);
-    res.json({ success: true, favorites: enriched });
-  } catch (error) {
-    console.error('Error fetching favorites:', error);
-    res.status(500).json({ success: false, message: 'Failed to fetch favorites' });
   }
 });
 

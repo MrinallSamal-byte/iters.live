@@ -118,6 +118,78 @@ describe('uploads and student notes', () => {
     expect(firebase.__all('files')).toHaveLength(0);
   });
 
+  const seedNote = (id, overrides = {}) => firebase.__seed('notes', id, {
+    title: `Note ${id}`,
+    subject: 'Maths',
+    branch: 'CSE',
+    semester: 3,
+    type: 'lecture',
+    description: '',
+    file_path: `${id}.pdf`,
+    file_size: '1.00 MB',
+    uploaded_by: 'TCH1',
+    status: 'approved',
+    created_at: '2025-01-01T00:00:00.000Z',
+    ...overrides
+  });
+
+  test('GET /favorites/list returns the caller\'s approved favorite notes (not a note lookup)', async () => {
+    seedNote('fav-note');
+    seedNote('plain-note');
+    seedNote('pending-note', { status: 'pending', created_at: '2025-01-03T00:00:00.000Z' });
+    firebase.__seed('note_favorites', 'fav1', { note_id: 'fav-note', user_id: 'STU1', created_at: '2025-01-02T00:00:00.000Z' });
+    firebase.__seed('note_favorites', 'fav2', { note_id: 'pending-note', user_id: 'STU1', created_at: '2025-01-02T00:00:00.000Z' });
+    firebase.__seed('note_favorites', 'fav3', { note_id: 'plain-note', user_id: 'STU2', created_at: '2025-01-02T00:00:00.000Z' });
+
+    const res = await api.get('/api/notes/favorites/list', { token: tokens.student });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ success: true });
+    expect(Array.isArray(res.body.favorites)).toBe(true);
+    expect(res.body.favorites.map((note) => note.id)).toEqual(['fav-note']);
+    expect(res.body.favorites[0]).toMatchObject({ title: 'Note fav-note', is_favorited: true });
+    // A shadowed request would be treated as GET /:id with id="favorites"
+    // (404 { note: ... } shape), so the list shape above is the regression check.
+    expect(res.body.note).toBeUndefined();
+  });
+
+  test('GET /:id still returns a real note by id', async () => {
+    seedNote('real-note');
+
+    const res = await api.get('/api/notes/real-note', { token: tokens.student });
+
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+    expect(res.body.note).toMatchObject({ id: 'real-note', title: 'Note real-note' });
+  });
+
+  test('POST /:id/favorite toggles the favorite listed by /favorites/list', async () => {
+    seedNote('toggle-note');
+
+    const added = await api.post('/api/notes/toggle-note/favorite', {}, { token: tokens.student });
+    expect(added.status).toBe(200);
+    expect(added.body).toMatchObject({ success: true, is_favorited: true });
+
+    const listed = await api.get('/api/notes/favorites/list', { token: tokens.student });
+    expect(listed.body.favorites.map((note) => note.id)).toEqual(['toggle-note']);
+
+    const removed = await api.post('/api/notes/toggle-note/favorite', {}, { token: tokens.student });
+    expect(removed.body).toMatchObject({ success: true, is_favorited: false });
+
+    const emptied = await api.get('/api/notes/favorites/list', { token: tokens.student });
+    expect(emptied.body.favorites).toEqual([]);
+  });
+
+  test('GET /stats is not shadowed by GET /:id', async () => {
+    seedNote('stats-note');
+    firebase.__seed('note_favorites', 'fav-stats', { note_id: 'stats-note', user_id: 'STU1', created_at: '2025-01-02T00:00:00.000Z' });
+
+    const res = await api.get('/api/notes/stats', { token: tokens.student });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ success: true, totalNotes: 1, savedNotes: 1 });
+  });
+
   test('"mine=true" lists only the caller\'s own uploads, even beyond other people\'s newer files', async () => {
     firebase.__seed('files', 'mine1', { original_name: 'mine.pdf', uploaded_by: 'TCH1', approved: false, created_at: '2025-01-01T00:00:00.000Z' });
     for (let i = 0; i < 60; i += 1) {
