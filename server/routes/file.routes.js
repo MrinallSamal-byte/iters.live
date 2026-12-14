@@ -396,6 +396,22 @@ router.post('/approve/:id', authMiddleware, roleMiddleware('admin'), async (req,
       });
     }
 
+    // Idempotent approve: a double-click/retry on an already-approved file
+    // returns the original success shape without rewriting the record or
+    // re-running publish/audit/notify/socket side effects. Status is derived
+    // exactly as in toPublicFile so legacy rows without `status` count too.
+    // Opposite-state reversal (rejected -> approved) is intentionally
+    // allowed; concurrent opposite clicks are prevented client-side.
+    // Residual race: two truly concurrent first-time calls can both pass
+    // this read before either writes (handlers have no transaction here).
+    const currentStatus = file.status || (file.approved === true ? 'approved' : 'pending');
+    if (currentStatus === 'approved') {
+      return res.json({
+        success: true,
+        message: 'File approved successfully'
+      });
+    }
+
     await updateRecord('files', fileId, {
       approved: true,
       status: 'approved',

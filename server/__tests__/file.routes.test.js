@@ -186,6 +186,44 @@ describe('file routes', () => {
       expect((await api.post('/api/files/approve/missing', {}, { token: tokens.admin })).status).toBe(404);
     });
 
+    test('approving twice is idempotent: second call succeeds without duplicate audit/notify or a rewrite', async () => {
+      seedFile('p2', { approved: false, uploaded_by: 'STU1', status: 'pending' });
+
+      const first = await api.post('/api/files/approve/p2', {}, { token: tokens.admin });
+      expect(first.status).toBe(200);
+      expect(first.body).toEqual({ success: true, message: 'File approved successfully' });
+      const afterFirst = firebase.__read('files', 'p2');
+
+      const second = await api.post('/api/files/approve/p2', {}, { token: tokens.admin });
+      expect(second.status).toBe(200);
+      expect(second.body).toEqual({ success: true, message: 'File approved successfully' });
+
+      // No side effect ran twice, and the record was not rewritten.
+      expect(firebase.__all('activity_log').filter((e) => e.action === 'file_approve' && e.entity_id === 'p2')).toHaveLength(1);
+      expect(firebase.__all('notifications').filter((n) => n.user_id === 'STU1' && n.title === 'File approved')).toHaveLength(1);
+      expect(firebase.__read('files', 'p2')).toEqual(afterFirst);
+    });
+
+    test('approving an already-approved legacy file (approved=true, no status) is a no-op success', async () => {
+      seedFile('p3', { approved: true, uploaded_by: 'STU1', status: undefined });
+
+      const res = await api.post('/api/files/approve/p3', {}, { token: tokens.admin });
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ success: true, message: 'File approved successfully' });
+      expect(firebase.__all('activity_log').filter((e) => e.action === 'file_approve' && e.entity_id === 'p3')).toHaveLength(0);
+      expect(firebase.__all('notifications').filter((n) => n.user_id === 'STU1' && n.title === 'File approved')).toHaveLength(0);
+    });
+
+    test('approving a rejected file is an intentional reversal and still runs side effects once', async () => {
+      seedFile('p4', { approved: false, uploaded_by: 'STU1', status: 'rejected', rejection_reason: 'old reason' });
+
+      const res = await api.post('/api/files/approve/p4', {}, { token: tokens.admin });
+      expect(res.status).toBe(200);
+      expect(firebase.__read('files', 'p4')).toMatchObject({ approved: true, status: 'approved', rejection_reason: null });
+      expect(firebase.__all('activity_log').filter((e) => e.action === 'file_approve' && e.entity_id === 'p4')).toHaveLength(1);
+      expect(firebase.__all('notifications').filter((n) => n.user_id === 'STU1' && n.title === 'File approved')).toHaveLength(1);
+    });
+
     test('only the owner or an admin can delete, and the stored file is removed', async () => {
       const ownPath = path.join(tmpDir, 'own.pdf');
       fs.writeFileSync(ownPath, 'x');

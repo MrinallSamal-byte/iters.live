@@ -171,6 +171,7 @@ router.put(
   roleMiddleware('teacher', 'admin'),
   [
     param('id').isString().notEmpty(),
+    body('subject_id').optional().isInt({ min: 1 }).withMessage('subject_id is required'),
     body('question_text').optional().isString(),
     body('question_type').optional().isIn(['mcq', 'short_answer', 'essay']),
     body('difficulty').optional().isIn(['easy', 'medium', 'hard']),
@@ -195,6 +196,7 @@ router.put(
       });
       if (typeof req.body.options !== 'undefined') payload.options = req.body.options;
       if (typeof req.body.marks !== 'undefined') payload.marks = toNumber(req.body.marks, existing.marks);
+      if (typeof req.body.subject_id !== 'undefined') payload.subject_id = toNumber(req.body.subject_id, existing.subject_id);
 
       await updateRecord('question_bank', req.params.id, payload);
       res.json({ success: true, message: 'Updated' });

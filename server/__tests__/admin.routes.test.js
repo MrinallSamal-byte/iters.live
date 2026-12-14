@@ -243,6 +243,48 @@ describe('admin routes', () => {
     });
   });
 
+  describe('POST /approvals/:id/reject idempotency', () => {
+    const seedFile = (id, overrides = {}) => firebase.__seed('files', id, {
+      original_name: `${id}.pdf`, category: 'note', uploaded_by: 'STU1',
+      approved: false, status: 'pending', ...overrides
+    });
+    const rejectAudits = (id) => audit('file_reject').filter((e) => e.entity_id === id);
+    const rejectNotifications = () => firebase.__all('notifications')
+      .filter((n) => n.user_id === 'STU1' && n.title === 'File Rejected');
+
+    test('rejecting twice is idempotent: second call succeeds without duplicate audit/notify or a rewrite', async () => {
+      seedFile('r1');
+
+      const first = await api.post('/api/admin/approvals/r1/reject', { reason: 'Blurry scan' }, { token: admin });
+      expect(first.status).toBe(200);
+      expect(first.body).toEqual({ success: true });
+      const afterFirst = firebase.__read('files', 'r1');
+      expect(afterFirst).toMatchObject({ approved: false, status: 'rejected', rejection_reason: 'Blurry scan', reviewed_by: 'ADM1' });
+
+      // A retry (even with a different reason) must not change anything.
+      const second = await api.post('/api/admin/approvals/r1/reject', { reason: 'Changed mind' }, { token: admin });
+      expect(second.status).toBe(200);
+      expect(second.body).toEqual({ success: true });
+
+      expect(rejectAudits('r1')).toHaveLength(1);
+      expect(rejectNotifications()).toHaveLength(1);
+      expect(firebase.__read('files', 'r1')).toEqual(afterFirst);
+
+      expect((await api.post('/api/admin/approvals/missing/reject', { reason: 'x' }, { token: admin })).status).toBe(404);
+    });
+
+    test('rejecting an approved file is an intentional reversal and still runs side effects once', async () => {
+      seedFile('r2', { approved: true, status: 'approved' });
+
+      const res = await api.post('/api/admin/approvals/r2/reject', { reason: 'Policy' }, { token: admin });
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ success: true });
+      expect(firebase.__read('files', 'r2')).toMatchObject({ approved: false, status: 'rejected', rejection_reason: 'Policy' });
+      expect(rejectAudits('r2')).toHaveLength(1);
+      expect(rejectNotifications()).toHaveLength(1);
+    });
+  });
+
   describe('GET /activity-log', () => {
     beforeEach(() => {
       const entries = [

@@ -100,6 +100,30 @@ describe('uploads and student notes', () => {
     expect(firebase.__all('notes')).toHaveLength(1);
   });
 
+  // Every MIME the upload filter allows must map to its real extension.
+  // ppt/pptx/txt/zip used to fall through to ".bin" in getExtensionFromMime.
+  test.each([
+    ['application/pdf', 'notes.pdf', '.pdf'],
+    ['application/msword', 'notes.doc', '.doc'],
+    ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'notes.docx', '.docx'],
+    ['application/vnd.ms-powerpoint', 'slides.ppt', '.ppt'],
+    ['application/vnd.openxmlformats-officedocument.presentationml.presentation', 'slides.pptx', '.pptx'],
+    ['image/jpeg', 'photo.jpg', '.jpg'],
+    ['image/jpg', 'photo.jpg', '.jpg'],
+    ['image/png', 'photo.png', '.png'],
+    ['text/plain', 'readme.txt', '.txt'],
+    ['application/zip', 'archive.zip', '.zip']
+  ])('uploading %s stores the file as %s, not .bin', async (mime, name, ext) => {
+    const res = await upload(tokens.teacher, {}, { name, type: mime, content: 'tiny-content' });
+
+    expect(res.status).toBe(201);
+    const stored = firebase.__all('files');
+    expect(stored).toHaveLength(1);
+    expect(stored[0].mime_type).toBe(mime);
+    expect(path.extname(stored[0].stored_name)).toBe(ext);
+    expect(fs.existsSync(stored[0].file_path)).toBe(true);
+  });
+
   test('material that is not a study note (an assignment file) does not become a note', async () => {
     const fileId = (await upload(tokens.teacher, { category: 'assignment' })).body.data.id;
     await api.post(`/api/files/approve/${fileId}`, {}, { token: tokens.admin });

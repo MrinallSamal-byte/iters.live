@@ -576,6 +576,18 @@ router.post('/approvals/:id/reject', authMiddleware, roleMiddleware('admin'), as
       return res.status(404).json({ success: false, message: 'File not found' });
     }
 
+    // Idempotent reject: a double-click/retry on an already-rejected file
+    // returns the original success shape without rewriting the record
+    // (incl. rejection_reason/reviewed_by/reviewed_at) or re-running
+    // audit/notify side effects. Opposite-state reversal (approved ->
+    // rejected) is intentionally allowed; concurrent opposite clicks are
+    // prevented client-side. Residual race: two truly concurrent
+    // first-time calls can both pass this read before either writes.
+    const currentStatus = file.status || (file.approved === true ? 'approved' : 'pending');
+    if (currentStatus === 'rejected') {
+      return res.json({ success: true });
+    }
+
     const reason = (req.body && req.body.reason) || null;
 
     await updateRecord('files', req.params.id, {
@@ -697,8 +709,62 @@ router.get('/announcements', authMiddleware, roleMiddleware('admin'), async (req
   }
 });
 
+const ANNOUNCEMENT_PRIORITIES = ['urgent', 'normal', 'info'];
+const ANNOUNCEMENT_AUDIENCES = ['all', 'students', 'teachers', 'department'];
+const ANNOUNCEMENT_STATUSES = ['active', 'scheduled', 'archived'];
+
+// Scheduling dates arrive as date-only strings ('2026-08-01') from the admin
+// page or null when unset. Anything else must still parse as a date.
+function parseAnnouncementDate(value) {
+  if (value === null || value === undefined || value === '') return { date: null };
+  if (typeof value !== 'string' || Number.isNaN(Date.parse(value.trim()))) return { error: true };
+  return { date: value.trim() };
+}
+
 router.post('/announcements', authMiddleware, roleMiddleware('admin'), async (req, res, next) => {
   try {
+    // Mirrors the PUT validation below (same messages / 400 shape): POST used
+    // to persist the payload unchecked, so blank titles and bogus enums went
+    // straight to storage.
+    const { title, content } = req.body || {};
+
+    if (!title || !String(title).trim()) {
+      return res.status(400).json({ success: false, message: 'title is required' });
+    }
+
+    if (!content || !String(content).trim()) {
+      return res.status(400).json({ success: false, message: 'content is required' });
+    }
+
+    const priority = req.body.priority || 'normal';
+    if (!ANNOUNCEMENT_PRIORITIES.includes(priority)) {
+      return res.status(400).json({ success: false, message: 'Priority must be one of urgent, normal, info' });
+    }
+
+    const targetAudience = req.body.target_audience || 'all';
+    if (!ANNOUNCEMENT_AUDIENCES.includes(targetAudience)) {
+      return res.status(400).json({ success: false, message: 'Target audience must be one of all, students, teachers, department' });
+    }
+
+    const status = req.body.status || 'active';
+    if (!ANNOUNCEMENT_STATUSES.includes(status)) {
+      return res.status(400).json({ success: false, message: 'Status must be one of active, scheduled, archived' });
+    }
+
+    const parsedStart = parseAnnouncementDate(req.body.start_date);
+    if (parsedStart.error) {
+      return res.status(400).json({ success: false, message: 'start_date must be a valid date' });
+    }
+
+    const parsedEnd = parseAnnouncementDate(req.body.end_date);
+    if (parsedEnd.error) {
+      return res.status(400).json({ success: false, message: 'end_date must be a valid date' });
+    }
+
+    if (parsedStart.date && parsedEnd.date && Date.parse(parsedEnd.date) < Date.parse(parsedStart.date)) {
+      return res.status(400).json({ success: false, message: 'end_date must be on or after start_date' });
+    }
+
     const data = await parityService.createAnnouncement(req.body, req.user);
 
     await recordAudit(req, {
@@ -752,8 +818,49 @@ router.put('/announcements/:id', authMiddleware, roleMiddleware('admin'), async 
     }
 
     const targetAudience = req.body.target_audience || 'all';
-    if (!['all', 'students', 'teachers', 'department'].includes(targetAudience)) {
+    if (!ANNOUNCEMENT_AUDIENCES.includes(targetAudience)) {
       return res.status(400).json({ success: false, message: 'Target audience must be one of all, students, teachers, department' });
+    }
+
+    if (req.body.status && !ANNOUNCEMENT_STATUSES.includes(req.body.status)) {
+      return res.status(400).json({ success: false, message: 'Status must be one of active, scheduled, archived' });
+    }
+
+    // Dates were dropped on update before: only a key actually present in the
+    // body replaces the stored value, so partial updates keep the schedule.
+    const hasStartDate = Object.prototype.hasOwnProperty.call(req.body, 'start_date');
+    const hasEndDate = Object.prototype.hasOwnProperty.call(req.body, 'end_date');
+    const parsedStart = hasStartDate ? parseAnnouncementDate(req.body.start_date) : { date: announcement.start_date || null };
+    const parsedEnd = hasEndDate
+      ? parseAnnouncementDate(req.body.end_date)
+      : { date: announcement.end_date || announcement.expires_at || null };
+
+    if (parsedStart.error) {
+      return res.status(400).json({ success: false, message: 'start_date must be a valid date' });
+    }
+
+    if (parsedEnd.error) {
+      return res.status(400).json({ success: false, message: 'end_date must be a valid date' });
+    }
+
+    const startDate = parsedStart.date;
+    const endDate = parsedEnd.date;
+
+    if (startDate && endDate
+      && Number.isFinite(Date.parse(startDate)) && Number.isFinite(Date.parse(endDate))
+      && Date.parse(endDate) < Date.parse(startDate)) {
+      return res.status(400).json({ success: false, message: 'end_date must be on or after start_date' });
+    }
+
+    let status = req.body.status
+      || (ANNOUNCEMENT_STATUSES.includes(announcement.status) ? announcement.status : 'active');
+    // A future start reads as 'scheduled' (the admin status filter value)
+    // unless the announcement was explicitly archived; a 'scheduled' with no
+    // future start (passed or cleared) falls back to 'active'.
+    if (status !== 'archived') {
+      const startMs = startDate ? Date.parse(startDate) : NaN;
+      if (Number.isFinite(startMs) && startMs > Date.now()) status = 'scheduled';
+      else if (status === 'scheduled') status = 'active';
     }
 
     const updates = {
@@ -765,7 +872,10 @@ router.put('/announcements/:id', authMiddleware, roleMiddleware('admin'), async 
       department: req.body.department || null,
       is_pinned: Boolean(req.body.pinned),
       pinned: Boolean(req.body.pinned),
-      status: req.body.status || announcement.status || 'active',
+      status,
+      start_date: startDate,
+      end_date: endDate,
+      expires_at: endDate,
       updated_at: new Date().toISOString()
     };
 

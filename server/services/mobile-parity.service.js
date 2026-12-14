@@ -553,13 +553,30 @@ function toDocumentItem(item, fallbackType = 'file') {
 }
 
 function toAnnouncementItem(item) {
+  const startDate = item.start_date || null;
+  const endDate = item.end_date || item.expires_at || null;
+  let status = item.status || 'active';
+  // Scheduling is derived on read as well as persisted on write: a future
+  // start_date reads as 'scheduled' (the admin status-filter value) unless
+  // the record was explicitly archived. A stored 'scheduled' is only
+  // meaningful with a future start, so once the start has passed (or was
+  // cleared) it falls back to 'active'. Records with any other stored status
+  // and no dates keep it exactly as before.
+  if (status !== 'archived') {
+    const startMs = startDate ? Date.parse(startDate) : NaN;
+    if (Number.isFinite(startMs) && startMs > Date.now()) status = 'scheduled';
+    else if (status === 'scheduled') status = 'active';
+  }
   return {
     id: toId(item.id, `announcement-${Date.now()}`),
     title: item.title || 'Announcement',
     content: item.content || item.body || '',
     priority: item.priority || 'normal',
     target_audience: item.target_audience || 'all',
-    status: item.status || 'active',
+    status,
+    start_date: startDate,
+    end_date: endDate,
+    expires_at: item.expires_at || endDate,
     pinned: Boolean(item.pinned ?? item.is_pinned),
     created_by: item.created_by || null,
     created_at: item.created_at || new Date().toISOString(),
@@ -1101,21 +1118,76 @@ async function getAnnouncements() {
 }
 
 async function createAnnouncement(payload, user) {
-  const pinned = Boolean(payload.pinned);
+  // Same validation the admin PUT applies (the admin POST route checks it
+  // first; this keeps the mobile POST honest too). A 400 here surfaces through
+  // the routes' error handler as { success: false, message }.
+  const fail = (message) => {
+    const error = new Error(message);
+    error.statusCode = 400;
+    throw error;
+  };
+  const body = payload || {};
+  const title = body.title == null ? '' : String(body.title).trim();
+  if (!title) fail('title is required');
+  const content = body.content == null ? '' : String(body.content).trim();
+  if (!content) fail('content is required');
+
+  const priority = body.priority || 'normal';
+  if (!['urgent', 'normal', 'info'].includes(priority)) {
+    fail('Priority must be one of urgent, normal, info');
+  }
+
+  const targetAudience = body.target_audience || 'all';
+  if (!['all', 'students', 'teachers', 'department'].includes(targetAudience)) {
+    fail('Target audience must be one of all, students, teachers, department');
+  }
+
+  let status = body.status || 'active';
+  if (!['active', 'scheduled', 'archived'].includes(status)) {
+    fail('Status must be one of active, scheduled, archived');
+  }
+
+  const parseDate = (value, field) => {
+    if (value === null || value === undefined || value === '') return null;
+    if (typeof value !== 'string' || Number.isNaN(Date.parse(value.trim()))) {
+      fail(`${field} must be a valid date`);
+    }
+    return value.trim();
+  };
+  const startDate = parseDate(body.start_date, 'start_date');
+  const endDate = parseDate(body.end_date, 'end_date');
+  if (startDate && endDate && Date.parse(endDate) < Date.parse(startDate)) {
+    fail('end_date must be on or after start_date');
+  }
+
+  // A future start is persisted as 'scheduled' so the admin status filter
+  // matches immediately; an explicit 'archived' is never overridden, and a
+  // 'scheduled' without a future start falls back to 'active' (see
+  // toAnnouncementItem).
+  if (status !== 'archived') {
+    const startMs = startDate ? Date.parse(startDate) : NaN;
+    if (Number.isFinite(startMs) && startMs > Date.now()) status = 'scheduled';
+    else if (status === 'scheduled') status = 'active';
+  }
+
+  const pinned = Boolean(body.pinned);
   // The stored document must not carry an `id` of its own: createRecord stores the
   // payload's id over the real document id, after which the announcement could
   // never be found again by PUT / DELETE.
   const stored = {
-    title: payload.title,
-    content: payload.content,
-    priority: payload.priority || 'normal',
-    target_audience: payload.target_audience || 'all',
-    department: payload.department || null,
-    target_department: payload.department || null,
-    status: payload.status || 'active',
+    title,
+    content,
+    priority,
+    target_audience: targetAudience,
+    department: body.department || null,
+    target_department: body.department || null,
+    status,
+    start_date: startDate,
+    end_date: endDate,
+    expires_at: endDate,
     pinned,
     is_pinned: pinned,
-    created_by: user.name || 'Admin',
+    created_by: (user && user.name) || 'Admin',
     created_at: new Date().toISOString()
   };
 
