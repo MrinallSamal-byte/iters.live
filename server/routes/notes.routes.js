@@ -301,6 +301,10 @@ router.get('/:id/download', authMiddleware, async (req, res) => {
     });
 
     // res.download bypasses the index.js send-time Cache-Control wrapper.
+    // Same hardening as the inline view and /api/files/download: never let a
+    // browser sniff uploaded bytes as HTML/script.
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:");
     res.setHeader('Cache-Control', 'private, no-store');
     res.download(filePath, noteDownloadFilename(note));
   } catch (error) {

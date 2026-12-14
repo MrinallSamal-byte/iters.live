@@ -150,6 +150,7 @@ const createPayment = async (req, res) => {
         const semKey = claimSemesterKey(semesterText);
         const catKey = claimCategoryKey(category);
         const amountPaise = Math.round(parsedAmount * 100);
+        const claimId = compositeDocId('payclaim', String(userId), semKey, catKey, amountPaise);
         await enqueuePayment(`${userId}\u0000${semKey}\u0000${catKey}\u0000${amountPaise}`, async () => {
             const sameAsBefore = await listRecords('payments', {
                 filters: [
@@ -159,13 +160,24 @@ const createPayment = async (req, res) => {
                 ]
             });
             const cutoff = Date.now() - DUPLICATE_WINDOW_MS;
-            const duplicate = sameAsBefore.find((record) => {
+            let duplicate = sameAsBefore.find((record) => {
                 const created = record.createdAt;
                 const millis = created && typeof created.toDate === 'function' ? created.toDate().getTime() : Date.parse(created);
                 if (!Number.isFinite(millis) || millis < cutoff) return false;
                 // Legacy records with no semester stay a conservative match.
                 return !record.semester || claimSemesterKey(record.semester) === semKey;
             });
+            if (duplicate) {
+                // A stored claim is authoritative for the duplicate window
+                // (the transaction below re-checks it): bypass the legacy
+                // createdAt lookback only when a claim exists and has
+                // expired. With no claim (pre-claim legacy record) the
+                // lookback stays conservative and still blocks.
+                const claim = await getRecord('payment_claims', claimId);
+                if (claim && !(Date.parse(claim.expiresAt) > Date.now())) {
+                    duplicate = null;
+                }
+            }
             if (duplicate) {
                 return res.status(409).json({
                     success: false,
@@ -210,7 +222,6 @@ const createPayment = async (req, res) => {
             // retry writes identical data; res.* runs only after commit. On
             // transaction failure the outer catch fails closed with the
             // existing 500 — never fall back to a non-transactional insert.
-            const claimId = compositeDocId('payclaim', String(userId), semKey, catKey, amountPaise);
             const claimExpiresAt = new Date(Date.now() + DUPLICATE_WINDOW_MS).toISOString();
             const outcome = await runTransaction(async (tx) => {
                 const claim = await tx.get('payment_claims', claimId);
@@ -267,7 +278,10 @@ const createPayment = async (req, res) => {
 const getPaymentHistory = async (req, res) => {
     try {
         const userId = req.user.id;
-        const { page = 1, limit = 20, status, category } = req.query;
+        const { page = 1, limit, pageSize, status, category } = req.query;
+        // `limit` is the documented param; `pageSize` (?page&pageSize) is
+        // honoured as an alias when limit is absent.
+        const requestedLimit = limit !== undefined ? limit : pageSize;
 
         const filters = [{ field: 'userId', value: userId }];
         if (status) {
@@ -284,7 +298,7 @@ const getPaymentHistory = async (req, res) => {
         const total = allPayments.length;
 
         const pageNum = Math.max(1, parseInt(page, 10) || 1);
-        const limitNum = Math.max(1, Math.min(100, parseInt(limit, 10) || 10));
+        const limitNum = Math.max(1, Math.min(100, parseInt(requestedLimit, 10) || 20));
         const offset = (pageNum - 1) * limitNum;
 
         if (offset >= total) {

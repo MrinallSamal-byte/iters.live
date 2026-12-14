@@ -52,10 +52,18 @@ const DUMMY_PASSWORD_HASH = bcrypt.hashSync('timing-equalisation-only', BCRYPT_C
 function sendValidationErrors(req, res) {
   const errors = validationResult(req);
   if (errors.isEmpty()) return false;
+  // express-validator echoes the submitted value in each error detail.
+  // Never send a credential field back to the client, even the caller's own.
+  const details = errors.array().map((error) => {
+    if (error.path !== 'password') return error;
+    const detail = { ...error };
+    delete detail.value;
+    return detail;
+  });
   res.status(400).json({
     success: false,
-    message: errors.array()[0].msg || 'Invalid request',
-    errors: errors.array()
+    message: details[0].msg || 'Invalid request',
+    errors: details
   });
   return true;
 }
@@ -458,6 +466,19 @@ async function isEmailInUse(email) {
 }
 
 /**
+ * Whether any account already carries this registration number as a stored
+ * field. The document create() in the register handlers only refuses a
+ * second account whose *document id* is the registration number (password
+ * accounts). Google-created accounts are stored under their Firebase uid
+ * and carry the registration number as a field instead, so create() alone
+ * would let a password registration claim the same number a second time.
+ */
+async function isRegistrationNumberInUse(registrationNumber) {
+  const existing = await db.collection('users').where('registration_number', '==', registrationNumber).limit(1).get();
+  return !existing.empty;
+}
+
+/**
  * POST /api/auth/register-student
  * Register a new student
  */
@@ -522,6 +543,10 @@ router.post('/register-student', registerLimiter, [
 
     if (await isEmailInUse(email)) {
       return res.status(409).json({ success: false, message: 'An account with this email already exists' });
+    }
+
+    if (await isRegistrationNumberInUse(registration_number)) {
+      return res.status(409).json({ success: false, message: 'User already exists' });
     }
 
     const hashedPassword = await bcrypt.hash(password, BCRYPT_COST);
@@ -634,6 +659,10 @@ router.post('/register-teacher', registerLimiter, [
 
     if (await isEmailInUse(email)) {
       return res.status(409).json({ success: false, message: 'An account with this email already exists' });
+    }
+
+    if (await isRegistrationNumberInUse(registration_number)) {
+      return res.status(409).json({ success: false, message: 'User already exists' });
     }
 
     const newUser = {

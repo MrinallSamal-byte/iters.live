@@ -653,6 +653,10 @@ router.post('/:id/submit', authMiddleware, roleMiddleware('student'), async (req
       if (!file.uploaded_by || !actorId || String(file.uploaded_by) !== String(actorId)) {
         return res.status(403).json({ success: false, message: 'You can only attach a file that you uploaded' });
       }
+    } else if (existing && file_id === undefined) {
+      // A text-only edit omits file_id; keep the file already attached instead
+      // of silently detaching it. An explicit null still clears the attachment.
+      validatedFileId = existing.file_id || null;
     }
 
     const payload = {
