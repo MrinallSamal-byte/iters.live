@@ -25,13 +25,30 @@
         'than', 'that', 'the', 'their', 'them', 'then', 'there', 'these', 'they',
         'this', 'those', 'through', 'to', 'under', 'using', 'very', 'was', 'we',
         'were', 'what', 'when', 'where', 'which', 'while', 'who', 'will', 'with',
-        'would', 'you', 'your'
+        'would', 'you', 'your',
+        // Common function words in French/German/Spanish notes, so cloze
+        // does not blank glue words ("les", "die") as if they were terms.
+        'les', 'des', 'aux', 'est', 'une', 'sont', 'par', 'pour', 'avec',
+        'dans', 'sur', 'qui', 'que', 'der', 'die', 'das', 'und', 'ist',
+        'ein', 'eine', 'mit', 'von', 'den', 'dem', 'sind', 'durch', 'für',
+        'vers', 'unes', 'chez', 'grâce', 'los', 'las',
+        'una', 'unos', 'unas', 'del', 'por', 'para', 'con', 'son'
     ]);
 
     const PRONOUN_SUBJECTS = new Set([
         'it', 'this', 'that', 'these', 'those', 'they', 'he', 'she', 'we', 'there',
         'however', 'therefore', 'thus', 'hence', 'moreover', 'furthermore'
     ]);
+
+    // Quantifier-led subjects ("One of these processes is...", "Many plants
+    // are...") do not name a specific term, so "What is One...?" cards are
+    // nonsense; treat them like pronoun subjects for definition purposes.
+    const QUANTIFIER_SUBJECTS = new Set([
+        'one', 'some', 'any', 'each', 'every', 'all', 'many', 'most', 'few',
+        'several', 'both', 'none', 'no'
+    ]);
+
+    const NEGATED_ANSWER_STARTERS = new Set(['not', 'never', 'no', 'none']);
 
     const DEFAULT_TYPES = ['define', 'explain', 'cloze'];
     const TYPE_ALIASES = {
@@ -50,18 +67,82 @@
         blank: 'cloze'
     };
 
+    // Linear-time tag scan replacing the script/style and generic-tag
+    // regexes (both quadratic on unclosed "<script " runs with no ">").
+    // A script/style opening tag consumes through its matching close tag
+    // (positions precomputed, monotonic pointer); every other "<...>"
+    // span is dropped, matching the previous /<[^>]*>/ pass. An
+    // unterminated "<x" with no ">" is kept as text, as before.
+    function stripTagSpans(value) {
+        const lower = value.toLowerCase();
+        const closings = { script: [], style: [] };
+        ['script', 'style'].forEach((tag) => {
+            const needle = '</' + tag;
+            let from = 0;
+            for (;;) {
+                const at = lower.indexOf(needle, from);
+                if (at === -1) break;
+                closings[tag].push(at);
+                from = at + needle.length;
+            }
+        });
+        const pointers = { script: 0, style: 0 };
+        let result = '';
+        let cursor = 0;
+        while (cursor < value.length) {
+            const lt = value.indexOf('<', cursor);
+            if (lt === -1) {
+                result += value.slice(cursor);
+                break;
+            }
+            const gt = value.indexOf('>', lt + 1);
+            if (gt === -1) {
+                result += value.slice(cursor);
+                break;
+            }
+            const tagMatch = value.slice(lt, gt + 1).match(/^<\s*(\/?)\s*(script|style)(?![\w-])/i);
+            result += value.slice(cursor, lt) + ' ';
+            if (tagMatch && !tagMatch[1]) {
+                const name = tagMatch[2].toLowerCase();
+                while (pointers[name] < closings[name].length && closings[name][pointers[name]] < lt) {
+                    pointers[name] += 1;
+                }
+                if (pointers[name] < closings[name].length) {
+                    const closeGt = value.indexOf('>', closings[name][pointers[name]]);
+                    pointers[name] += 1;
+                    cursor = closeGt === -1 ? value.length : closeGt + 1;
+                    continue;
+                }
+            } else if (tagMatch && tagMatch[1]) {
+                const name = tagMatch[2].toLowerCase();
+                while (pointers[name] < closings[name].length && closings[name][pointers[name]] <= lt) {
+                    pointers[name] += 1;
+                }
+            }
+            cursor = gt + 1;
+        }
+        return result;
+    }
+
     function cleanPlainText(text) {
         if (typeof text !== 'string') return '';
         let cleaned = text.split(String.fromCharCode(160)).join(' ');
+        // Fenced code blocks are not prose: drop them (and any unclosed
+        // fence running to end of input) instead of mining code lines for
+        // cloze blanks. Inline code spans still pass through as text.
         cleaned = cleaned
-            .replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, ' ')
-            .replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, ' ')
-            .replace(/<[^>]*>/g, ' ');
+            .replace(/```[\s\S]*?```/g, ' ')
+            .replace(/~~~[\s\S]*?~~~/g, ' ')
+            .replace(/```[\s\S]*$/, ' ')
+            .replace(/~~~[\s\S]*$/, ' ');
+        cleaned = stripTagSpans(cleaned);
         let result = '';
         for (let i = 0; i < cleaned.length; i += 1) {
             const code = cleaned.charCodeAt(i);
             const isAllowedControl = code === 9 || code === 10 || code === 13;
-            result += (code < 32 && !isAllowedControl) || code === 127 ? ' ' : cleaned.charAt(i);
+            // U+E000 is the sentence-splitter placeholder below; a literal
+            // one in the notes must not survive to be rewritten as ".".
+            result += (code < 32 && !isAllowedControl) || code === 127 || code === 0xe000 ? ' ' : cleaned.charAt(i);
         }
         return result;
     }
@@ -75,15 +156,18 @@
     }
 
     function normalizeKey(text) {
-        return text.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+        // Unicode-aware: an ASCII-only key collapsed every non-Latin
+        // sentence ("光合作用は…", "photosynthèse…") to empty/garbled keys,
+        // silently dropping those sentences from extraction altogether.
+        return text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
     }
 
     function tokenizeWords(sentence) {
-        return sentence.match(/[A-Za-z0-9][A-Za-z0-9'-]*/g) || [];
+        return sentence.match(/[\p{L}\p{N}][\p{L}\p{N}'-]*/gu) || [];
     }
 
     function stripTerminalPunctuation(text) {
-        return text.replace(/[.!?]+["')\]]*\s*$/, '').trim();
+        return text.replace(/[.!?\u3002\uff01\uff1f]+["')\]]*\s*$/, '').trim();
     }
 
     // --- Sentence extraction -------------------------------------------------
@@ -99,7 +183,16 @@
         }
 
         lines.forEach((rawLine) => {
-            let line = rawLine.trim().replace(/^#{1,6}\s+/, '');
+            const headingMatch = rawLine.trim().match(/^#{1,6}\s+(.*)$/);
+            if (headingMatch) {
+                // A heading is its own segment: gluing it onto the next
+                // line produced sentences like "Photosynthesis
+                // Photosynthesis is the process..." with a doubled subject.
+                flush();
+                if (headingMatch[1].trim()) segments.push(headingMatch[1].trim());
+                return;
+            }
+            let line = rawLine.trim();
             let isListItem = false;
             const listMatch = line.match(/^(?:[-*•]\s+|\d+[.)]\s+)(.*)$/);
             if (listMatch) {
@@ -116,7 +209,7 @@
                 return;
             }
             buffer = buffer ? `${buffer} ${line}` : line;
-            if (/[.!?;]$/.test(line)) flush();
+            if (/[.!?;\u3002\uff01\uff1f]$/.test(line)) flush();
         });
         flush();
         return segments;
@@ -125,13 +218,23 @@
     function splitSegment(segment) {
         const DOT = String.fromCharCode(0xe000);
         const protectedText = segment
-            .replace(/(\d)\.(\d)/g, `$1${DOT}$2`)
+            // Whole digit/dot sequences ("3.14", "1.2.3", "192.168.0.1"):
+            // a single (\d)\.(\d) pass leaves every second dot exposed.
+            .replace(/(\d+(?:\.\d+)+)/g, (match) => match.replace(/\./g, DOT))
+            // Ellipsis continuing into a lowercase word is not a boundary.
+            .replace(/(\.\.\.)(?=\s*\p{Ll})/gu, (match) => match.replace(/\./g, DOT))
+            // Dotted acronyms (U.S.A.) and spaced initials (J. R. R. Tolkien).
+            .replace(/\b(?:[A-Za-z]\.){2,}/g, (match) => match.replace(/\./g, DOT))
+            .replace(/(\b[A-Z])\.(?=\s+(?!The\b|A\b|An\b|It\b|He\b|She\b|They\b|We\b|This\b|That\b|These\b|Those\b|In\b|On\b|At\b|As\b|But\b|And\b|Or\b|When\b)[A-Z])/g, `$1${DOT}`)
             .replace(/\be\.g\./gi, `e${DOT}g${DOT}`)
             .replace(/\bi\.e\./gi, `i${DOT}e${DOT}`)
-            .replace(/\betc\./gi, `etc${DOT}`)
+            // "etc." only mid-sentence; sentence-final "etc. Then..." must
+            // close. No /i flag (it would fold \p{Ll} onto uppercase).
+            .replace(/\b(?:etc|Etc|ETC)\.(?=\s*[,;:)\]]|\s+\p{Ll})/gu, (match) => match.replace(/\./g, DOT))
+            .replace(/\bet al\./gi, `et al${DOT}`)
             .replace(/\bvs\./gi, `vs${DOT}`)
-            .replace(/\b(Dr|Mr|Mrs|Ms|Prof)\./g, `$1${DOT}`);
-        const parts = protectedText.match(/[^.!?]+[.!?]+["')\]]*|[^.!?]+$/g) || [];
+            .replace(/\b(Dr|Mr|Mrs|Ms|Prof|Sr|Jr|St|Fig)\./gi, `$1${DOT}`);
+        const parts = protectedText.match(/[^.!?\u3002\uff01\uff1f]+[.!?\u3002\uff01\uff1f]+["')\]]*|[^.!?\u3002\uff01\uff1f]+$/g) || [];
         return parts
             .map((part) => normalizeSpace(part.split(DOT).join('.')))
             .filter(Boolean);
@@ -161,7 +264,7 @@
 
     function keyTermOf(token) {
         const core = token.toLowerCase().replace(/^'+|'+$/g, '').replace(/'$/, '');
-        if (!/^[a-z][a-z'-]*$/.test(core)) return null;
+        if (!/^[\p{L}][\p{L}'-]*$/u.test(core)) return null;
         if (core.length < 3 || STOPWORDS.has(core)) return null;
         return core;
     }
@@ -207,6 +310,21 @@
         return trimmed;
     }
 
+    function isWeakSubject(words) {
+        if (!words.length) return true;
+        const first = words[0].toLowerCase();
+        return PRONOUN_SUBJECTS.has(first) || QUANTIFIER_SUBJECTS.has(first);
+    }
+
+    // "X is not Y" / "X is never Y" is a denial, not a definition: turning
+    // it into "What is X?" -> "not Y" teaches the opposite of the note.
+    function startsWithNegation(answer) {
+        const words = tokenizeWords(answer);
+        if (!words.length) return false;
+        const first = words[0].toLowerCase();
+        return NEGATED_ANSWER_STARTERS.has(first) || /n't$/i.test(words[0]);
+    }
+
     function parseDefinition(sentence) {
         const core = stripTerminalPunctuation(sentence);
 
@@ -217,7 +335,8 @@
             const termWords = tokenizeWords(term);
             if (termWords.length >= 1 && termWords.length <= 7
                 && tokenizeWords(answer).length >= 2
-                && !PRONOUN_SUBJECTS.has(termWords[0].toLowerCase())) {
+                && !isWeakSubject(termWords)
+                && !startsWithNegation(answer)) {
                 return { term, answer, verb: 'is', bonus: 12 };
             }
         }
@@ -229,7 +348,8 @@
             const termWords = tokenizeWords(term);
             if (termWords.length >= 1 && termWords.length <= 6
                 && tokenizeWords(answer).length >= 3
-                && !PRONOUN_SUBJECTS.has(termWords[0].toLowerCase())) {
+                && !isWeakSubject(termWords)
+                && !startsWithNegation(answer)) {
                 return { term, answer, verb: 'is', bonus: 11 };
             }
         }
@@ -243,10 +363,12 @@
         const verb = copulaMatch[2].replace(/\s+/g, ' ').toLowerCase();
         let answer = copulaMatch[3].trim();
         const subjectWords = tokenizeWords(subject);
+        if (startsWithNegation(answer)) return null;
 
         // Reversed form: "The long process ... is known as photosynthesis."
         const knownAsAnswer = answer.match(/^known\s+as\s+(.+)$/i);
-        if ((verb === 'is' || verb === 'are') && knownAsAnswer && subjectWords.length > 7) {
+        if ((verb === 'is' || verb === 'are') && knownAsAnswer && subjectWords.length > 7
+            && !isWeakSubject(subjectWords)) {
             const term = knownAsAnswer[1].trim();
             if (tokenizeWords(term).length >= 1 && tokenizeWords(term).length <= 7) {
                 return { term, answer: subject, verb: 'known as', bonus: 10 };
@@ -254,7 +376,7 @@
         }
 
         if (subjectWords.length < 1 || subjectWords.length > 7) return null;
-        if (PRONOUN_SUBJECTS.has(subjectWords[0].toLowerCase())) return null;
+        if (isWeakSubject(subjectWords)) return null;
         if (/^\d+$/.test(subjectWords[0])) return null;
         if (tokenizeWords(answer).length < 2) return null;
 
@@ -276,7 +398,7 @@
         else if (wordCount > 45) score -= 2;
 
         const capitalizedBonus = Math.min(
-            tokenizeWords(sentence).slice(1).filter((token) => /^[A-Z]/.test(token)).length,
+            tokenizeWords(sentence).slice(1).filter((token) => /^\p{Lu}/u.test(token)).length,
             2
         );
         score += capitalizedBonus;
@@ -375,7 +497,7 @@
     // --- Formatting ----------------------------------------------------------
 
     function normalizeLimit(value, fallback) {
-        if (value === undefined || value === null) return fallback;
+        if (typeof value === 'boolean' || value === undefined || value === null) return fallback;
         const numeric = Number(value);
         if (Number.isNaN(numeric)) return fallback;
         if (!Number.isFinite(numeric)) return HARD_LIMIT;
@@ -389,8 +511,47 @@
 
     function blankPhrase(sentence, phrase) {
         if (!phrase) return sentence;
-        const pattern = new RegExp(`\\b${escapeRegExp(phrase)}\\b`, 'i');
-        return sentence.replace(pattern, BLANK);
+        // Blank every occurrence: replacing only the first left later
+        // occurrences of the answer sitting visibly in the question
+        // ("Leaves for _____ absorb ... during photosynthesis?"). Done
+        // with a manual scan rather than \b...\b: JS word boundaries are
+        // ASCII-only, so a term ending in "é" (gravité) never matched and
+        // the cloze card silently vanished.
+        const needle = phrase.toLowerCase();
+        const haystack = sentence.toLowerCase();
+        if (haystack.length !== sentence.length || needle.length !== phrase.length) {
+            // Case folding changed lengths (e.g. İ): indexes would drift,
+            // so fall back to the ASCII-boundary regex for this phrase.
+            const pattern = new RegExp(`\\b${escapeRegExp(phrase)}\\b`, 'gi');
+            return sentence.replace(pattern, BLANK);
+        }
+        let result = '';
+        let cursor = 0;
+        let blanked = false;
+        for (;;) {
+            const at = haystack.indexOf(needle, cursor);
+            if (at === -1) break;
+            const before = at > 0 ? sentence.charAt(at - 1) : '';
+            const after = sentence.charAt(at + needle.length);
+            const beforeIsWord = before !== '' && /[\p{L}\p{N}]/u.test(before);
+            const afterIsWord = after !== '' && /[\p{L}\p{N}]/u.test(after);
+            if (!beforeIsWord && !afterIsWord) {
+                result += sentence.slice(cursor, at) + BLANK;
+                blanked = true;
+                cursor = at + needle.length;
+            } else {
+                result += sentence.slice(cursor, at + needle.length);
+                cursor = at + needle.length;
+            }
+        }
+        if (!blanked) return sentence;
+        return result + sentence.slice(cursor);
+    }
+
+    // "The water cycle" and "Water cycle" are the same defined term;
+    // canonicalize the leading article away for duplicate detection.
+    function canonicalTermKey(term) {
+        return normalizeKey(term).replace(/^(?:the|a|an)\s+/, '');
     }
 
     function makeFlashcard(candidate) {
@@ -428,13 +589,30 @@
 
         const cards = [];
         const seenQuestions = new Set();
+        // Separate namespaces on purpose: a definition card for a term and
+        // a cloze card blanking the same word in another sentence are
+        // different teaching prompts, but two definition cards (or two
+        // cloze cards with the same blanked answer) are duplicates.
+        const seenDefinitionTerms = new Set();
+        const seenClozeAnswers = new Set();
         const candidates = prepareCandidates(text, opts);
         for (const candidate of candidates) {
+            let definitionKey = null;
+            let clozeAnswerKey = null;
+            if (candidate.definition) {
+                definitionKey = canonicalTermKey(candidate.definition.term);
+                if (!definitionKey || seenDefinitionTerms.has(definitionKey)) continue;
+            } else if (candidate.keyTerm) {
+                clozeAnswerKey = normalizeKey(candidate.keyTerm.term);
+                if (seenClozeAnswers.has(clozeAnswerKey)) continue;
+            }
             const card = makeFlashcard(candidate);
             if (!card) continue;
             const key = normalizeKey(card.question);
             if (seenQuestions.has(key)) continue;
             seenQuestions.add(key);
+            if (definitionKey) seenDefinitionTerms.add(definitionKey);
+            if (clozeAnswerKey) seenClozeAnswers.add(clozeAnswerKey);
             cards.push(card);
             if (cards.length >= maxCards) break;
         }
@@ -518,6 +696,11 @@
         const usedCandidates = new Set();
         const failedByCandidate = new Map();
         const seenQuestions = new Set();
+        // Two different sentences defining the same term (modulo a leading
+        // article) must not produce two prompts about one concept, and two
+        // cloze prompts blanking the same answer are likewise duplicates.
+        const seenDefinitionTerms = new Set();
+        const seenClozeAnswers = new Set();
 
         function hasFailed(candidate, type) {
             const failed = failedByCandidate.get(candidate);
@@ -535,10 +718,26 @@
                 if (results.length >= count) break;
                 for (const candidate of candidates) {
                     if (usedCandidates.has(candidate) || hasFailed(candidate, type)) continue;
+                    let definitionKey = null;
+                    if (candidate.definition) {
+                        definitionKey = canonicalTermKey(candidate.definition.term);
+                        if (definitionKey && seenDefinitionTerms.has(definitionKey)) {
+                            markFailed(candidate, type);
+                            continue;
+                        }
+                    }
                     const item = makePracticeQuestion(candidate, type);
                     if (!item) {
                         markFailed(candidate, type);
                         continue;
+                    }
+                    let clozeAnswerKey = null;
+                    if (item.type === 'cloze') {
+                        clozeAnswerKey = normalizeKey(item.answer);
+                        if (seenClozeAnswers.has(clozeAnswerKey)) {
+                            markFailed(candidate, type);
+                            continue;
+                        }
                     }
                     const key = normalizeKey(item.question);
                     if (seenQuestions.has(key)) {
@@ -548,6 +747,8 @@
                     }
                     usedCandidates.add(candidate);
                     seenQuestions.add(key);
+                    if (definitionKey) seenDefinitionTerms.add(definitionKey);
+                    if (clozeAnswerKey) seenClozeAnswers.add(clozeAnswerKey);
                     results.push(item);
                     progress = true;
                     break;

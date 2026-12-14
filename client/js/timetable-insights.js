@@ -30,9 +30,22 @@
      * subject <- subject|subjectCode|name|title;
      * start <- startTime|start|startMinutes|from;
      * end <- endTime|end|endMinutes|to.
+     * Alias resolution takes the first alias that actually parses: a
+     * null/undefined or unparseable earlier alias does not block a later
+     * alias carrying a usable value. Time strings may also be plain
+     * numeric minute strings ('540'), dotted meridians ('9:00 p.m.') and
+     * may carry seconds ('9:00:30'), which are validated (00-59) and
+     * otherwise ignored. Day strings tolerate surrounding quotes and
+     * trailing punctuation ('Monday,', '"Monday"', 'mon.').
      *
      * Malformed entries (non-objects, unknown day, unparseable times,
      * end <= start, out-of-range times) are skipped, never thrown on.
+     * Exact duplicates (same day, times, subject, subjectCode, room and
+     * details after normalization) are dropped after the first copy and
+     * counted in `skippedEntries` alongside malformed entries, so a
+     * duplicated row cannot double-count minutes or clash with itself.
+     * Subject identity is case-insensitive ('MATH101' and 'math101' are
+     * one subject, reported under its first-seen spelling).
      * Placeholder cells mirroring parseTimetableCell ('-', 'break', 'lunch',
      * 'free' as the whole subject/rawText) are also skipped.
      *
@@ -58,11 +71,16 @@
         saturday: 6, sat: 6
     };
 
-    function firstDefined(obj, keys) {
+    // First alias value that `parser` can actually parse (non-null); a
+    // present-but-unparseable alias does not block later aliases.
+    function firstParsedValue(obj, keys, parser) {
         for (const key of keys) {
-            if (obj[key] !== undefined && obj[key] !== null) return obj[key];
+            const raw = obj[key];
+            if (raw === undefined || raw === null) continue;
+            const parsed = parser(raw);
+            if (parsed !== null) return parsed;
         }
-        return undefined;
+        return null;
     }
 
     function toTrimmedString(value) {
@@ -79,8 +97,13 @@
             return Number.isInteger(value) && value >= 0 && value <= 6 ? value : null;
         }
         if (typeof value === 'string') {
-            const trimmed = value.trim().toLowerCase().replace(/\.$/, '');
-            if (/^[0-6]$/.test(trimmed)) return Number(trimmed);
+            const trimmed = value.trim().toLowerCase()
+                .replace(/^["']+/, '')
+                .replace(/[^a-z0-9]+$/, '');
+            if (/^\d+$/.test(trimmed)) {
+                const numeric = Number(trimmed);
+                return numeric >= 0 && numeric <= 6 ? numeric : null;
+            }
             return Object.prototype.hasOwnProperty.call(DAY_LOOKUP, trimmed)
                 ? DAY_LOOKUP[trimmed]
                 : null;
@@ -102,16 +125,24 @@
             return minutes >= 0 && minutes <= 1440 ? minutes : null;
         }
         if (typeof value === 'string') {
-            const match = value.trim().match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?$/i);
+            const trimmed = value.trim();
+            // Plain numeric strings are minutes since midnight, matching
+            // the numeric-input contract ('540' === 540), not an HHMM time.
+            if (/^\d+(?:\.\d+)?$/.test(trimmed)) {
+                const minutes = Math.floor(Number(trimmed));
+                return minutes >= 0 && minutes <= 1440 ? minutes : null;
+            }
+            const match = trimmed.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(A\.?M\.?|P\.?M\.?)?$/i);
             if (!match) return null;
             let hours = Number(match[1]);
             const minutes = Number(match[2]);
-            const meridian = (match[3] || '').toUpperCase();
-            if (minutes > 59) return null;
+            const seconds = match[3] === undefined ? 0 : Number(match[3]);
+            const meridian = (match[4] || '').toUpperCase();
+            if (minutes > 59 || seconds > 59) return null;
             if (meridian) {
                 if (hours < 1 || hours > 12) return null;
-                if (meridian === 'PM' && hours < 12) hours += 12;
-                if (meridian === 'AM' && hours === 12) hours = 0;
+                if (meridian.charAt(0) === 'P' && hours < 12) hours += 12;
+                if (meridian.charAt(0) === 'A' && hours === 12) hours = 0;
             } else if (hours === 24 && minutes === 0) {
                 return 1440;
             } else if (hours > 23) {
@@ -124,12 +155,21 @@
 
     // Extracts the first two time tokens from a range string such as
     // '9:00 AM - 10:00 AM' or '09:00 to 10:00'. Returns [start, end] or null.
+    // Tokens must not be glued to neighbouring digits/colons, so malformed
+    // runs like '123:45' or '9:000' cannot yield a fabricated token from a
+    // substring. Token validity (meridian, seconds, ranges) is delegated
+    // to parseMinutesValue.
     function parseTimeRange(value) {
         if (typeof value !== 'string') return null;
-        const matches = value.match(/\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM)?/gi);
-        if (!matches || matches.length < 2) return null;
-        const start = parseMinutesValue(matches[0]);
-        const end = parseMinutesValue(matches[1]);
+        const tokens = [];
+        const tokenPattern = /(?:^|[^\d])(\d{1,2}:\d{2}(?::\d{2})?\s*(?:A\.?M\.?|P\.?M\.?)?)(?![0-9A-Za-z:])/gi;
+        let match;
+        while ((match = tokenPattern.exec(value)) !== null && tokens.length < 2) {
+            tokens.push(match[1]);
+        }
+        if (tokens.length < 2) return null;
+        const start = parseMinutesValue(tokens[0]);
+        const end = parseMinutesValue(tokens[1]);
         return start === null || end === null ? null : [start, end];
     }
 
@@ -166,30 +206,31 @@
                 return null;
             }
 
-            const startRaw = firstDefined(entry, ['startTime', 'start', 'startMinutes', 'from']);
-            const endRaw = firstDefined(entry, ['endTime', 'end', 'endMinutes', 'to']);
-            let start = parseMinutesValue(startRaw);
-            let end = parseMinutesValue(endRaw);
+            const startKeys = ['startTime', 'start', 'startMinutes', 'from'];
+            const endKeys = ['endTime', 'end', 'endMinutes', 'to'];
+            const labelKeys = ['timeLabel', 'time', 'slot'];
+            let start = firstParsedValue(entry, startKeys, parseMinutesValue);
+            let end = firstParsedValue(entry, endKeys, parseMinutesValue);
 
-            if ((start === null || end === null) && typeof startRaw === 'string') {
-                const range = parseTimeRange(startRaw);
-                if (range) {
-                    if (start === null) start = range[0];
-                    if (end === null) end = range[1];
-                }
-            }
+            // Range strings may live on any start/end alias (including the
+            // end alias, e.g. end: '10:00 AM - 11:00 AM') or on a label
+            // alias; they only fill endpoints that no alias parsed.
             if (start === null || end === null) {
-                const range = parseTimeRange(firstDefined(entry, ['timeLabel', 'time', 'slot']));
-                if (range) {
-                    if (start === null) start = range[0];
-                    if (end === null) end = range[1];
+                for (const key of [...startKeys, ...endKeys, ...labelKeys]) {
+                    if (start !== null && end !== null) break;
+                    const range = parseTimeRange(entry[key]);
+                    if (range) {
+                        if (start === null) start = range[0];
+                        if (end === null) end = range[1];
+                    }
                 }
             }
 
-            let dayIndex = parseDayIndex(firstDefined(entry, ['day', 'dayName', 'weekday', 'dayIndex']));
+            let dayIndex = firstParsedValue(entry, ['day', 'dayName', 'weekday', 'dayIndex'], parseDayIndex);
             if (dayIndex === null) {
                 // Fall back to the weekday of a Date-valued start/end.
-                for (const raw of [startRaw, endRaw]) {
+                for (const key of [...startKeys, ...endKeys]) {
+                    const raw = entry[key];
                     if (raw instanceof Date && !Number.isNaN(raw.getTime())) {
                         dayIndex = raw.getDay();
                         break;
@@ -229,11 +270,20 @@
         return (dayIndex + 6) % 7;
     }
 
+    // Code-unit comparison: localeCompare ordering varies by runtime
+    // locale, which would make tie-breaking non-deterministic across
+    // environments for identical inputs.
+    function compareStrings(a, b) {
+        const left = String(a);
+        const right = String(b);
+        return left < right ? -1 : left > right ? 1 : 0;
+    }
+
     function compareEntries(a, b) {
         return (weekOrderIndex(a.dayIndex) - weekOrderIndex(b.dayIndex))
             || (a.start - b.start)
             || (a.end - b.end)
-            || String(a.subject).localeCompare(String(b.subject));
+            || compareStrings(a.subject, b.subject);
     }
 
     function collectEntries(entries) {
@@ -246,7 +296,26 @@
             else skipped += 1;
         }
         valid.sort(compareEntries);
-        return { valid, skipped };
+        // Drop exact duplicates (identical after normalization): mirrored
+        // rows must not double-count minutes or clash with themselves.
+        // They are reported in `skipped` so totals stay reconcilable
+        // against the input length. Entries differing in room/details
+        // (e.g. parallel sections) are retained.
+        const seen = new Set();
+        const deduped = [];
+        for (const entry of valid) {
+            const key = JSON.stringify([
+                entry.dayIndex, entry.start, entry.end,
+                entry.subject, entry.subjectCode, entry.room, entry.details
+            ]);
+            if (seen.has(key)) {
+                skipped += 1;
+                continue;
+            }
+            seen.add(key);
+            deduped.push(entry);
+        }
+        return { valid: deduped, skipped };
     }
 
     function buildDaySummary(dayIndex, dayEntries) {
@@ -274,19 +343,27 @@
             });
         }
 
+        // Subject identity is case-insensitive; the first-seen spelling
+        // (in sorted-entry order) is the reported display form.
         const subjectCountsMap = new Map();
         for (const entry of dayEntries) {
             if (entry.subject) {
-                subjectCountsMap.set(entry.subject, (subjectCountsMap.get(entry.subject) || 0) + 1);
+                const key = entry.subject.toLowerCase();
+                const record = subjectCountsMap.get(key);
+                if (record) record.count += 1;
+                else subjectCountsMap.set(key, { subject: entry.subject, count: 1 });
             }
         }
+        const subjectRecords = Array.from(subjectCountsMap.values());
 
         return {
             day: DAY_NAMES[dayIndex],
             dayIndex,
             count: dayEntries.length,
-            subjects: Array.from(subjectCountsMap.keys()),
-            subjectCounts: Object.fromEntries(subjectCountsMap),
+            subjects: subjectRecords.map((record) => record.subject),
+            subjectCounts: Object.fromEntries(
+                subjectRecords.map((record) => [record.subject, record.count])
+            ),
             totalMinutes: dayEntries.reduce((sum, entry) => sum + entry.durationMinutes, 0),
             busyMinutes: merged.reduce((sum, block) => sum + (block.end - block.start), 0),
             freeGapMinutes: gaps.reduce((sum, gap) => sum + gap.minutes, 0),
@@ -314,8 +391,9 @@
             freeGapMinutes += summary.freeGapMinutes;
             if (summary.count > 0) daysWithClasses += 1;
             for (const subject of summary.subjects) {
-                if (!seenSubjects.has(subject)) {
-                    seenSubjects.add(subject);
+                const key = subject.toLowerCase();
+                if (!seenSubjects.has(key)) {
+                    seenSubjects.add(key);
                     weekSubjects.push(subject);
                 }
             }
@@ -388,59 +466,65 @@
     }
 
     function resolveNow(now) {
-        const reference = now === undefined ? new Date() : now;
-        if (reference instanceof Date) {
-            if (Number.isNaN(reference.getTime())) return null;
-            return {
-                dayIndex: reference.getDay(),
-                minutes: reference.getHours() * 60 + reference.getMinutes()
-            };
-        }
-        if (reference && typeof reference === 'object' && !Array.isArray(reference)) {
-            const dayIndex = parseDayIndex(firstDefined(reference, ['day', 'dayName', 'weekday', 'dayIndex']));
-            let minutes = parseMinutesValue(firstDefined(reference, ['minutes', 'timeMinutes', 'startTime', 'start']));
-            if (minutes === null && reference.time !== undefined) {
-                minutes = parseMinutesValue(reference.time);
+        try {
+            const reference = now === undefined ? new Date() : now;
+            if (reference instanceof Date) {
+                if (Number.isNaN(reference.getTime())) return null;
+                return {
+                    dayIndex: reference.getDay(),
+                    minutes: reference.getHours() * 60 + reference.getMinutes()
+                };
             }
-            if (dayIndex === null || minutes === null) return null;
-            return { dayIndex, minutes };
+            if (reference && typeof reference === 'object' && !Array.isArray(reference)) {
+                const dayIndex = firstParsedValue(reference, ['day', 'dayName', 'weekday', 'dayIndex'], parseDayIndex);
+                const minutes = firstParsedValue(
+                    reference,
+                    ['minutes', 'timeMinutes', 'startTime', 'start', 'time'],
+                    parseMinutesValue
+                );
+                if (dayIndex === null || minutes === null) return null;
+                return { dayIndex, minutes };
+            }
+            return null;
+        } catch (error) {
+            return null;
         }
-        return null;
     }
 
     /**
      * nextClass(entries, now)
-     * The next upcoming normalized entry today or tomorrow, or null.
+     * The next upcoming normalized entry in the weekly timetable, or null.
      * `now` may be a Date, { day, minutes } / { dayIndex, minutes }, or
      * omitted (current local time); any other value yields null. An entry
      * counts as upcoming only when it starts strictly after `now` — an
      * in-progress or just-starting class is not "next" (mirroring
-     * student-timetable.js). The search window is today plus tomorrow only:
-     * it returns null when nothing starts in that window, even if later
-     * days have classes. The result is the normalized entry augmented with
-     * `daysAhead` (0 or 1), `isToday`, and `startsInMinutes`.
+     * student-timetable.js). The search walks forward day by day across
+     * the week boundary (Saturday evening finds Monday, `daysAhead` 2),
+     * wrapping through the same weekday next week (`daysAhead` 7) for a
+     * timetable whose only class today is already over, so it returns
+     * null only when there are no valid entries (or `now` is invalid).
+     * The result is the normalized entry augmented with `daysAhead`
+     * (0..7), `isToday`, and `startsInMinutes`.
      */
     function nextClass(entries, now) {
         const resolved = resolveNow(now);
         if (!resolved) return null;
         const { valid } = collectEntries(entries);
 
-        for (let daysAhead = 0; daysAhead <= 1; daysAhead += 1) {
+        for (let daysAhead = 0; daysAhead <= 7; daysAhead += 1) {
             const targetDay = (resolved.dayIndex + daysAhead) % 7;
             const candidates = valid
                 .filter((entry) => entry.dayIndex === targetDay
-                    && (daysAhead === 1 || entry.start > resolved.minutes))
+                    && (daysAhead !== 0 || entry.start > resolved.minutes))
                 .sort((a, b) => (a.start - b.start)
                     || (a.end - b.end)
-                    || String(a.subject).localeCompare(String(b.subject)));
+                    || compareStrings(a.subject, b.subject));
             if (candidates.length) {
                 const next = candidates[0];
                 return Object.assign({}, next, {
                     daysAhead,
                     isToday: daysAhead === 0,
-                    startsInMinutes: daysAhead === 0
-                        ? next.start - resolved.minutes
-                        : (1440 - resolved.minutes) + next.start
+                    startsInMinutes: daysAhead * 1440 + next.start - resolved.minutes
                 });
             }
         }

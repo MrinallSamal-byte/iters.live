@@ -265,6 +265,122 @@
         renderBunkTable(rows);
     }
 
+    // Exact bunk math mirroring server/services/attendance-planner.service.js:
+    // the target percent is read as the decimal its shortest round-trip
+    // string names (99.9 means exactly 99.9%) and converted to a reduced
+    // BigInt ratio, so a float quotient cannot inflate recovery by one at
+    // exact boundaries (e.g. 0/10 at 99.9% needs 9990, not 9991). The
+    // server's 1e-9-class tolerance on the deficit is retained.
+    const BUNK_EPSILON_SCALE = 1000000000n;
+
+    function bunkGcd(a, b) {
+        let x = a < 0n ? -a : a;
+        let y = b < 0n ? -b : b;
+        while (y !== 0n) {
+            const remainder = x % y;
+            x = y;
+            y = remainder;
+        }
+        return x;
+    }
+
+    function bunkTargetToRatio(threshold) {
+        // Planner default: an omitted target means 75%.
+        const target = threshold === undefined ? 75
+            : (typeof threshold === 'number' ? threshold : Number(threshold));
+        if (!Number.isFinite(target) || target <= 0 || target > 100) return null;
+        const match = /^(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/.exec(String(target));
+        if (!match) return null;
+        const intPart = match[1];
+        const fracPart = match[2] || '';
+        const exponent = match[3] ? Number(match[3]) : 0;
+        const digits = (intPart + fracPart).replace(/^0+/, '') || '0';
+        const scale = exponent - fracPart.length;
+        let ratioNum;
+        let ratioDen;
+        if (scale >= 0) {
+            ratioNum = BigInt(digits) * (10n ** BigInt(scale));
+            ratioDen = 100n;
+        } else {
+            ratioNum = BigInt(digits);
+            ratioDen = (10n ** BigInt(-scale)) * 100n;
+        }
+        const divisor = bunkGcd(ratioNum, ratioDen);
+        return { ratioNum: ratioNum / divisor, ratioDen: ratioDen / divisor };
+    }
+
+    function bunkMeetsTargetExact(attended, total, threshold) {
+        if (!(total > 0)) return false;
+        if (Number.isInteger(attended) && Number.isInteger(total) && attended >= 0) {
+            const ratio = bunkTargetToRatio(threshold);
+            if (ratio) {
+                const deficitNum = (ratio.ratioNum * BigInt(total)) - (BigInt(attended) * ratio.ratioDen);
+                return (deficitNum * BUNK_EPSILON_SCALE) <= ratio.ratioDen;
+            }
+        }
+        const fraction = Number(threshold) / 100;
+        if (!Number.isFinite(fraction)) return false;
+        // Same tolerance units as the planner: deficit in classes.
+        return ((fraction * total) - attended) <= 1e-9;
+    }
+
+    function bunkPlanFromCounts(attended, total, threshold) {
+        if (total === 0) {
+            // Planner semantics: attending the next class gives 100%.
+            return { below: false, canMiss: 0, recoverNeeded: 1 };
+        }
+        if (!Number.isFinite(attended) || !Number.isFinite(total) || !(total > 0)) {
+            return { below: false, canMiss: null, recoverNeeded: 0 };
+        }
+        if (Number.isInteger(attended) && Number.isInteger(total) && attended >= 0 && attended <= total) {
+            const ratio = bunkTargetToRatio(threshold);
+            if (ratio) {
+                const deficitNum = (ratio.ratioNum * BigInt(total)) - (BigInt(attended) * ratio.ratioDen);
+                const meetsTarget = (deficitNum * BUNK_EPSILON_SCALE) <= ratio.ratioDen;
+                if (meetsTarget) {
+                    const numerator = ratio.ratioDen - (deficitNum * BUNK_EPSILON_SCALE);
+                    return {
+                        below: false,
+                        canMiss: Number(numerator / (ratio.ratioNum * BUNK_EPSILON_SCALE)),
+                        recoverNeeded: 0
+                    };
+                }
+                if (ratio.ratioNum >= ratio.ratioDen) {
+                    // A missed class can never be recovered at 100%.
+                    return { below: true, canMiss: 0, recoverNeeded: null };
+                }
+                const numerator = (deficitNum * BUNK_EPSILON_SCALE) - ratio.ratioDen;
+                const denominator = (ratio.ratioDen - ratio.ratioNum) * BUNK_EPSILON_SCALE;
+                const needed = (numerator + denominator - 1n) / denominator;
+                return { below: true, canMiss: 0, recoverNeeded: Number(needed < 1n ? 1n : needed) };
+            }
+        }
+        // Best-effort path for inputs the planner rejects (fractional
+        // counts, threshold outside (0, 100]): render a row instead of
+        // throwing, but never divide by (1 - fraction) at >= 100%.
+        const fraction = Number(threshold) / 100;
+        if (!Number.isFinite(fraction) || fraction <= 0) {
+            return { below: false, canMiss: null, recoverNeeded: 0 };
+        }
+        const meetsAfter = (n) => ((fraction * (total + n)) - (attended + n)) <= 1e-9;
+        if (meetsAfter(0)) {
+            if (fraction >= 1) return { below: false, canMiss: 0, recoverNeeded: 0 };
+            const canMiss = Math.max(0, Math.floor(attended / fraction - total + 1e-9));
+            return { below: false, canMiss: Number.isFinite(canMiss) ? canMiss : null, recoverNeeded: 0 };
+        }
+        if (fraction >= 1) {
+            return { below: true, canMiss: 0, recoverNeeded: null };
+        }
+        let needed = Math.max(1, Math.ceil(((fraction * total) - attended) / (1 - fraction) - 1e-9));
+        // Boundary correction: the float quotient may land a class either
+        // side of the exact boundary, so re-check against the condition.
+        let guard = 0;
+        while (needed > 1 && meetsAfter(needed - 1) && guard < 10) { needed -= 1; guard += 1; }
+        guard = 0;
+        while (!meetsAfter(needed) && guard < 10) { needed += 1; guard += 1; }
+        return { below: true, canMiss: 0, recoverNeeded: needed };
+    }
+
     function normalizeBunkRow(subject, threshold) {
         const attended = Number(subject.attended != null ? subject.attended : subject.present_count) || 0;
         const total = Number(subject.total != null ? subject.total : subject.total_classes) || 0;
@@ -278,37 +394,34 @@
             total,
             percentage,
             canMiss: Number.isNaN(canMissRaw) ? null : canMissRaw,
-            recoverNeeded: Math.max(0, Math.ceil(Number(subject.recoverNeeded) || 0)),
-            below: total > 0 && percentage < threshold
+            // null (unrecoverable at a 100% target) stays null; it must
+            // not be coerced to 0, which rendered as "NEEDS 1".
+            recoverNeeded: subject.recoverNeeded == null ? null
+                : Math.max(0, Math.ceil(Number(subject.recoverNeeded) || 0)),
+            // Boundary from the exact counts, never the rounded stored
+            // percentage (66.67 for 2/3 is displayed, not met, at 66.67%).
+            below: total > 0 && !bunkMeetsTargetExact(attended, total, threshold)
         };
     }
 
     function computeBunkRowsFromSummary(summary, threshold) {
-        const fraction = threshold / 100;
         return (Array.isArray(summary) ? summary : []).map((subject) => {
             const attended = Number(subject.present_count || 0);
             const total = Number(subject.total_classes || 0);
             const percentage = total > 0 ? (attended / total) * 100 : 0;
-            let canMiss = null;
-            let recoverNeeded = 0;
-
-            // Mirror the server bunk-plan math (attendance.routes.js), epsilon
-            // included: at 80%/85% targets float error alone otherwise inflates
-            // recoverNeeded by one (e.g. 0/1 at 80% needs 4, not 5).
-            if (total > 0 && attended / total >= fraction) {
-                canMiss = Math.max(0, Math.floor(attended / fraction - total + 1e-9));
-            } else if (total > 0) {
-                recoverNeeded = Math.max(1, Math.ceil((fraction * total - attended) / (1 - fraction) - 1e-9));
-            }
+            // Exact planner mirror (see bunkPlanFromCounts): held = 0 gives
+            // canMiss 0 / recoverNeeded 1 with below false, and a missed
+            // class at a 100% target gives recoverNeeded null, not Infinity.
+            const plan = bunkPlanFromCounts(attended, total, threshold);
 
             return {
                 subject: subject.subject || subject.subject_code || 'Unknown',
                 attended,
                 total,
                 percentage,
-                canMiss,
-                recoverNeeded,
-                below: recoverNeeded > 0
+                canMiss: plan.canMiss,
+                recoverNeeded: plan.recoverNeeded,
+                below: plan.below
             };
         });
     }
@@ -316,14 +429,22 @@
     function bunkOverallLine(rows, threshold) {
         let minCanMiss = Infinity;
         let maxRecover = 0;
-        rows.forEach((row) => {
+        let unrecoverable = false;
+        (Array.isArray(rows) ? rows : []).forEach((row) => {
             if (row.canMiss != null) minCanMiss = Math.min(minCanMiss, row.canMiss);
-            maxRecover = Math.max(maxRecover, row.recoverNeeded);
-            if (row.below) maxRecover = Math.max(maxRecover, 1);
+            if (row.recoverNeeded == null) {
+                // Unrecoverable (100% miss): flag it, never coerce null
+                // to "attend 1 more".
+                if (row.below) unrecoverable = true;
+            } else {
+                maxRecover = Math.max(maxRecover, row.recoverNeeded);
+                if (row.below) maxRecover = Math.max(maxRecover, 1);
+            }
         });
         return {
             threshold,
-            below: maxRecover > 0,
+            below: unrecoverable || maxRecover > 0,
+            unrecoverable,
             canMiss: Number.isFinite(minCanMiss) ? minCanMiss : null,
             recover: maxRecover
         };
@@ -340,7 +461,9 @@
         }
 
         el.classList.toggle('below', plan.below);
-        if (plan.below && plan.recover > 0) {
+        if (plan.unrecoverable) {
+            el.textContent = `CANNOT RECOVER TO ${plan.threshold}%`;
+        } else if (plan.below && plan.recover > 0) {
             el.textContent = `ATTEND ${plan.recover} MORE CLASSES TO RECOVER TO ${plan.threshold}%`;
         } else if (!plan.below && plan.canMiss != null) {
             el.textContent = `YOU CAN MISS ${plan.canMiss} MORE CLASSES AND STAY ABOVE ${plan.threshold}%`;
@@ -358,8 +481,8 @@
                 <td>${escapeHtml(row.subject)}</td>
                 <td>${row.attended}</td>
                 <td><strong>${row.total > 0 ? row.percentage.toFixed(2) : '0.00'}%</strong></td>
-                <td${row.below ? ' class="bunk-needs"' : ''}>${row.below ? `NEEDS ${row.recoverNeeded || 1}` : (row.canMiss != null ? row.canMiss : '-')}</td>
-                <td>${row.recoverNeeded > 0 ? row.recoverNeeded : '-'}</td>
+                <td${row.below ? ' class="bunk-needs"' : ''}>${row.below ? (row.recoverNeeded == null ? 'CANNOT RECOVER' : `NEEDS ${row.recoverNeeded || 1}`) : (row.canMiss != null ? row.canMiss : '-')}</td>
+                <td>${row.recoverNeeded == null ? (row.below ? 'CANNOT RECOVER' : '-') : (row.recoverNeeded > 0 ? row.recoverNeeded : '-')}</td>
             </tr>
         `).join('');
     }

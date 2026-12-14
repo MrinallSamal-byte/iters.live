@@ -9,6 +9,22 @@ const CHAT_REQUEST_TIMEOUT_MS = 30000;
 const CHAT_MAX_MESSAGE_LENGTH = 2000;
 const CHAT_HISTORY_LIMIT = 20;
 const CHAT_CONTEXT_LIMIT = 1000;
+// Staged waiting copy after CHAT_STAGED_WAITING_MS (no fake progress %).
+const CHAT_STAGED_WAITING_MS = 8000;
+const CHAT_STAGED_WAITING_TEXT = 'Still thinking — this can take a moment. Press Stop to cancel.';
+// Char counter appears once the draft passes this length (of CHAT_MAX_MESSAGE_LENGTH).
+const CHAT_COUNTER_THRESHOLD = 1600;
+const CHAT_INPUT_MAX_HEIGHT_PX = 120;
+// Provenance label shown on every bot bubble (addMessage third arg).
+// 'notice' covers local system notices (over-long draft, still-answering,
+// stopped) that are neither an answer nor an AI outage.
+const CHAT_SOURCE_LABELS = {
+    ai: 'AI answer',
+    portal: 'Built-in portal answer',
+    offline: 'Offline helper',
+    unavailable: 'Unavailable notice',
+    notice: 'Notice'
+};
 
 class Chatbot {
     constructor() {
@@ -20,6 +36,7 @@ class Chatbot {
         this.abortController = null;
         this._stopRequested = false;
         this._requestSeq = 0;
+        this._loadingNoticeShown = false;
         this.typingIndicator = null;
         this.sendBtn = null;
         this.stopBtn = null;
@@ -27,6 +44,19 @@ class Chatbot {
         this.toggleBtn = null;
         this.messagesContainer = null;
         this.input = null;
+        this.statusDot = null;
+        this.statusTextEl = null;
+        this.clearBtn = null;
+        this.charCounter = null;
+        this.lastUserMessage = null;
+        this._lastResponseSource = null;
+        this._aiUnavailable = false;
+        this._chatGeneration = 0;
+        this._stagedWaitingMs = CHAT_STAGED_WAITING_MS;
+        this._chatViewportTracking = false;
+        this._chatViewportWindowTracking = false;
+        this._chatViewportUpdatePending = false;
+        this._chatViewportChangeHandler = null;
         this.userRole = this.detectUserRole();
         this.pageContext = this.detectPageContext();
         
@@ -148,7 +178,10 @@ class Chatbot {
                 { text: ' Attendance', query: 'Check my attendance' },
                 { text: ' Marks', query: 'View my marks' },
                 { text: ' Study Notes', query: 'Study materials and PYQs' },
-                { text: ' Solve Question', query: 'Help me solve a question' }
+                { text: ' Solve Question', query: 'Help me solve a question' },
+                // Link (not a query): only in the student config, and
+                // detectUserRole() only returns 'student' when authenticated.
+                { text: 'Study tools', href: '/dashboard/student-ai-assistant.html' }
             ],
             teacher: [
                 { text: ' Mark Attendance', query: 'How to mark attendance?' },
@@ -397,6 +430,7 @@ class Chatbot {
     }
 
     init() {
+        this.initChatViewportHeightTracking();
         this.createChatbotUI();
         this.attachEventListeners();
         this.addWelcomeMessage();
@@ -429,6 +463,13 @@ class Chatbot {
         this.container.className = 'chatbot-container';
         this.container.setAttribute('role', 'dialog');
         this.container.setAttribute('aria-label', 'ITER Assistant Chat');
+        // Closed panel (opacity:0 in CSS) must leave the tab order and the
+        // accessibility tree — inert + aria-hidden until open() removes them.
+        this.container.setAttribute('aria-hidden', 'true');
+        this.container.setAttribute('inert', '');
+        // No maxlength on the input: browsers silently truncate an over-long
+        // paste at the cap, hiding the excess. sendMessage() instead keeps the
+        // draft and explains the 2000-char limit (CHAT_MAX_MESSAGE_LENGTH).
         this.container.innerHTML = `
             <div class="chatbot-header">
                 <div class="chatbot-header-info">
@@ -436,24 +477,26 @@ class Chatbot {
                     <div>
                         <h4 class="chatbot-title">ITER Assistant</h4>
                         <div class="chatbot-status">
-                            <span class="chatbot-status-dot"></span>
-                            <span>Online - ${this.getRoleLabel()} Mode</span>
+                            <span class="chatbot-status-dot" id="chatbotStatusDot"></span>
+                            <span class="chatbot-status-text" id="chatbotStatusText">Online - ${this.getRoleLabel()} Mode</span>
                         </div>
                     </div>
                 </div>
-                <button type="button" class="chatbot-close" title="Close chat" aria-label="Close chat"></button>
+                <div class="chatbot-header-actions">
+                    <button type="button" class="quick-action-btn chatbot-clear" id="chatbotClear" title="Clear chat" aria-label="Clear chat">Clear</button>
+                    <button type="button" class="chatbot-close" title="Close chat" aria-label="Close chat"></button>
+                </div>
             </div>
             <div class="chatbot-messages" id="chatbotMessages" aria-live="polite"></div>
             <div class="chatbot-quick-actions" id="chatbotQuickActions"></div>
             <div class="chatbot-input-area">
-                <input type="text" class="chatbot-input" id="chatbotInput"
+                <textarea class="chatbot-input" id="chatbotInput" rows="1" enterkeyhint="send"
                     placeholder="${placeholders[this.userRole] || placeholders.guest}"
-                    aria-label="Message ITER Assistant"
-                    maxlength="2000"
-                    autocomplete="off">
+                    aria-label="Message ITER Assistant"></textarea>
                 <button type="button" class="chatbot-stop" id="chatbotStop" title="Stop generating" aria-label="Stop generating" hidden>Stop</button>
                 <button type="button" class="chatbot-send" id="chatbotSend" title="Send message" aria-label="Send message"></button>
             </div>
+            <div class="chatbot-char-counter" id="chatbotCharCounter" aria-live="polite" hidden></div>
         `;
         document.body.appendChild(this.container);
 
@@ -463,6 +506,11 @@ class Chatbot {
         this.quickActionsContainer = document.getElementById('chatbotQuickActions');
         this.sendBtn = document.getElementById('chatbotSend');
         this.stopBtn = document.getElementById('chatbotStop');
+        this.statusDot = document.getElementById('chatbotStatusDot');
+        this.statusTextEl = document.getElementById('chatbotStatusText');
+        this.clearBtn = document.getElementById('chatbotClear');
+        this.charCounter = document.getElementById('chatbotCharCounter');
+        this.updateStatusDisplay();
 
         // Populate quick actions
         this.renderQuickActions();
@@ -480,9 +528,138 @@ class Chatbot {
 
     renderQuickActions() {
         if (!this.quickActionsContainer) return;
-        this.quickActionsContainer.innerHTML = (this.quickActions || []).map(action =>
-            `<button type="button" class="quick-action-btn" data-query="${esc(String(action.query || ''))}">${esc(String(action.text || ''))}</button>`
-        ).join('');
+        this.quickActionsContainer.innerHTML = (this.quickActions || []).map(action => {
+            if (action && action.href) {
+                return `<a class="quick-action-btn" href="${esc(String(action.href))}">${esc(String(action.text || ''))}</a>`;
+            }
+            return `<button type="button" class="quick-action-btn" data-query="${esc(String((action && action.query) || ''))}">${esc(String((action && action.text) || ''))}</button>`;
+        }).join('');
+    }
+
+    // Header status: honest dot + text driven by navigator.onLine (wired to
+    // window online/offline in attachEventListeners) and by whether the last
+    // answer bubble reported the AI as unavailable. Offline wins over the
+    // AI-unavailable flag; any 'ai' answer bubble clears the flag (see
+    // addMessage). No refs (prototype-built bots) -> no-op.
+    updateStatusDisplay() {
+        const textEl = this.statusTextEl
+            || (this.container && typeof this.container.querySelector === 'function'
+                ? this.container.querySelector('.chatbot-status-text') : null);
+        const dotEl = this.statusDot
+            || (this.container && typeof this.container.querySelector === 'function'
+                ? this.container.querySelector('.chatbot-status-dot') : null);
+        if (!textEl && !dotEl) return;
+        const isOnline = (typeof navigator === 'undefined' || typeof navigator.onLine !== 'boolean')
+            ? true : navigator.onLine;
+        const aiDown = Boolean(this._aiUnavailable);
+        const down = !isOnline || aiDown;
+        if (textEl) {
+            textEl.textContent = !isOnline
+                ? 'Offline — portal help only'
+                : (aiDown ? 'AI unavailable — portal help only' : `Online - ${this.getRoleLabel()} Mode`);
+        }
+        if (dotEl && dotEl.classList && typeof dotEl.classList.toggle === 'function') {
+            dotEl.classList.toggle('chatbot-status-dot-offline', down);
+        }
+        if (dotEl && dotEl.style) {
+            dotEl.style.background = down ? 'var(--color-muted)' : '';
+        }
+    }
+
+    // Character counter: hidden until the draft passes CHAT_COUNTER_THRESHOLD,
+    // then "n/2000" (raw draft length, matching what sendMessage checks).
+    updateCharCounter() {
+        const counter = this.charCounter
+            || (this.container && typeof this.container.querySelector === 'function'
+                ? this.container.querySelector('.chatbot-char-counter') : null)
+            || (typeof document !== 'undefined' ? document.getElementById('chatbotCharCounter') : null);
+        if (!counter) return;
+        const len = (this.input && this.input.value != null) ? String(this.input.value).length : 0;
+        if (len > CHAT_COUNTER_THRESHOLD) {
+            counter.hidden = false;
+            counter.textContent = `${len}/${CHAT_MAX_MESSAGE_LENGTH}`;
+        } else {
+            counter.hidden = true;
+            counter.textContent = '';
+        }
+    }
+
+    // Auto-grow the textarea to fit its content (capped). No-op for non-textarea
+    // inputs (older test fixtures) and when scrollHeight is unavailable (jsdom).
+    autoGrowInput() {
+        const el = this.input;
+        if (!el || !el.style || (el.tagName && el.tagName !== 'TEXTAREA')) return;
+        el.style.height = 'auto';
+        const scrollHeight = el.scrollHeight || 0;
+        if (scrollHeight > 0) {
+            el.style.height = `${Math.min(scrollHeight, CHAT_INPUT_MAX_HEIGHT_PX)}px`;
+        }
+    }
+
+    // --chat-vvh hook (chatbot.css @supports): publish the live visual
+    // viewport height so the panel max-height keeps the input above the
+    // mobile keyboard. No visualViewport (jsdom, older engines): no-op and
+    // the CSS vh/dvh fallbacks apply.
+    updateChatViewportHeight() {
+        try {
+            const viewport = (typeof window !== 'undefined') ? window.visualViewport : null;
+            if (!viewport || typeof viewport.height !== 'number'
+                || !Number.isFinite(viewport.height) || viewport.height < 0) return;
+            const rootStyle = (typeof document !== 'undefined' && document.documentElement)
+                ? document.documentElement.style : null;
+            if (!rootStyle || typeof rootStyle.setProperty !== 'function') return;
+            rootStyle.setProperty('--chat-vvh', `${viewport.height}px`);
+        } catch (_) { /* best-effort: the vh/dvh CSS fallbacks still apply */ }
+    }
+
+    // rAF-throttled update: visualViewport resize/scroll can fire far more
+    // often than frames. Falls back to an immediate update without rAF.
+    scheduleChatViewportHeightUpdate() {
+        try {
+            if (this._chatViewportUpdatePending) return;
+            const raf = (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function')
+                ? window.requestAnimationFrame.bind(window)
+                : (typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null);
+            if (!raf) {
+                this.updateChatViewportHeight();
+                return;
+            }
+            this._chatViewportUpdatePending = true;
+            raf(() => {
+                this._chatViewportUpdatePending = false;
+                this.updateChatViewportHeight();
+            });
+        } catch (_) {
+            this._chatViewportUpdatePending = false;
+            this.updateChatViewportHeight();
+        }
+    }
+
+    // Publish --chat-vvh now and keep it live on visualViewport resize/scroll
+    // (passive). Idempotent, so init(), attachEventListeners(), and open()
+    // can all call it — including prototype-built instances. If
+    // visualViewport is absent at first call, registration is retried on the
+    // next call (e.g. open()). Page-lifetime: no cleanup, per spec.
+    initChatViewportHeightTracking() {
+        try {
+            this.updateChatViewportHeight();
+            if (!this._chatViewportChangeHandler) {
+                this._chatViewportChangeHandler = () => this.scheduleChatViewportHeightUpdate();
+            }
+            const viewport = (typeof window !== 'undefined') ? window.visualViewport : null;
+            if (!this._chatViewportTracking && viewport
+                && typeof viewport.addEventListener === 'function') {
+                viewport.addEventListener('resize', this._chatViewportChangeHandler, { passive: true });
+                viewport.addEventListener('scroll', this._chatViewportChangeHandler, { passive: true });
+                this._chatViewportTracking = true;
+            }
+            // Fallback for engines/mocks that only fire window resize.
+            if (!this._chatViewportWindowTracking
+                && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+                window.addEventListener('resize', this._chatViewportChangeHandler, { passive: true });
+                this._chatViewportWindowTracking = true;
+            }
+        } catch (_) { /* best-effort: opening the panel still works */ }
     }
 
     attachEventListeners() {
@@ -492,26 +669,104 @@ class Chatbot {
         if (this.stopBtn) {
             this.stopBtn.addEventListener('click', () => this.stopRequest());
         }
+        const clearBtnEl = this.clearBtn || document.getElementById('chatbotClear');
+        if (clearBtnEl) {
+            clearBtnEl.addEventListener('click', () => this.clearChat());
+        }
 
-        this.input.addEventListener('keypress', (e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault();
-                this.sendMessage();
-            }
-        });
+        // Connectivity changes repaint the header status (honest Online/Offline).
+        if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+            window.addEventListener('online', () => this.updateStatusDisplay());
+            window.addEventListener('offline', () => this.updateStatusDisplay());
+        }
+
+        // --chat-vvh: live visual-viewport height for the panel max-height
+        // (init path: constructor -> init -> attachEventListeners). No-op
+        // without visualViewport (jsdom); retried from open().
+        this.initChatViewportHeightTracking();
+
+        if (this.input && typeof this.input.addEventListener === 'function') {
+            this.input.addEventListener('keydown', (e) => {
+                // Textarea: Enter sends, Shift+Enter inserts a newline (default).
+                // Ignore Enter that merely confirms an IME composition (the
+                // composed text is not ready to send yet).
+                if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
+                    e.preventDefault();
+                    this.sendMessage();
+                }
+            });
+            this.input.addEventListener('input', () => {
+                this.autoGrowInput();
+                this.updateCharCounter();
+            });
+        }
 
         this.quickActionsContainer.addEventListener('click', (e) => {
-            if (e.target.classList.contains('quick-action-btn') && !this.isLoading) {
-                const query = e.target.dataset.query;
-                this.input.value = query;
-                this.sendMessage();
+            const actionEl = (e.target && typeof e.target.closest === 'function')
+                ? e.target.closest('.quick-action-btn') : null;
+            if (!actionEl || this.isLoading) return;
+            // Link actions (e.g. student-only "Study tools"): navigate like the
+            // in-bubble dashboard links — encoded nav, login bounce when signed out.
+            if (actionEl.tagName === 'A' || actionEl.dataset.href) {
+                const href = actionEl.getAttribute && actionEl.getAttribute('href');
+                if (!href) return;
+                e.preventDefault();
+                if (href.startsWith('/dashboard/') || href.includes('/dashboard/')) {
+                    if (!this.isAuthenticated()) {
+                        try {
+                            sessionStorage.setItem('loginRedirect', href);
+                            sessionStorage.setItem('loginMessage', 'Please log in to access this feature.');
+                        } catch (err) { /* ignore storage errors */ }
+                        this.navigateToUrl('/login.html');
+                        return;
+                    }
+                }
+                this.navigateToUrl(href);
+                return;
+            }
+            const query = actionEl.dataset ? actionEl.dataset.query : null;
+            if (!query) return;
+            this.input.value = query;
+            this.sendMessage();
+        });
+
+        // Bubble actions: Copy (bot bubbles) and Retry (unavailable bubbles).
+        this.messagesContainer.addEventListener('click', (e) => {
+            if (!e.target || typeof e.target.closest !== 'function') return;
+            const retryBtn = e.target.closest('.chat-retry-btn');
+            if (retryBtn) {
+                e.preventDefault();
+                // Per-bubble binding: resend the prompt that produced THIS
+                // bubble (stored on its dataset at creation), not whatever
+                // lastUserMessage happens to hold now. A bubble with no
+                // stored prompt passes '' (authoritative no-op) instead of
+                // falling back to the latest message; only a button outside
+                // any bubble (undefined) keeps the direct-call fallback.
+                const bubble = (typeof retryBtn.closest === 'function')
+                    ? retryBtn.closest('.chat-message') : null;
+                const bound = bubble
+                    ? (bubble.dataset && typeof bubble.dataset.retryMessage === 'string'
+                        ? bubble.dataset.retryMessage : '')
+                    : undefined;
+                this.retryLastMessage(bound);
+                return;
+            }
+            const copyBtn = e.target.closest('.chat-copy-btn');
+            if (copyBtn) {
+                e.preventDefault();
+                const bubble = copyBtn.closest('.chat-message');
+                this.copyBubbleText(bubble, copyBtn);
             }
         });
 
         // Event delegation for FAQ items in messages (using data-query attribute)
         this.messagesContainer.addEventListener('click', (e) => {
             const item = e.target.closest('.faq-item');
-            if (item && item.dataset.query && !this.isLoading) {
+            if (item && item.dataset.query) {
+                if (this.isLoading) {
+                    this.showLoadingNotice();
+                    return;
+                }
                 this.input.value = item.dataset.query;
                 this.sendMessage();
             }
@@ -520,19 +775,30 @@ class Chatbot {
         this.messagesContainer.addEventListener('keydown', (e) => {
             if (e.key !== 'Enter' && e.key !== ' ') return;
             const item = e.target.closest('.faq-item');
-            if (item && item.dataset.query && !this.isLoading) {
+            if (item && item.dataset.query) {
                 e.preventDefault();
+                if (this.isLoading) {
+                    this.showLoadingNotice();
+                    return;
+                }
                 this.input.value = item.dataset.query;
                 this.sendMessage();
             }
         });
 
         document.addEventListener('keydown', (e) => {
-            if (e.key !== 'Escape') return;
-            // First Escape stops an in-flight request; a second Escape closes the panel.
-            if (this.isLoading) {
+            if (e.key !== 'Escape' || e.isComposing) return;
+            // Only the open panel claims Escape — a closed panel must not stop
+            // a background request or steal Escape from the page/modal under it.
+            if (!this.isOpen) return;
+            // First Escape stops an in-flight request; a second Escape closes
+            // the panel — including a second press while the aborted request
+            // is still settling (_stopRequested already set).
+            if (this.isLoading && !this._stopRequested) {
+                e.preventDefault();
                 this.stopRequest();
-            } else if (this.isOpen) {
+            } else {
+                e.preventDefault();
                 this.close();
             }
         });
@@ -597,18 +863,60 @@ class Chatbot {
     }
 
     open() {
+        this.initChatViewportHeightTracking();
         this.isOpen = true;
-        this.container.classList.add('active');
-        this.toggleBtn.classList.add('active');
-        this.toggleBtn.setAttribute('aria-expanded', 'true');
+        if (this.container) {
+            this.container.classList.add('active');
+            this.container.removeAttribute('aria-hidden');
+            this.container.removeAttribute('inert');
+        }
+        if (this.toggleBtn) {
+            this.toggleBtn.classList.add('active');
+            this.toggleBtn.setAttribute('aria-expanded', 'true');
+        }
         if (this.input && typeof this.input.focus === 'function') this.input.focus();
     }
 
     close() {
         this.isOpen = false;
+        if (this.toggleBtn) {
+            this.toggleBtn.classList.remove('active');
+            this.toggleBtn.setAttribute('aria-expanded', 'false');
+        }
+        if (!this.container) return;
         this.container.classList.remove('active');
-        this.toggleBtn.classList.remove('active');
-        this.toggleBtn.setAttribute('aria-expanded', 'false');
+        // Return focus to the toggle when it would otherwise be stranded
+        // inside the now-hidden panel; never steal focus from elsewhere.
+        const active = (typeof document !== 'undefined') ? document.activeElement : null;
+        if (this.toggleBtn && active && this.container.contains(active)
+            && typeof this.toggleBtn.focus === 'function') {
+            try { this.toggleBtn.focus(); } catch (_) { /* focus is best-effort */ }
+        }
+        this.container.setAttribute('aria-hidden', 'true');
+        this.container.setAttribute('inert', '');
+    }
+
+    // Clear chat (header button, no confirm): empties DOM + in-memory history,
+    // restores the input, and re-adds the welcome bubble as the fresh start.
+    // Bumping _chatGeneration makes any in-flight reply stale-suppressed in
+    // sendMessage (its finally still resets loading/typing via the seq check).
+    clearChat() {
+        if (this.isLoading) this.stopRequest();
+        this._chatGeneration = (this._chatGeneration || 0) + 1;
+        this.messages = [];
+        this.lastUserMessage = null;
+        this._lastResponseSource = null;
+        this._loadingNoticeShown = false;
+        this._aiUnavailable = false;
+        if (this.messagesContainer) this.messagesContainer.innerHTML = '';
+        this.hideTypingIndicator();
+        if (this.input) {
+            this.input.value = '';
+            this.autoGrowInput();
+        }
+        this.updateCharCounter();
+        this.updateStatusDisplay();
+        this.addWelcomeMessage();
     }
 
     addWelcomeMessage() {
@@ -622,7 +930,7 @@ class Chatbot {
             guest: `Welcome to ITERasn hub!\n\n<strong>I can help you learn about:</strong>\n• About ITER &amp; SOA University\n• ITERasn hub features &amp; capabilities\n• How to register &amp; login\n• Placements &amp; academic programs\n• Contact information\n\nAsk me anything about ITERasn hub!`
         };
 
-        this.addMessage(welcomeMessages[this.userRole] || welcomeMessages.guest, 'bot');
+        this.addMessage(welcomeMessages[this.userRole] || welcomeMessages.guest, 'bot', 'portal');
     }
 
     // Plain-text form of a rendered bubble, for bounded in-memory history.
@@ -647,25 +955,72 @@ class Chatbot {
         }
     }
 
-    addMessage(text, sender) {
+    // source: 'ai' | 'portal' | 'offline' | 'unavailable' | 'notice' (bot only).
+    // Every bot bubble gets a small source tag; unavailable bubbles also get a
+    // Retry button bound to the originating user prompt and every bot bubble a
+    // Copy button. retryMessage (4th arg, passed by sendMessage) is that
+    // prompt; when omitted, lastUserMessage is snapshotted at creation time.
+    // It lives only in dataset (property assignment, never innerHTML) so it
+    // cannot contaminate recorded history or bubble textContent/Copy output.
+    addMessage(text, sender, source, retryMessage) {
         const safeSender = sender === 'user' ? 'user' : 'bot';
         // Never render a blank bubble (empty/whitespace provider replies, errors).
-        const html = (typeof text === 'string' && text.trim())
+        const wasBlank = !(typeof text === 'string' && text.trim());
+        const html = !wasBlank
             ? text
             : (safeSender === 'user' ? '' : 'Sorry, something went wrong. Please try again.');
         if (!html) return;
         this.recordMessage(safeSender, html);
         if (!this.messagesContainer || typeof document === 'undefined') return;
+        // Decide stickiness BEFORE appending: appending grows scrollHeight,
+        // so measuring afterwards would look "scrolled up" even at the bottom.
+        const stick = safeSender === 'user' || this._isNearBottom();
         const messageDiv = document.createElement('div');
         messageDiv.className = `chat-message ${safeSender}`;
         messageDiv.innerHTML = html;
+        if (safeSender === 'bot') {
+            const resolvedSource = wasBlank
+                ? 'unavailable'
+                : (CHAT_SOURCE_LABELS[source] ? source : 'portal');
+            messageDiv.dataset.source = resolvedSource;
+            const tag = document.createElement('div');
+            tag.className = 'chat-source-tag';
+            tag.textContent = CHAT_SOURCE_LABELS[resolvedSource];
+            messageDiv.appendChild(tag);
+            const actions = document.createElement('div');
+            actions.className = 'chat-bubble-actions';
+            const copyBtn = document.createElement('button');
+            copyBtn.type = 'button';
+            copyBtn.className = 'quick-action-btn chat-copy-btn';
+            copyBtn.textContent = 'Copy';
+            copyBtn.setAttribute('aria-label', 'Copy message');
+            actions.appendChild(copyBtn);
+            if (resolvedSource === 'unavailable') {
+                const retryText = (typeof retryMessage === 'string' && retryMessage)
+                    ? retryMessage
+                    : (typeof this.lastUserMessage === 'string' ? this.lastUserMessage : '');
+                if (retryText && messageDiv.dataset) {
+                    try { messageDiv.dataset.retryMessage = retryText; } catch (_) { /* dataset-less fake DOM */ }
+                }
+                const retryBtn = document.createElement('button');
+                retryBtn.type = 'button';
+                retryBtn.className = 'quick-action-btn chat-retry-btn';
+                retryBtn.textContent = 'Retry';
+                retryBtn.setAttribute('aria-label', 'Retry last message');
+                actions.appendChild(retryBtn);
+            }
+            messageDiv.appendChild(actions);
+            if (resolvedSource === 'ai') this._aiUnavailable = false;
+            else if (resolvedSource === 'unavailable') this._aiUnavailable = true;
+            this.updateStatusDisplay();
+        }
         this.messagesContainer.appendChild(messageDiv);
         // Bound the DOM too, not just the history array.
         const bubbles = this.messagesContainer.querySelectorAll('.chat-message');
         for (let i = 0; i < bubbles.length - 100; i++) {
             bubbles[i].remove();
         }
-        this.scrollToBottom();
+        this.scrollToBottom(stick);
     }
 
     showTypingIndicator() {
@@ -678,8 +1033,9 @@ class Chatbot {
         indicator.setAttribute('aria-label', 'ITER Assistant is typing');
         indicator.innerHTML = '<span></span><span></span><span></span>';
         this.typingIndicator = indicator;
+        const stick = this._isNearBottom();
         this.messagesContainer.appendChild(indicator);
-        this.scrollToBottom();
+        this.scrollToBottom(stick);
     }
 
     hideTypingIndicator() {
@@ -692,8 +1048,40 @@ class Chatbot {
         if (indicator) indicator.remove();
     }
 
-    scrollToBottom() {
+    // Staged waiting text (sendMessage schedules it after CHAT_STAGED_WAITING_MS):
+    // labels the existing typing indicator instead of adding a live region.
+    // Idempotent — a second call updates the same label span.
+    showStagedWaitingText() {
+        if (!this.typingIndicator || typeof document === 'undefined') return;
+        let label = (typeof this.typingIndicator.querySelector === 'function')
+            ? this.typingIndicator.querySelector('.typing-label') : null;
+        if (!label) {
+            label = document.createElement('span');
+            label.className = 'typing-label';
+            this.typingIndicator.appendChild(label);
+        }
+        label.textContent = CHAT_STAGED_WAITING_TEXT;
+        if (typeof this.typingIndicator.setAttribute === 'function') {
+            this.typingIndicator.setAttribute('aria-label', CHAT_STAGED_WAITING_TEXT);
+        }
+    }
+
+    // True when the reader is already at (or near) the latest message.
+    // Layout values are 0 in jsdom / untouched panels, which reads as "at
+    // bottom" — the historical behaviour — so existing callers still stick.
+    _isNearBottom() {
+        const el = this.messagesContainer;
+        if (!el) return true;
+        const distance = (el.scrollHeight || 0) - (el.scrollTop || 0) - (el.clientHeight || 0);
+        return distance <= 80;
+    }
+
+    scrollToBottom(force) {
         if (!this.messagesContainer) return;
+        // Without an explicit stick decision (legacy callers), only scroll
+        // when the reader is already near the bottom — never yank someone
+        // who scrolled up to re-read history.
+        if (!force && !this._isNearBottom()) return;
         this.messagesContainer.scrollTop = this.messagesContainer.scrollHeight;
     }
 
@@ -702,9 +1090,15 @@ class Chatbot {
     setLoadingUi(loading) {
         if (this.sendBtn) this.sendBtn.disabled = Boolean(loading);
         if (this.stopBtn) this.stopBtn.hidden = !loading;
+        if (this.clearBtn) this.clearBtn.disabled = Boolean(loading);
         if (this.quickActionsContainer && typeof this.quickActionsContainer.querySelectorAll === 'function') {
             this.quickActionsContainer.querySelectorAll('.quick-action-btn').forEach(btn => {
-                btn.disabled = Boolean(loading);
+                if (btn.tagName === 'A') {
+                    if (loading) btn.setAttribute('aria-disabled', 'true');
+                    else if (typeof btn.removeAttribute === 'function') btn.removeAttribute('aria-disabled');
+                } else {
+                    btn.disabled = Boolean(loading);
+                }
             });
         }
     }
@@ -721,6 +1115,85 @@ class Chatbot {
 
     getStoppedResponse() {
         return 'Stopped — your request was cancelled. Ask me anything else whenever you are ready.';
+    }
+
+    // Send attempted while a request is in flight: the draft stays in the
+    // input (nothing is lost), but say so once per in-flight request instead
+    // of silently ignoring Enter / a FAQ tap. Reset in sendMessage's finally.
+    showLoadingNotice() {
+        if (this._loadingNoticeShown) return;
+        this._loadingNoticeShown = true;
+        this.addMessage("I'm still answering your previous message — please wait for that reply, then send this one.", 'bot', 'notice');
+    }
+
+    // Retry on an error/unavailable bubble: re-send THAT bubble's originating
+    // user prompt through the normal send path (input restored first, so
+    // guards apply). A string argument is authoritative ('' = bubble with no
+    // stored prompt -> no-op, never the latest message); omitted (direct
+    // calls) falls back to lastUserMessage for backward compatibility.
+    // Loading-guarded first, so a click during an in-flight request shows
+    // the loading notice and leaves any draft in the input untouched.
+    retryLastMessage(message) {
+        if (this.isLoading) {
+            this.showLoadingNotice();
+            return;
+        }
+        const text = (typeof message === 'string') ? message : this.lastUserMessage;
+        if (!text) return;
+        if (this.input) this.input.value = text;
+        this.sendMessage();
+    }
+
+    // Copy a bubble's readable text (source tag + action buttons excluded).
+    // navigator.clipboard first; textarea-select + execCommand fallback.
+    // Copied text is only ever assigned to a textarea value — never innerHTML.
+    copyBubbleText(bubble, btn) {
+        const done = (ok) => {
+            if (btn) {
+                btn.textContent = ok ? 'Copied' : 'Copy failed';
+                setTimeout(() => { btn.textContent = 'Copy'; }, 1500);
+            }
+            return ok;
+        };
+        if (!bubble || typeof document === 'undefined') return Promise.resolve(done(false));
+        let text = '';
+        try {
+            const clone = bubble.cloneNode(true);
+            if (typeof clone.querySelectorAll === 'function') {
+                clone.querySelectorAll('.chat-source-tag, .chat-bubble-actions').forEach(node => node.remove());
+            }
+            text = String((clone.innerText != null ? clone.innerText : clone.textContent) || '').trim();
+        } catch (_) {
+            return Promise.resolve(done(false));
+        }
+        const fallbackCopy = () => {
+            let area = null;
+            try {
+                area = document.createElement('textarea');
+                area.value = text;
+                area.setAttribute('readonly', '');
+                if (area.style) { area.style.position = 'fixed'; area.style.opacity = '0'; }
+                document.body.appendChild(area);
+                area.select();
+                return typeof document.execCommand === 'function' ? Boolean(document.execCommand('copy')) : false;
+            } catch (_) {
+                return false;
+            } finally {
+                if (area && typeof area.remove === 'function') area.remove();
+            }
+        };
+        const nav = (typeof navigator !== 'undefined') ? navigator : null;
+        if (nav && nav.clipboard && typeof nav.clipboard.writeText === 'function') {
+            return nav.clipboard.writeText(text).then(() => done(true)).catch(() => Promise.resolve(done(fallbackCopy())));
+        }
+        return Promise.resolve(done(fallbackCopy()));
+    }
+
+    // getResponse() returns a plain string (existing callers/tests), so the
+    // provenance rides along here for sendMessage() to tag the bubble with.
+    _withSource(source, text) {
+        this._lastResponseSource = source;
+        return text;
     }
 
     // Access token via APP.Storage when available, else the raw localStorage
@@ -752,7 +1225,12 @@ class Chatbot {
         const base = String(baseContext || '').slice(0, CHAT_CONTEXT_LIMIT);
         const history = (Array.isArray(this.messages) ? this.messages.slice() : []);
         const last = history[history.length - 1];
-        if (last && last.role === 'user' && currentMessage && last.content === currentMessage) {
+        // recordMessage() stores plain text sliced to 500 chars, so compare
+        // against that stored form — a >500-char current turn otherwise fails
+        // the equality, stays in history, and is sent twice (as `message`
+        // and again inside `context`).
+        const currentStored = currentMessage ? String(currentMessage).trim().slice(0, 500) : '';
+        if (last && last.role === 'user' && currentStored && last.content === currentStored) {
             history.pop();
         }
         const turns = history.slice(-10).map(turn =>
@@ -763,27 +1241,50 @@ class Chatbot {
         const budget = Math.max(0, CHAT_CONTEXT_LIMIT - base.length - header.length);
         if (budget <= 0) return base;
         let joined = turns.join('\n');
-        if (joined.length > budget) joined = joined.slice(joined.length - budget);
+        if (joined.length > budget) {
+            joined = joined.slice(joined.length - budget);
+            // Drop the partial first line left by the slice so history does
+            // not start mid-word / mid-turn ("…ssistant: …").
+            const firstBreak = joined.indexOf('\n');
+            if (firstBreak >= 0) joined = joined.slice(firstBreak + 1);
+        }
         return joined ? `${base}${header}${joined}` : base;
     }
 
     async sendMessage() {
         const rawValue = (this.input && this.input.value != null) ? String(this.input.value) : '';
         const message = rawValue.trim();
-        if (!message || this.isLoading) return;
+        if (!message) return;
 
         // Server rejects >2000 chars with a 400. Keep the draft and explain,
         // instead of silently dropping the send or showing a generic error.
+        // Checked before the loading guard so an over-long draft gets this
+        // explanation even while a reply is still in flight.
         if (message.length > CHAT_MAX_MESSAGE_LENGTH) {
-            this.addMessage(`That message is longer than ${CHAT_MAX_MESSAGE_LENGTH} characters. Please shorten it and send again — your text is still in the box above.`, 'bot');
+            this.updateCharCounter();
+            this.addMessage(`That message is longer than ${CHAT_MAX_MESSAGE_LENGTH} characters. Please shorten it and send again — your text is still in the box below.`, 'bot', 'notice');
             return;
         }
 
+        // Send-while-loading: keep the draft in the input and explain once,
+        // instead of silently swallowing Enter / a send tap.
+        if (this.isLoading) {
+            this.showLoadingNotice();
+            return;
+        }
+
+        this.lastUserMessage = message;
         this.addMessage(this.escapeHtml(message), 'user');
-        if (this.input) this.input.value = '';
+        if (this.input) {
+            this.input.value = '';
+            this.autoGrowInput();
+            this.updateCharCounter();
+        }
         this.isLoading = true;
         this._requestSeq = (this._requestSeq || 0) + 1;
         const seq = this._requestSeq;
+        const generation = this._chatGeneration || 0;
+        this._lastResponseSource = null;
         this._stopRequested = false;
         const controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
         this.abortController = controller;
@@ -795,40 +1296,61 @@ class Chatbot {
 
         this.setLoadingUi(true);
         this.showTypingIndicator();
+        // Staged waiting: after CHAT_STAGED_WAITING_MS the bare dots get an
+        // honest "still thinking" label (seq-gated; cleared in finally).
+        const stagedMs = (typeof this._stagedWaitingMs === 'number' && this._stagedWaitingMs >= 0)
+            ? this._stagedWaitingMs : CHAT_STAGED_WAITING_MS;
+        const stagedId = setTimeout(() => {
+            if (seq === this._requestSeq) this.showStagedWaitingText();
+        }, stagedMs);
 
         try {
             // Brief pause so the typing indicator paints before the reply.
             await new Promise(resolve => setTimeout(resolve, 120));
             const response = await this.getResponse(message, controller ? controller.signal : undefined);
-            if (seq !== this._requestSeq) return;
+            if (seq !== this._requestSeq || generation !== (this._chatGeneration || 0)) return;
             if (this._stopRequested) {
-                this.addMessage(this.getStoppedResponse(), 'bot');
+                this.addMessage(this.getStoppedResponse(), 'bot', 'notice');
             } else {
-                const text = (typeof response === 'string' && response.trim())
-                    ? response
-                    : this.getAiUnavailableResponse('empty');
-                this.addMessage(text, 'bot');
+                const hasText = (typeof response === 'string' && response.trim());
+                const text = hasText ? response : this.getAiUnavailableResponse('empty');
+                const source = hasText
+                    ? (CHAT_SOURCE_LABELS[this._lastResponseSource] ? this._lastResponseSource : 'offline')
+                    : 'unavailable';
+                this.addMessage(text, 'bot', source, message);
             }
         } catch (err) {
-            if (seq !== this._requestSeq) return;
+            if (seq !== this._requestSeq || generation !== (this._chatGeneration || 0)) return;
             if (err && err.name === 'AbortError') {
                 this.addMessage(
                     this._stopRequested ? this.getStoppedResponse() : this.getAiUnavailableResponse('timeout'),
-                    'bot'
+                    'bot',
+                    this._stopRequested ? 'notice' : 'unavailable',
+                    message
                 );
             } else {
                 console.error('Chatbot response failed:', err);
-                this.addMessage('Sorry, something went wrong. Please try again.', 'bot');
+                this.addMessage('Sorry, something went wrong. Please try again.', 'bot', 'unavailable', message);
             }
         } finally {
             if (timeoutId) clearTimeout(timeoutId);
-            this.hideTypingIndicator();
+            if (stagedId) clearTimeout(stagedId);
+            // Only the current request owns the typing indicator / loading
+            // state — a stale finish must not hide a newer request's typing.
             if (seq === this._requestSeq) {
+                this.hideTypingIndicator();
                 this.isLoading = false;
                 this.abortController = null;
                 this._stopRequested = false;
+                this._loadingNoticeShown = false;
                 this.setLoadingUi(false);
-                if (this.input && this.isOpen && typeof this.input.focus === 'function') {
+                // Refocus the input only when focus is already in the chat
+                // compose area (or was dropped to <body> when Stop hid) —
+                // never yank focus from a link/button the user moved to.
+                const active = (typeof document !== 'undefined') ? document.activeElement : null;
+                const focusStaysInCompose = !active || active === document.body
+                    || active === this.input || active === this.sendBtn || active === this.stopBtn;
+                if (focusStaysInCompose && this.input && this.isOpen && typeof this.input.focus === 'function') {
                     try { this.input.focus(); } catch (_) { /* focus is best-effort */ }
                 }
             }
@@ -843,7 +1365,7 @@ class Chatbot {
 
         // Handle greetings
         if (questionType === 'greeting') {
-            return this.getGreetingResponse();
+            return this._withSource('portal', this.getGreetingResponse());
         }
 
         // Check role-specific FAQ first (for website questions)
@@ -851,7 +1373,7 @@ class Chatbot {
             const roleFAQ = this.faqDatabases[this.userRole] || this.faqDatabases.guest;
             for (const [key, faq] of Object.entries(roleFAQ)) {
                 if (faq.keywords.some(keyword => lowerMessage.includes(keyword))) {
-                    return faq.answer;
+                    return this._withSource('portal', faq.answer);
                 }
             }
 
@@ -859,7 +1381,7 @@ class Chatbot {
             const commonFAQ = this.getCommonFAQ();
             for (const [key, faq] of Object.entries(commonFAQ)) {
                 if (faq.keywords.some(keyword => lowerMessage.includes(keyword))) {
-                    return faq.answer;
+                    return this._withSource('portal', faq.answer);
                 }
             }
         }
@@ -908,7 +1430,7 @@ class Chatbot {
             if (response.ok) {
                 if (data && data.success === false) {
                     console.warn('AI API returned success:false', { code: data.code, message: data.message });
-                    return this.getAiUnavailableResponse(data.code === 'AI_PROVIDER_UNAVAILABLE' ? 'unavailable' : 'failed');
+                    return this._withSource('unavailable', this.getAiUnavailableResponse(data.code === 'AI_PROVIDER_UNAVAILABLE' ? 'unavailable' : 'failed'));
                 }
                 // Contract: { success, response, data:{ content } }. Accept any
                 // of the text fields; an empty/missing one falls through to the
@@ -921,39 +1443,41 @@ class Chatbot {
                 if (typeof aiText === 'string' && aiText.trim()) {
                     const processed = this.postProcessAiResponse(aiText, questionType);
                     const rendered = this.renderSafeMarkdown(typeof processed === 'string' ? processed : String(processed));
-                    return rendered.trim() ? rendered : this.getAiUnavailableResponse('empty');
+                    return rendered.trim()
+                        ? this._withSource('ai', rendered)
+                        : this._withSource('unavailable', this.getAiUnavailableResponse('empty'));
                 }
                 console.warn('AI API missing/empty response text, using local fallback', data && data.success);
             } else if (response.status === 503 || (data && data.code === 'AI_PROVIDER_UNAVAILABLE')) {
                 // No provider configured, or every provider failed (server 503).
-                return this.getAiUnavailableResponse('unavailable');
+                return this._withSource('unavailable', this.getAiUnavailableResponse('unavailable'));
             } else if (response.status === 429) {
-                return this.getAiUnavailableResponse('rate-limit');
+                return this._withSource('unavailable', this.getAiUnavailableResponse('rate-limit'));
             } else if (response.status === 401) {
-                return this.getAiUnavailableResponse('session');
+                return this._withSource('unavailable', this.getAiUnavailableResponse('session'));
             } else if (response.status === 400) {
-                return this.getAiUnavailableResponse('invalid');
+                return this._withSource('unavailable', this.getAiUnavailableResponse('invalid'));
             } else {
                 console.warn('AI API returned error:', response.status, data && data.message);
-                return this.getAiUnavailableResponse('failed');
+                return this._withSource('unavailable', this.getAiUnavailableResponse('failed'));
             }
         } catch (error) {
             // Stop/timeout aborts are handled by sendMessage (stopped vs timeout
             // wording, typing-indicator/loading reset there).
             if (error && error.name === 'AbortError') throw error;
             console.log('AI API not available, using smart classification:', error && error.message);
-            return this.getAiUnavailableResponse('network');
+            return this._withSource('unavailable', this.getAiUnavailableResponse('network'));
         }
 
-        // Intelligent fallback based on question type
+        // Intelligent fallback based on question type (local, no AI used)
         switch (questionType) {
             case 'math':
-                return this.getMathResponse(message);
+                return this._withSource('offline', this.getMathResponse(message));
             case 'general':
-                return this.getGeneralResponse(message);
+                return this._withSource('offline', this.getGeneralResponse(message));
             case 'website':
             default:
-                return this.getSmartFallback(message);
+                return this._withSource('offline', this.getSmartFallback(message));
         }
     }
 
@@ -972,7 +1496,11 @@ class Chatbot {
      * @returns {string} - Type: 'math', 'website', 'general', 'greeting'
      */
     classifyQuestion(message) {
-        const lowerMessage = message.toLowerCase();
+        // Tolerate null/non-string callers instead of throwing on .toLowerCase();
+        // sendMessage() already guarantees a trimmed string, this is defence
+        // in depth for direct getResponse() calls.
+        const safeMessage = (message == null) ? '' : String(message);
+        const lowerMessage = safeMessage.toLowerCase();
         
         // Math patterns - includes arithmetic and academic math concepts
         const mathPatterns = [
@@ -1024,11 +1552,11 @@ class Chatbot {
         ];
         
         // Check patterns
-        if (mathPatterns.some(pattern => pattern.test(message))) {
+        if (mathPatterns.some(pattern => pattern.test(safeMessage))) {
             return 'math';
         }
-        
-        if (websitePatterns.some(pattern => pattern.test(message))) {
+
+        if (websitePatterns.some(pattern => pattern.test(safeMessage))) {
             return 'website';
         }
         
@@ -1138,13 +1666,19 @@ For math or study questions:
             .replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1<em>$2</em>')
             .replace(/\b_([^_\n]+)_\b/g, '<em>$1</em>');
 
-        html = html.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (match, label, url) => {
+        // One level of balanced parens in the URL (e.g. /wiki/Foo_(bar)) —
+        // a plain [^)\s]+ stops at the first ")", truncating such URLs.
+        html = html.replace(/\[([^\]]+)\]\(([^()\s]*(?:\([^()\s]*\)[^()\s]*)*)\)/g, (match, label, url) => {
             // `url` comes from already-escaped text: no raw quotes/brackets can
             // break out of the href attribute. Validate the scheme anyway.
             if (/&quot;|&#39;|&lt;|&gt;/i.test(url)) return match;
             const rawUrl = url.replace(/&amp;/g, '&');
+            // Backslash rejection: browsers treat "\" as "/" for special schemes,
+            // so "/\evil.example" and "/\/evil.example" are protocol-relative
+            // bypasses of the internal-link allow-list (deep-ai-safety F9).
+            if (/\\/.test(rawUrl)) return match;
             const isExternal = /^https?:\/\//i.test(rawUrl);
-            const isInternal = /^\/(?!\/)/.test(rawUrl) || /^#[A-Za-z]/.test(rawUrl);
+            const isInternal = /^\/(?![\/\\])/.test(rawUrl) || /^#[A-Za-z]/.test(rawUrl);
             if (!isExternal && !isInternal) return match;
             return isExternal
                 ? `<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`
@@ -1308,6 +1842,13 @@ For math or study questions:
         };
         const detail = details[reason]
             || "AI isn't available right now — the AI provider may not be configured, or all providers failed to respond. Please try again later; portal help below still works.";
+
+        // A session/401 failure gets a labelled sign-in link — the generic
+        // Forum link points at a dashboard page that bounces a signed-out
+        // user to login anyway, with a misleading label.
+        if (reason === 'session') {
+            return ` <strong>The AI assistant is taking a short break.</strong>\n\n${detail}\n\nPlease <a href="/login.html" class="nav-suggestion">sign in again</a> for AI answers, or ask me portal-specific questions here.`;
+        }
 
         return ` <strong>The AI assistant is taking a short break.</strong>\n\n${detail}\n\nIn the meantime, you can use <a href="${links.forum}" class="nav-suggestion"> Forum</a> or ask me portal-specific questions here.`;
     }

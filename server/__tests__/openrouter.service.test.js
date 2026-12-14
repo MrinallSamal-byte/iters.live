@@ -61,13 +61,22 @@ describe('OpenRouterService', () => {
         ]);
     });
 
-    it('falls back to configured captcha models when the catalog lookup fails', async () => {
+    it('resolves the removed captcha use-case to chatbot defaults when the catalog lookup fails', async () => {
         global.fetch.mockRejectedValueOnce(new Error('network down'));
 
         const service = require('../services/openrouter.service');
         const resolved = await service.getResolvedModels('captcha');
 
-        expect(resolved[0]).toBe('nvidia/nemotron-3.5-super-vl:free');
-        expect(resolved).toContain('google/gemma-4-26b-a4b-it:free');
+        // The dead captcha use-case was removed (zero prod callers); unknown
+        // use-cases now fall back to the chatbot defaults/catalog discovery.
+        expect(resolved).toEqual([
+            'google/gemma-4-26b-a4b-it:free',
+            'nvidia/nemotron-3.5-lightning:free',
+            'google/gemma-4-31b-it:free',
+            'nvidia/nemotron-3.5-super-vl:free',
+            'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free',
+            'meta/muse-ember-1.1:free'
+        ]);
+        expect(resolved).toEqual(await service.getResolvedModels('chatbot'));
     });
 });

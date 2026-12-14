@@ -34,8 +34,10 @@ const authChatLimiter = rateLimit({
 });
 
 // Expensive authenticated LLM endpoints (study plan, assignment feedback,
-// tutor recommendations). Recommendations/predictions are local computation
-// and stay on the global limiter only.
+// tutor recommendations). Recommendations are local computation and stay on
+// the global limiter only. Predict-performance is also local computation,
+// but it persists a record per call, so it shares this limiter to bound
+// Firestore write/storage cost per user.
 const expensiveAiLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     max: 30,
@@ -62,6 +64,20 @@ const expensiveAiLimiter = rateLimit({
 function pctOf(value) {
     const parsed = parseFloat(value);
     return Number.isFinite(parsed) ? parsed : null;
+}
+
+/**
+ * Route-layer error logging must never dump whole upstream Error objects
+ * (audit F13): provider SDK errors can embed response bodies/config in
+ * arbitrary properties/stack text. Log only the message and status code.
+ */
+function logAiRouteError(label, error) {
+    const isObject = error !== null && typeof error === 'object';
+    const message = isObject && typeof error.message === 'string' && error.message
+        ? error.message
+        : (typeof error === 'string' && error ? error : 'Unknown error');
+    const rawStatus = isObject ? (error.statusCode ?? error.status) : undefined;
+    console.error(label, { message, statusCode: Number.isFinite(rawStatus) ? rawStatus : 500 });
 }
 
 /**
@@ -97,16 +113,38 @@ function calculatePercentage(marksItem) {
 }
 
 /**
+ * Volume caps for AI context rows (audit F6). The normalizers previously
+ * had no caps at all: DB/snapshot rows flowed into every AI call (and into
+ * tutor/predict averages and persisted input_data) unbounded — a student
+ * or teacher with thousands of rows/subject strings made each call pay
+ * for all of them. 200 rows and 120-char subjects are far above a real
+ * student's subjects/exams, so normal results are unchanged; the
+ * 120-char subject bound matches the existing sanitizeCustomData limit.
+ * The loader additionally bounds its collection reads (see
+ * AI_CONTEXT_LIST_LIMIT in loadStudentAiContext).
+ */
+const AI_CONTEXT_MAX_ROWS = 200;
+const AI_CONTEXT_SUBJECT_MAX = 120;
+
+function capAiContextSubject(value) {
+    if (typeof value !== 'string' || value.length <= AI_CONTEXT_SUBJECT_MAX) return value;
+    let capped = value.slice(0, AI_CONTEXT_SUBJECT_MAX);
+    const lastCode = capped.charCodeAt(capped.length - 1);
+    if (lastCode >= 0xD800 && lastCode <= 0xDBFF) capped = capped.slice(0, -1);
+    return capped;
+}
+
+/**
  * Normalize marks rows to the [{subject, percentage}] shape ai.service
  * consumes, dropping rows whose percentage is unknown (null) instead of
  * passing them through as a false 0%.
  */
 function normalizeMarksForAi(marksData) {
     const normalized = [];
-    for (const item of Array.isArray(marksData) ? marksData : []) {
+    for (const item of (Array.isArray(marksData) ? marksData : []).slice(0, AI_CONTEXT_MAX_ROWS)) {
         const percentage = calculatePercentage(item);
         if (percentage === null) continue;
-        normalized.push({ subject: subjectNameOf(item), percentage });
+        normalized.push({ subject: capAiContextSubject(subjectNameOf(item)), percentage });
     }
     return normalized;
 }
@@ -117,12 +155,114 @@ function normalizeMarksForAi(marksData) {
  */
 function normalizeAttendanceForAi(attendanceData) {
     const normalized = [];
-    for (const item of Array.isArray(attendanceData) ? attendanceData : []) {
+    for (const item of (Array.isArray(attendanceData) ? attendanceData : []).slice(0, AI_CONTEXT_MAX_ROWS)) {
         const percentage = pctOf(item && item.percentage);
         if (percentage === null) continue;
-        normalized.push({ subject: subjectNameOf(item), percentage });
+        normalized.push({ subject: capAiContextSubject(subjectNameOf(item)), percentage });
     }
     return normalized;
+}
+
+// Strict numeric parsing, mirroring the attendance parsers further down:
+// Number() alone would accept booleans (true -> 1), arrays ([4] -> 4,
+// [] -> 0), hex ("0x4") and whitespace-padded strings. Accept only a real
+// JSON number or a plain decimal string (form-encoded clients send strings).
+const STRICT_DECIMAL_RE = /^-?\d+(?:\.\d+)?$/;
+const STRICT_INTEGER_RE = /^-?\d+$/;
+
+function parseStrictDecimal(value) {
+    if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+    if (typeof value === 'string' && STRICT_DECIMAL_RE.test(value)) {
+        const num = Number(value);
+        return Number.isFinite(num) ? num : null;
+    }
+    return null;
+}
+
+function parseStrictInteger(value) {
+    if (typeof value === 'number') return Number.isInteger(value) ? value : null;
+    if (typeof value === 'string' && STRICT_INTEGER_RE.test(value)) {
+        const num = Number(value);
+        return Number.isSafeInteger(num) ? num : null;
+    }
+    return null;
+}
+
+// C0 controls (except tab/LF/CR, which ordinary prose may contain), bidi
+// controls, and the exotic invisible ranges from ai.service's
+// DELIMITER_INVISIBLE_RE that this route set previously missed (variation
+// selectors U+FE0E/F, interlinear annotation U+FFF9-FFFB, musical format
+// U+1D173-1D182, tag chars U+E0001/U+E0020-E007F) are invisible spoofing
+// material and never legitimate content. The `u` flag is required for the
+// astral ranges. Shared by the chat-reply strip and sanitizeProviderOutput.
+const CONTROL_OR_BIDI_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u061C\u200E\u200F\u202A-\u202E\u2066-\u206F\uFE0E\uFE0F\uFFF9-\uFFFB\u{1D173}-\u{1D182}\u{E0001}\u{E0020}-\u{E007F}]/gu;
+
+function stripControlAndBidi(text) {
+    return typeof text === 'string' ? text.replace(CONTROL_OR_BIDI_RE, '') : text;
+}
+
+// Defense in depth for provider JSON (study plan / tutor / feedback return
+// parsed model output verbatim from ai.service, unlike the study tools whose
+// fields are rebuilt there): strip HTML-looking tags and invisible controls
+// from every string, cap string/array/object sizes, and drop prototype keys.
+// Legitimate comparisons ("a < b") survive — only letter-led tags are removed.
+const PROVIDER_STRING_MAX = 5000;
+
+function cleanProviderString(value) {
+    // Strip invisibles first: `<\uFE0Fscript>` collapses to `<script>` so the
+    // tag strip below still removes it, instead of the invisible removal
+    // splicing a fresh tag into the sanitized output. The trailing strip is
+    // a harmless idempotent second pass over the tag-stripped text.
+    let cleaned = value
+        .replace(CONTROL_OR_BIDI_RE, '')
+        .replace(/<\/?[a-zA-Z][^>]*>/g, ' ')
+        .replace(/<\/?[a-zA-Z][^>]*$/, ' ')
+        .replace(CONTROL_OR_BIDI_RE, '');
+    if (cleaned.length > PROVIDER_STRING_MAX) {
+        cleaned = cleaned.slice(0, PROVIDER_STRING_MAX);
+        const lastCode = cleaned.charCodeAt(cleaned.length - 1);
+        if (lastCode >= 0xD800 && lastCode <= 0xDBFF) cleaned = cleaned.slice(0, -1);
+    }
+    return cleaned;
+}
+
+function sanitizeProviderOutput(value, depth = 0) {
+    if (typeof value === 'string') return cleanProviderString(value);
+    if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+    if (typeof value === 'boolean' || value === null) return value;
+    if (Array.isArray(value)) {
+        if (depth > 8) return [];
+        return value.slice(0, 100).map((item) => sanitizeProviderOutput(item, depth + 1));
+    }
+    if (typeof value === 'object') {
+        if (depth > 8) return {};
+        const out = {};
+        for (const [key, item] of Object.entries(value).slice(0, 50)) {
+            if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
+            out[key] = sanitizeProviderOutput(item, depth + 1);
+        }
+        return out;
+    }
+    return null;
+}
+
+function sanitizeCustomPercentageRows(rows, normalize) {
+    if (!Array.isArray(rows)) return undefined;
+    // The normalizers now truncate over-long DB subjects, but what-if
+    // customData keeps its existing strict contract: a subject whose
+    // trimmed length exceeds the cap drops the row (checked here on the
+    // raw row, before normalization truncates it).
+    const boundedRows = rows.slice(0, 100).filter((row) => {
+        const subject = subjectNameOf(row);
+        return !(typeof subject === 'string' && subject.trim().length > AI_CONTEXT_SUBJECT_MAX);
+    });
+    return normalize(boundedRows)
+        .filter((row) => typeof row.subject === 'string'
+            && row.subject.trim() !== ''
+            && row.subject.trim().length <= 120
+            && Number.isFinite(row.percentage)
+            && row.percentage >= 0 && row.percentage <= 100)
+        .map((row) => ({ subject: row.subject.trim(), percentage: row.percentage }));
 }
 
 /**
@@ -131,25 +271,86 @@ function normalizeAttendanceForAi(attendanceData) {
  * reach ai.service, which reads only .percentage and would score them a
  * present-but-zero 0%. Run marks/attendance entries through the same
  * normalization as server-loaded data; non-array values are dropped.
+ * Everything besides those two what-if arrays is allowlisted: previously
+ * arbitrary rest keys were spread into studentData (and persisted verbatim
+ * as input_data), so a caller could smuggle unbounded nested junk into
+ * Firestore and override assignments/weakSubjects with wrong-typed values
+ * that poison the prediction math. assignments is kept only when both
+ * counters are valid strict integers; studyHours is never taken from
+ * customData (the validated top-level field owns it).
  */
 function sanitizeCustomData(customData) {
     if (!customData || typeof customData !== 'object' || Array.isArray(customData)) return {};
-    const { marks, attendance, ...rest } = customData;
-    const safe = { ...rest };
-    if (Array.isArray(marks)) safe.marks = normalizeMarksForAi(marks);
-    if (Array.isArray(attendance)) safe.attendance = normalizeAttendanceForAi(attendance);
+    const safe = {};
+    const marks = sanitizeCustomPercentageRows(customData.marks, normalizeMarksForAi);
+    if (marks !== undefined) safe.marks = marks;
+    const attendance = sanitizeCustomPercentageRows(customData.attendance, normalizeAttendanceForAi);
+    if (attendance !== undefined) safe.attendance = attendance;
+    if (Array.isArray(customData.weakSubjects)) {
+        safe.weakSubjects = customData.weakSubjects.slice(0, 50)
+            .filter((s) => typeof s === 'string' && s.trim() !== '' && s.trim().length <= 120)
+            .map((s) => s.trim());
+    }
+    const assignments = customData.assignments;
+    if (assignments && typeof assignments === 'object' && !Array.isArray(assignments)) {
+        const completed = parseStrictInteger(assignments.completed);
+        const total = parseStrictInteger(assignments.total);
+        if (completed !== null && total !== null
+            && completed >= 0 && completed <= 100000 && total >= 0 && total <= 100000) {
+            safe.assignments = { completed, total };
+        }
+    }
     return safe;
 }
 
+function asRegNumberString(value) {
+    if (typeof value === 'string' && value.trim()) return value.trim();
+    if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+    return undefined;
+}
+
 /**
- * Registration number as carried on req.user (absent when the users doc
- * id already is the registration number). The portal snapshot tier is
- * keyed by registration number, so the loader needs it alongside the
- * users doc id.
+ * The registration number carried by server-written portal fields on the
+ * caller's OWN users doc — the strongest verified marker available for
+ * gating the registration-number-keyed portal snapshot tier (audit F5).
+ *
+ * Deliberately NOT accepted as proof:
+ * - req.user registration claims (token claims echo the stored record /
+ *   registration-time input), and
+ * - the top-level `registration_number` field: open student registration
+ *   (auth.routes.js) writes the client-claimed value verbatim, with the
+ *   doc id equal to the claim, so an attacker who registers claiming a
+ *   victim's registration number "matches" by construction.
+ *
+ * `portalRegistrationNumber` / `profile.registration*` /
+ * `portalData.profile.registrationNumber` are written only by the
+ * server-side portal import persist (soa-data buildFirestoreUpdate);
+ * the profile-update endpoint is allowlisted (phone/bio/skills/
+ * social_links) and cannot set them.
  */
-function registrationNumberOf(reqUser) {
-    if (!reqUser || typeof reqUser !== 'object') return undefined;
-    return reqUser.registration_number || reqUser.portalRegistrationNumber || reqUser.registrationNumber || undefined;
+function portalRegistrationNumberOf(userData) {
+    if (!userData || typeof userData !== 'object') return undefined;
+    return asRegNumberString(userData.portalRegistrationNumber)
+        || asRegNumberString(userData.profile && (userData.profile.registrationNumber || userData.profile.registration_number))
+        || asRegNumberString(userData.portalData && userData.portalData.profile && userData.portalData.profile.registrationNumber)
+        || undefined;
+}
+
+/**
+ * Registration-number candidates exposed by a returned portal snapshot,
+ * for post-validating snapshot ownership in the loader (see there).
+ */
+function snapshotRegNumbersOf(snapshot) {
+    if (!snapshot || typeof snapshot !== 'object') return [];
+    const raw = snapshot.rawUserData && typeof snapshot.rawUserData === 'object' ? snapshot.rawUserData : {};
+    const candidates = [
+        raw.portalRegistrationNumber,
+        raw.profile && raw.profile.registration_number,
+        raw.profile && raw.profile.registrationNumber,
+        snapshot.normalizedData && snapshot.normalizedData.profile && snapshot.normalizedData.profile.registrationNumber,
+        snapshot.status && snapshot.status.profileSummary && snapshot.status.profileSummary.registrationNumber
+    ];
+    return candidates.map(asRegNumberString).filter(Boolean);
 }
 
 const STUDY_NOTES_MAX = 20000;
@@ -178,8 +379,8 @@ function parseStudyNotesBody(body, { countField } = {}) {
     }
     const value = { notes: input.notes, title: input.title || '', subject: input.subject || '' };
     if (countField) {
-        const count = input.count === undefined || input.count === null ? 10 : Number(input.count);
-        if (!Number.isInteger(count) || count < 1 || count > 20) {
+        const count = input.count === undefined || input.count === null ? 10 : parseStrictInteger(input.count);
+        if (count === null || count < 1 || count > 20) {
             return { error: 'count must be an integer between 1 and 20' };
         }
         value.count = count;
@@ -291,6 +492,29 @@ function parseAttendanceTargetPercent(value) {
     return { value: num };
 }
 
+// Server-derived chat personas (audit F1). The client-supplied
+// `systemPrompt` is ignored entirely — it used to be forwarded into the
+// system role, letting any account holder override the guardrails. The
+// persona is now built only from the verified caller's role (req.user is
+// attached by the auth middleware from the stored record/token claims)
+// and passed through the existing ai.service persona parameter, which
+// appends it after its guardrail instructions. Guests keep the existing
+// behaviour (null persona: ai.service default prompt only).
+const CHAT_PERSONA_BY_ROLE = Object.freeze({
+    student: 'You are assisting a signed-in ITER student. Keep answers concise and study-focused.',
+    teacher: 'You are assisting a signed-in ITER teacher. Keep answers concise and classroom-focused.',
+    admin: 'You are assisting a signed-in ITER administrator. Keep answers concise and operations-focused.'
+});
+
+function chatPersonaForUser(reqUser) {
+    if (!reqUser || typeof reqUser !== 'object' || !(reqUser.id || reqUser.uid)) return null;
+    const role = typeof reqUser.role === 'string' ? reqUser.role.trim().toLowerCase() : '';
+    // Own-property check only: a plain lookup would resolve prototype keys
+    // ('__proto__', 'constructor', 'toString') to inherited garbage instead
+    // of the null persona unknown roles get.
+    return Object.hasOwn(CHAT_PERSONA_BY_ROLE, role) ? CHAT_PERSONA_BY_ROLE[role] : null;
+}
+
 async function tryPersistAiRecord(collectionName, entry) {
     if (!isFirebaseAdminReady || !db || typeof db.collection !== 'function') {
         return false;
@@ -300,12 +524,18 @@ async function tryPersistAiRecord(collectionName, entry) {
         await db.collection(collectionName).add(entry);
         return true;
     } catch (error) {
-        console.error(`Failed to persist ${collectionName}:`, error);
+        logAiRouteError(`Failed to persist ${collectionName}:`, error);
         return false;
     }
 }
 
-async function loadStudentAiContext(userId, registrationNumber) {
+// Bound every AI-context collection read (audit F6): the loader runs on
+// each AI call and previously returned every marks/attendance row for
+// the student. 500 rows is far above what one student's AI context
+// needs; the normalizers additionally cap at AI_CONTEXT_MAX_ROWS.
+const AI_CONTEXT_LIST_LIMIT = 500;
+
+async function loadStudentAiContext(userId) {
     const uid = String(userId || '');
     const userData = (uid ? await getRecord('users', uid) : null) || {};
     const embeddedMarksData = Array.isArray(userData.marks_data) ? userData.marks_data : [];
@@ -320,9 +550,9 @@ async function loadStudentAiContext(userId, registrationNumber) {
     let attendanceData = [];
 
     if (uid && isFirebaseAdminReady) {
-        marksData = await listRecords('marks', { filters: [{ field: 'student_id', value: uid }] }).catch(() => []);
+        marksData = await listRecords('marks', { filters: [{ field: 'student_id', value: uid }], limit: AI_CONTEXT_LIST_LIMIT }).catch(() => []);
 
-        const rawAttendance = await listRecords('attendance', { filters: [{ field: 'student_id', value: uid }] }).catch(() => []);
+        const rawAttendance = await listRecords('attendance', { filters: [{ field: 'student_id', value: uid }], limit: AI_CONTEXT_LIST_LIMIT }).catch(() => []);
         if (rawAttendance.length) {
             const bySubject = new Map();
             rawAttendance.forEach((row) => {
@@ -351,25 +581,46 @@ async function loadStudentAiContext(userId, registrationNumber) {
     // The synthetic route rows are read-only here and must never be
     // persisted: their student_id is the registration number, not the
     // users doc id the collections above are keyed by.
-    if ((!marksData.length || !attendanceData.length || !coursesData.length) && (uid || registrationNumber)) {
-        const regNumber = registrationNumber
-            || userData.registration_number
-            || userData.portalRegistrationNumber
-            || (userData.profile && (userData.profile.registrationNumber || userData.profile.registration_number))
-            || (userData.portalData && userData.portalData.profile && userData.portalData.profile.registrationNumber)
-            || undefined;
+    //
+    // SECURITY GATE (audit F5): the snapshot is keyed by the verified
+    // user id only. A registration number is passed as a lookup key ONLY
+    // when it comes from the server-written portal fields on the
+    // caller's own user doc (portalRegistrationNumberOf) — never from
+    // token claims or the top-level registration_number field, which
+    // open registration writes from unverified client input (an attacker
+    // registering a victim's registration number would otherwise be
+    // handed the victim's SQL/memory snapshot). The returned snapshot is
+    // then post-validated, because the SQL tier matches
+    // `user_id = $1 OR registration_number = $1` for the same key — even
+    // a user-id-only call whose uid IS a claimed registration number can
+    // return another user's row. Accepted snapshots: a Firestore hit on
+    // the caller's own doc, or any tier whose registration number
+    // matches the verified portal marker. Registration-keyed snapshot
+    // users without that marker on their user doc lose AI context from
+    // this tier (their marks/attendance pages use their own paths and
+    // are unaffected).
+    if ((!marksData.length || !attendanceData.length || !coursesData.length) && uid) {
+        const verifiedPortalRegNumber = portalRegistrationNumberOf(userData);
         const snapshot = await getPortalSnapshotForUser({
-            userId: uid || undefined,
-            registrationNumber: regNumber
+            userId: uid,
+            registrationNumber: verifiedPortalRegNumber
         }).catch(() => null);
-        if (!marksData.length) {
-            marksData = buildMarksRouteData(snapshot && snapshot.normalizedData).marks || [];
-        }
-        if (!attendanceData.length) {
-            attendanceData = buildAttendanceRouteData(snapshot && snapshot.normalizedData).summary || [];
-        }
-        if (!coursesData.length && snapshot && snapshot.normalizedData && Array.isArray(snapshot.normalizedData.subjects)) {
-            coursesData = snapshot.normalizedData.subjects;
+        const isOwnSnapshotDoc = Boolean(
+            snapshot && snapshot.source === 'firestore' && String(snapshot.userId || '') === uid
+        );
+        const matchesVerifiedReg = Boolean(
+            verifiedPortalRegNumber && snapshotRegNumbersOf(snapshot).includes(verifiedPortalRegNumber)
+        );
+        if (snapshot && (isOwnSnapshotDoc || matchesVerifiedReg)) {
+            if (!marksData.length) {
+                marksData = buildMarksRouteData(snapshot && snapshot.normalizedData).marks || [];
+            }
+            if (!attendanceData.length) {
+                attendanceData = buildAttendanceRouteData(snapshot && snapshot.normalizedData).summary || [];
+            }
+            if (!coursesData.length && snapshot && snapshot.normalizedData && Array.isArray(snapshot.normalizedData.subjects)) {
+                coursesData = snapshot.normalizedData.subjects;
+            }
         }
     }
 
@@ -402,8 +653,8 @@ router.post('/study-plan', verifyToken, expensiveAiLimiter, async (req, res) => 
                 return res.status(400).json({ success: false, message: 'preferences must be an object' });
             }
             if (rawPreferences.studyHours !== undefined && rawPreferences.studyHours !== null && rawPreferences.studyHours !== '') {
-                const studyHours = Number(rawPreferences.studyHours);
-                if (!Number.isFinite(studyHours) || studyHours < 0 || studyHours > 24) {
+                const studyHours = parseStrictDecimal(rawPreferences.studyHours);
+                if (studyHours === null || studyHours < 0 || studyHours > 24) {
                     return res.status(400).json({ success: false, message: 'preferences.studyHours must be a number between 0 and 24' });
                 }
                 preferences.studyHours = studyHours;
@@ -416,13 +667,16 @@ router.post('/study-plan', verifyToken, expensiveAiLimiter, async (req, res) => 
             }
         }
 
-        const { marksData, attendanceData, coursesData } = await loadStudentAiContext(userId, registrationNumberOf(req.user));
+        const { marksData, attendanceData, coursesData } = await loadStudentAiContext(userId);
 
         let subjectNames = coursesData.map(subjectNameOf).filter(Boolean);
         if (!subjectNames.length) {
             subjectNames = [...new Set([...marksData, ...attendanceData]
                 .map((row) => subjectNameOf(row)).filter(Boolean))];
         }
+        // Same volume bound as the normalizers: course/snapshot subject
+        // lists are DB-derived and interpolate into the study-plan prompt.
+        subjectNames = subjectNames.slice(0, AI_CONTEXT_MAX_ROWS).map(capAiContextSubject);
 
         const studentData = {
             subjects: subjectNames,
@@ -431,22 +685,28 @@ router.post('/study-plan', verifyToken, expensiveAiLimiter, async (req, res) => 
             preferences
         };
         
-        const studyPlan = await aiService.generateStudyPlan(studentData);
-        
+        const studyPlan = sanitizeProviderOutput(await aiService.generateStudyPlan(studentData));
+
         // Persist study plan best-effort when Firebase is initialized
         await tryPersistAiRecord('study_plans', {
             user_id: userId,
             plan_data: studyPlan,
             created_at: new Date()
         });
-        
+
+        // Provenance passthrough: the service stamps source:'ai'|'fallback'
+        // on the plan itself (sanitizeProviderOutput preserves it); mirror
+        // the whitelisted token at envelope level like the study endpoints.
+        const studyPlanSource = studyPlan && (studyPlan.source === 'ai' || studyPlan.source === 'fallback')
+            ? studyPlan.source : undefined;
         res.json({
             success: true,
             studyPlan,
+            ...(studyPlanSource ? { source: studyPlanSource } : {}),
             message: 'Study plan generated successfully'
         });
     } catch (error) {
-        console.error('Study plan generation error:', error);
+        logAiRouteError('Study plan generation error:', error);
         res.status(500).json({
             success: false,
             message: 'Failed to generate study plan',
@@ -463,7 +723,7 @@ router.post('/study-plan', verifyToken, expensiveAiLimiter, async (req, res) => 
 router.get('/recommendations', verifyToken, async (req, res) => {
     try {
         const userId = req.user.id || req.user.uid;
-        const { marksData, attendanceData } = await loadStudentAiContext(userId, registrationNumberOf(req.user));
+        const { marksData, attendanceData } = await loadStudentAiContext(userId);
 
         const recommendations = await aiService.getSubjectRecommendations(
             normalizeMarksForAi(marksData),
@@ -475,7 +735,7 @@ router.get('/recommendations', verifyToken, async (req, res) => {
             recommendations
         });
     } catch (error) {
-        console.error('Recommendations error:', error);
+        logAiRouteError('Recommendations error:', error);
         res.status(500).json({
             success: false,
             message: 'Failed to get recommendations'
@@ -493,9 +753,12 @@ router.post('/chat', optionalAuth, guestChatLimiter, authChatLimiter, async (req
         // Accept both 'message' (primary) and 'question' (fallback for backward compatibility)
         const body = req.body || {};
         const { message, question, context } = body;
-        // Guests may not supply their own system prompt (guardrail override / free LLM proxy).
-        const isSignedIn = Boolean(req.user && (req.user.id || req.user.uid));
-        const systemPrompt = isSignedIn ? body.systemPrompt : null;
+        // body.systemPrompt is NEVER read or forwarded (audit F1): it used
+        // to land inside the system role for signed-in users, letting any
+        // account holder override the guardrails. The persona passed to
+        // ai.service is derived server-side from the verified caller's
+        // role instead (guests: null, the existing guest behaviour).
+        const systemPrompt = chatPersonaForUser(req.user);
         const userMessage = message || question;
         
         // Validate input - check for empty/whitespace-only strings
@@ -514,11 +777,11 @@ router.post('/chat', optionalAuth, guestChatLimiter, authChatLimiter, async (req
             });
         }
         // The length caps only work on strings: an array or object here would be
-        // interpolated into the prompt unbounded (guests included).
-        for (const [label, value] of [['Context', context], ['System prompt', systemPrompt]]) {
-            if (value !== undefined && value !== null && typeof value !== 'string') {
-                return res.status(400).json({ success: false, message: `${label} must be text` });
-            }
+        // interpolated into the prompt unbounded (guests included). The
+        // client-supplied systemPrompt is ignored entirely (see above), so
+        // only context is validated.
+        if (context !== undefined && context !== null && typeof context !== 'string') {
+            return res.status(400).json({ success: false, message: 'Context must be text' });
         }
         if (typeof context === 'string' && context.length > 1000) {
             return res.status(400).json({
@@ -526,27 +789,29 @@ router.post('/chat', optionalAuth, guestChatLimiter, authChatLimiter, async (req
                 message: 'Context must be 1000 characters or fewer'
             });
         }
-        if (typeof systemPrompt === 'string' && systemPrompt.length > 1000) {
-            return res.status(400).json({
-                success: false,
-                message: 'System prompt must be 1000 characters or fewer'
-            });
-        }
-        
+
         if (!aiService.isAvailable()) {
+            // Generic message for every caller (audit F12): provider/env
+            // configuration state belongs in server logs only, never in
+            // API responses. Admins additionally get the (auth-gated)
+            // diagnostics path.
+            logAiRouteError('AI chat provider unavailable', { message: 'No AI provider is configured', statusCode: 503 });
             return res.status(503).json({
                 success: false,
                 code: 'AI_PROVIDER_UNAVAILABLE',
-                message: 'AI service is currently unavailable. Please configure OPENROUTER_API_KEY or GEMINI_API_KEY.',
-                diagnosticsPath: '/api/health/ai-service'
+                message: 'The AI assistant is temporarily unavailable. Please try again later.',
+                ...(req.user && req.user.role === 'admin' ? { diagnosticsPath: '/api/health/ai-service' } : {})
             });
         }
         
-        const response = await aiService.answerQuestion(
+        const rawResponse = await aiService.answerQuestion(
             userMessage,
             context || '',
             systemPrompt || null
         );
+        // Plain-text reply: keep legitimate markup/code, but invisible
+        // bidi/control characters must not reach the client or the chat log.
+        const response = typeof rawResponse === 'string' ? stripControlAndBidi(rawResponse) : rawResponse;
 
         // Never report an empty completion as a successful assistant reply
         // (ai.service already guards this; keep the route honest regardless).
@@ -579,7 +844,7 @@ router.post('/chat', optionalAuth, guestChatLimiter, authChatLimiter, async (req
             timestamp: new Date().toISOString()
         });
     } catch (error) {
-        console.error('AI chat error:', error);
+        logAiRouteError('AI chat error:', error);
         if (error.code === 'AI_PROVIDER_UNAVAILABLE') {
             return res.status(503).json({
                 success: false,
@@ -623,14 +888,19 @@ router.post('/assignment-feedback', verifyToken, expensiveAiLimiter, async (req,
             });
         }
 
-        const feedback = await aiService.generateAssignmentFeedback(assignmentText, rubric);
-        
+        const feedback = sanitizeProviderOutput(await aiService.generateAssignmentFeedback(assignmentText, rubric));
+
+        // Provenance passthrough (see study-plan): feedback.source already
+        // survives sanitization; mirror the whitelisted token at envelope level.
+        const feedbackSource = feedback && (feedback.source === 'ai' || feedback.source === 'fallback')
+            ? feedback.source : undefined;
         res.json({
             success: true,
-            feedback
+            feedback,
+            ...(feedbackSource ? { source: feedbackSource } : {})
         });
     } catch (error) {
-        console.error('Assignment feedback error:', error);
+        logAiRouteError('Assignment feedback error:', error);
         res.status(500).json({
             success: false,
             message: 'Failed to generate feedback'
@@ -651,12 +921,12 @@ router.post('/summarize-notes', verifyToken, expensiveAiLimiter, async (req, res
         const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
         let maxSentences = 5;
         if (body.maxSentences !== undefined && body.maxSentences !== null && body.maxSentences !== '') {
-            maxSentences = Number(body.maxSentences);
-            if (!Number.isInteger(maxSentences) || maxSentences < 1 || maxSentences > 10) {
+            maxSentences = parseStrictInteger(body.maxSentences);
+            if (maxSentences === null || maxSentences < 1 || maxSentences > 10) {
                 return res.status(400).json({ success: false, message: 'maxSentences must be an integer between 1 and 10' });
             }
         }
-        const style = body.style || 'brief';
+        const style = (body.style === undefined || body.style === null || body.style === '') ? 'brief' : body.style;
         if (!['brief', 'detailed'].includes(style)) {
             return res.status(400).json({ success: false, message: 'style must be brief or detailed' });
         }
@@ -664,7 +934,7 @@ router.post('/summarize-notes', verifyToken, expensiveAiLimiter, async (req, res
         const { data, source } = await aiService.summarizeNotes({ ...value, maxSentences, style });
         return res.json({ success: true, data, source });
     } catch (err) {
-        console.error('Summarize notes error:', err);
+        logAiRouteError('Summarize notes error:', err);
         return res.status(err.statusCode || 500).json({ success: false, message: 'Failed to summarize notes' });
     }
 });
@@ -681,7 +951,7 @@ router.post('/flashcards', verifyToken, expensiveAiLimiter, async (req, res) => 
         const { data, source } = await aiService.generateFlashcards(value);
         return res.json({ success: true, data, source });
     } catch (err) {
-        console.error('Flashcards error:', err);
+        logAiRouteError('Flashcards error:', err);
         return res.status(err.statusCode || 500).json({ success: false, message: 'Failed to generate flashcards' });
     }
 });
@@ -696,14 +966,14 @@ router.post('/practice-questions', verifyToken, expensiveAiLimiter, async (req, 
         const { value, error } = parseStudyNotesBody(req.body, { countField: true });
         if (error) return res.status(400).json({ success: false, message: error });
         const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
-        const type = body.type || 'mixed';
+        const type = (body.type === undefined || body.type === null || body.type === '') ? 'mixed' : body.type;
         if (!['mcq', 'short', 'mixed'].includes(type)) {
             return res.status(400).json({ success: false, message: 'type must be mcq, short or mixed' });
         }
         const { data, source } = await aiService.generatePracticeQuestions({ ...value, type });
         return res.json({ success: true, data, source });
     } catch (err) {
-        console.error('Practice questions error:', err);
+        logAiRouteError('Practice questions error:', err);
         return res.status(err.statusCode || 500).json({ success: false, message: 'Failed to generate practice questions' });
     }
 });
@@ -741,7 +1011,7 @@ router.post('/attendance-question', verifyToken, async (req, res) => {
         });
         return res.json({ success: true, data, source: 'deterministic' });
     } catch (error) {
-        console.error('Attendance question error:', error);
+        logAiRouteError('Attendance question error:', error);
         return res.status(500).json({ success: false, message: 'Failed to answer attendance question' });
     }
 });
@@ -766,7 +1036,7 @@ router.get('/study-plans/history', verifyToken, async (req, res) => {
 
         const plans = planRows.map(row => ({
             id: row.id,
-            plan: row.plan_data,
+            plan: row.plan_data === undefined ? undefined : sanitizeProviderOutput(row.plan_data),
             createdAt: row.created_at
         }));
         
@@ -775,7 +1045,7 @@ router.get('/study-plans/history', verifyToken, async (req, res) => {
             plans
         });
     } catch (error) {
-        console.error('Study plan history error:', error);
+        logAiRouteError('Study plan history error:', error);
         res.status(500).json({
             success: false,
             message: 'Failed to fetch study plan history'
@@ -788,7 +1058,7 @@ router.get('/study-plans/history', verifyToken, async (req, res) => {
  * @desc    ML-based exam performance prediction
  * @access  Private
  */
-router.post('/predict-performance', verifyToken, async (req, res) => {
+router.post('/predict-performance', verifyToken, expensiveAiLimiter, async (req, res) => {
     try {
         const userId = req.user.id || req.user.uid;
         const body = req.body || {};
@@ -797,13 +1067,13 @@ router.post('/predict-performance', verifyToken, async (req, res) => {
         // studyHours feeds the prediction maths: accept a plain number of hours/day only.
         let hoursPerDay = 4;
         if (studyHours !== undefined && studyHours !== null && studyHours !== '') {
-            hoursPerDay = Number(studyHours);
-            if (!Number.isFinite(hoursPerDay) || hoursPerDay < 0 || hoursPerDay > 24) {
+            hoursPerDay = parseStrictDecimal(studyHours);
+            if (hoursPerDay === null || hoursPerDay < 0 || hoursPerDay > 24) {
                 return res.status(400).json({ success: false, message: 'studyHours must be a number between 0 and 24' });
             }
         }
         
-        const { marksData, attendanceData, userData } = await loadStudentAiContext(userId, registrationNumberOf(req.user));
+        const { marksData, attendanceData, userData } = await loadStudentAiContext(userId);
         const assignmentsData = userData.assignments_data || {};
 
         // Calculate weak subjects (unknown percentages are excluded, not 0%)
@@ -820,11 +1090,34 @@ router.post('/predict-performance', verifyToken, async (req, res) => {
             weakSubjects,
             ...sanitizeCustomData(customData)
         };
-        // customData is spread for what-if inputs but must not smuggle a bad studyHours back in.
-        const customHours = Number(studentData.studyHours);
-        studentData.studyHours = Number.isFinite(customHours) && customHours >= 0 && customHours <= 24 ? customHours : hoursPerDay;
-        
-        const prediction = await aiService.predictExamPerformance(studentData);
+        // sanitizeCustomData is allowlisted and never carries studyHours, so
+        // the validated hoursPerDay above always wins.
+
+        // Empty-context honesty: with no marks, attendance or assignment
+        // data, ai.service would score the study-hours component alone
+        // (4h/day -> studyScore 100) and report Excellent/A+ at 25%
+        // confidence. Answer with the service's own Insufficient Data shape
+        // instead of a fabricated top grade.
+        const assignmentsPresent = Boolean(
+            studentData.assignments
+            && typeof studentData.assignments === 'object'
+            && Number(studentData.assignments.total) > 0
+        );
+        let prediction;
+        if (!studentData.marks.length && !studentData.attendance.length && !assignmentsPresent) {
+            prediction = {
+                predictedScore: 0,
+                predictedGrade: 'N/A',
+                category: 'Insufficient Data',
+                confidence: 0,
+                factors: {},
+                recommendations: ['Not enough data available for prediction. Continue studying and tracking your progress.'],
+                improvementPotential: 0,
+                riskLevel: 'unknown'
+            };
+        } else {
+            prediction = await aiService.predictExamPerformance(studentData);
+        }
         
         // Log prediction best-effort when Firebase is initialized
         await tryPersistAiRecord('performance_predictions', {
@@ -840,7 +1133,7 @@ router.post('/predict-performance', verifyToken, async (req, res) => {
             message: 'Performance prediction generated successfully'
         });
     } catch (error) {
-        console.error('Performance prediction error:', error);
+        logAiRouteError('Performance prediction error:', error);
         res.status(500).json({
             success: false,
             message: 'Failed to predict performance',
@@ -870,7 +1163,7 @@ router.post('/tutor-recommendations', verifyToken, expensiveAiLimiter, async (re
             return res.status(400).json({ success: false, message: 'goals must be text of 1000 characters or fewer' });
         }
 
-        const { marksData, attendanceData } = await loadStudentAiContext(userId, registrationNumberOf(req.user));
+        const { marksData, attendanceData } = await loadStudentAiContext(userId);
 
         // Averages run over known percentages only: rows with an unknown
         // (null) percentage are excluded instead of dragging it down as 0%.
@@ -902,7 +1195,7 @@ router.post('/tutor-recommendations', verifyToken, expensiveAiLimiter, async (re
             goals: goals || 'Improve overall academic performance'
         };
         
-        const recommendations = await aiService.getPersonalizedTutorRecommendations(studentProfile);
+        const recommendations = sanitizeProviderOutput(await aiService.getPersonalizedTutorRecommendations(studentProfile));
         
         // Save recommendations best-effort when Firebase is initialized
         await tryPersistAiRecord('tutor_recommendations', {
@@ -911,14 +1204,21 @@ router.post('/tutor-recommendations', verifyToken, expensiveAiLimiter, async (re
             profile: studentProfile,
             created_at: new Date()
         });
-        
+
+        // Provenance passthrough (see study-plan): recommendations.source
+        // already survives sanitization; mirror the whitelisted token at
+        // envelope level.
+        const recommendationsSource = recommendations
+            && (recommendations.source === 'ai' || recommendations.source === 'fallback')
+            ? recommendations.source : undefined;
         res.json({
             success: true,
             recommendations,
+            ...(recommendationsSource ? { source: recommendationsSource } : {}),
             message: 'Personalized recommendations generated successfully'
         });
     } catch (error) {
-        console.error('Tutor recommendations error:', error);
+        logAiRouteError('Tutor recommendations error:', error);
         res.status(500).json({
             success: false,
             message: 'Failed to generate recommendations',
@@ -953,7 +1253,7 @@ router.get('/predictions/history', verifyToken, async (req, res) => {
             predictions
         });
     } catch (error) {
-        console.error('Prediction history error:', error);
+        logAiRouteError('Prediction history error:', error);
         res.status(500).json({
             success: false,
             message: 'Failed to fetch prediction history'

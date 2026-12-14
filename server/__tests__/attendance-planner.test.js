@@ -10,6 +10,16 @@ const {
   summarizeSubjects
 } = require('../services/attendance-planner.service');
 
+// Exact-decimal oracle for the sweep below: is a/h at or above the
+// decimal target (given as a string like '75.5')? BigInt cross-mult.
+function meetsExactDecimal(attended, held, targetDecimal) {
+  if (held === 0) return false;
+  const [intPart, fracPart = ''] = targetDecimal.split('.');
+  const targetNum = BigInt(intPart + fracPart || '0');
+  const ratioDen = (10n ** BigInt(fracPart.length)) * 100n;
+  return (BigInt(attended) * ratioDen) >= (targetNum * BigInt(held));
+}
+
 describe('attendance-planner.service', () => {
   describe('planAttendance: at/above target', () => {
     test('defaults to a 75% target', () => {
@@ -164,6 +174,166 @@ describe('attendance-planner.service', () => {
     });
   });
 
+  describe('planAttendance: exact-decimal float traps (deep parity sweep)', () => {
+    test('99.9% systematic trap: 0/10 needs 9990, not 9991', () => {
+      // Float formula: q = 9.99.../0.000999... lands 1.1e-9 above the
+      // exact integer 9990 once held >= 10, above the old 1e-9 epsilon.
+      expect(planAttendance({ attended: 0, held: 10 }, 99.9).neededToAttend).toBe(9990);
+      expect(planAttendance({ attended: 0, held: 100 }, 99.9).neededToAttend).toBe(99900);
+      // At 99.9% with a = 0 the exact quotient is always 999 * held.
+      for (let held = 1; held <= 50; held += 1) {
+        expect(planAttendance({ attended: 0, held }, 99.9).neededToAttend).toBe(999 * held);
+      }
+      // One short of 9990 is 9989/9999 < 99.9%; 9990/10000 is exactly 99.9%.
+      expect(meetsExactDecimal(9989, 9999, '99.9')).toBe(false);
+      expect(meetsExactDecimal(9990, 10000, '99.9')).toBe(true);
+    });
+
+    test('large held counts: recovery landing exactly on target is not inflated', () => {
+      // Each (a+n)/(h+n) below is exactly the target; n-1 is below it.
+      const cases = [
+        [1684174, 1871306, 90, 14],
+        [302124, 303646, 99.5, 754],
+        [204358, 206427, 99, 473]
+      ];
+      cases.forEach(([attended, held, target, needed]) => {
+        const plan = planAttendance({ attended, held }, target);
+        expect(plan.neededToAttend).toBe(needed);
+        expect(plan.recoverNeeded).toBe(needed);
+        expect(meetsExactDecimal(attended + needed, held + needed, String(target))).toBe(true);
+        expect(meetsExactDecimal(attended + needed - 1, held + needed - 1, String(target))).toBe(false);
+      });
+    });
+
+    test('fractional targets are exact decimals (75.5%)', () => {
+      // 151/200 is exactly 75.5%: meets, nothing skippable.
+      expect(planAttendance({ attended: 151, held: 200 }, 75.5)).toMatchObject({
+        percent: 75.5, meetsTarget: true, neededToAttend: 0, skippable: 0
+      });
+      // 150/200 (75%) needs 5: 155/205 >= 75.5% but 154/204 < 75.5%.
+      expect(planAttendance({ attended: 150, held: 200 }, 75.5).neededToAttend).toBe(5);
+      // 114/151 = 75.496...% rounds to a displayed 75.5 but is below target.
+      const rounded = planAttendance({ attended: 114, held: 151 }, 75.5);
+      expect(rounded.percent).toBe(75.5);
+      expect(rounded).toMatchObject({ belowTarget: true, neededToAttend: 1, skippable: 0 });
+    });
+
+    test('planner domain includes targets below 1% (routes may reject/clamp them)', () => {
+      expect(planAttendance({ attended: 1, held: 200 }, 0.5)).toMatchObject({
+        meetsTarget: true, neededToAttend: 0, skippable: 0
+      });
+      expect(planAttendance({ attended: 1, held: 1 }, 0.5).skippable).toBe(199);
+      // Exponent-form targets (String(1e-7) === '1e-7') parse exactly:
+      // a 1e-7% target is a 1e-9 ratio, met exactly by 1/1000000000.
+      const tiny = planAttendance({ attended: 1, held: 1000000000 }, 1e-7);
+      expect(tiny.meetsTarget).toBe(true);
+      expect(tiny.neededToAttend).toBe(0);
+      expect(planAttendance({ attended: 0, held: 1000000 }, 1e-7).neededToAttend).toBe(1);
+    });
+
+    test('retained 1e-9 tolerance: float-computed long targets behave as before', () => {
+      // 200/3 as a double is 66.66666666666667; 2/3 still counts as meeting
+      // it (exact deficit is ~1e-15 classes, far inside the tolerance).
+      expect(planAttendance({ attended: 2, held: 3 }, 66.66666666666667).meetsTarget).toBe(true);
+      expect(planAttendance({ attended: 1, held: 3 }, 66.66666666666667).neededToAttend).toBe(3);
+    });
+
+    test('MAX_SAFE_INTEGER-scale counts: finite percent, BigInt-exact needed/skippable', () => {
+      const MAX = Number.MAX_SAFE_INTEGER;
+      // Perfect record at 75%: percent 100; skippable = floor(MAX / 3)
+      // (MAX / (MAX + s) >= 3/4 iff s <= MAX / 3), exact in BigInt.
+      const perfect = planAttendance({ attended: MAX, held: MAX }, 75);
+      expect(perfect.percent).toBe(100);
+      expect(perfect.percentExact).toBe(100);
+      expect(perfect).toMatchObject({ meetsTarget: true, neededToAttend: 0 });
+      expect(perfect.skippable).toBe(Number(BigInt(MAX) / 3n));
+      expect(Number.isFinite(perfect.skippable)).toBe(true);
+
+      // Nothing attended at 75%: needed = 3 * MAX exactly in BigInt
+      // (each attended class closes 1/4 of the deficit), converted to
+      // the nearest double — finite, never Infinity (JSON null).
+      const none = planAttendance({ attended: 0, held: MAX }, 75);
+      expect(none.percent).toBe(0);
+      expect(none.neededToAttend).toBe(Number(3n * BigInt(MAX)));
+      expect(Number.isFinite(none.neededToAttend)).toBe(true);
+      expect(none.skippable).toBe(0);
+
+      // 99.9% trap at scale: needed is 999 * MAX (see the 0/10 case).
+      const trap = planAttendance({ attended: 0, held: MAX }, 99.9);
+      expect(trap.neededToAttend).toBe(Number(999n * BigInt(MAX)));
+      expect(Number.isFinite(trap.neededToAttend)).toBe(true);
+
+      // BigInt percent rounding at scale, no float overflow:
+      // (MAX - 1) / 2 / MAX = 49.999...% rounds to 50, and
+      // (MAX - 1) / MAX rounds to 100.
+      expect(planAttendance({ attended: (MAX - 1) / 2, held: MAX }, 75).percent).toBe(50);
+      expect(planAttendance({ attended: MAX - 1, held: MAX }, 75).percent).toBe(100);
+    });
+
+    test('counts above MAX_SAFE_INTEGER throw TypeError (never Infinity/null)', () => {
+      const MAX = Number.MAX_SAFE_INTEGER;
+      // The former ~1e308 case returned finite-looking percent but
+      // Infinity derived counts; it is now out of domain entirely.
+      expect(() => planAttendance({ attended: 1e308, held: 1e308 }, 75))
+        .toThrow(TypeError);
+      expect(() => planAttendance({ attended: 1e308, held: 1e308 }, 75))
+        .toThrow(/safe integers >= 0/);
+      expect(() => planAttendance({ attended: MAX + 1, held: MAX + 1 }, 75))
+        .toThrow(TypeError);
+      expect(() => planAttendance({ attended: 0, held: 2 ** 53 }, 75))
+        .toThrow(/MAX_SAFE_INTEGER/);
+      // The unrecoverable null remains only for a miss inside the domain.
+      expect(planAttendance({ attended: MAX - 1, held: MAX }, 100).neededToAttend).toBeNull();
+    });
+
+    test('subnormal target: skippable clamps to finite MAX_VALUE, never Infinity', () => {
+      // Exact skippable for 1/1 at 5e-324% is ~2e325, beyond doubles;
+      // the planner clamps to Number.MAX_VALUE instead of Infinity
+      // (which JSON-serializes to null).
+      const plan = planAttendance({ attended: 1, held: 1 }, 5e-324);
+      expect(plan.skippable).toBe(Number.MAX_VALUE);
+      expect(plan.canMiss).toBe(Number.MAX_VALUE);
+      expect(Number.isFinite(plan.skippable)).toBe(true);
+      expect(JSON.parse(JSON.stringify(plan.skippable))).toBe(plan.skippable);
+    });
+
+    test('brute-force invariants vs exact decimal oracle (held 0..60)', () => {
+      const targets = ['33.33', '75', '75.5', '80', '85', '99.9', '100'];
+      targets.forEach((targetText) => {
+        const target = Number(targetText);
+        for (let held = 0; held <= 60; held += 1) {
+          for (let attended = 0; attended <= held; attended += 1) {
+            const plan = planAttendance({ attended, held }, target);
+            expect(plan.canMiss).toBe(plan.skippable);
+            expect(plan.recoverNeeded).toBe(plan.neededToAttend);
+            if (held === 0) {
+              expect(plan).toMatchObject({
+                status: 'no-classes-held', neededToAttend: 1, skippable: 0, belowTarget: false
+              });
+            } else if (plan.meetsTarget) {
+              expect(plan.neededToAttend).toBe(0);
+              expect(meetsExactDecimal(attended, held + plan.skippable, targetText)).toBe(true);
+              expect(meetsExactDecimal(attended, held + plan.skippable + 1, targetText)).toBe(false);
+            } else {
+              expect(plan.skippable).toBe(0);
+              expect(plan.meetsTarget).toBe(meetsExactDecimal(attended, held, targetText));
+              if (plan.neededToAttend !== null) {
+                const n = plan.neededToAttend;
+                expect(meetsExactDecimal(attended + n, held + n, targetText)).toBe(true);
+                if (held + n - 1 > 0) {
+                  expect(meetsExactDecimal(attended + n - 1, held + n - 1, targetText)).toBe(false);
+                }
+              } else {
+                // null is only for an unrecoverable 100% miss.
+                expect(target).toBe(100);
+              }
+            }
+          }
+        }
+      });
+    });
+  });
+
   describe('accepted input shapes', () => {
     test('summary-row aliases present_count/total_classes and attended/total', () => {
       expect(planAttendance({ present_count: 6, total_classes: 10 }, 75).neededToAttend).toBe(6);
@@ -231,6 +401,18 @@ describe('attendance-planner.service', () => {
         atOrAboveTargetCount: 0,
         noClassesHeldCount: 0
       });
+    });
+
+    test('overall sums above MAX_SAFE_INTEGER throw TypeError', () => {
+      const MAX = Number.MAX_SAFE_INTEGER;
+      // Each row is individually in-domain; the summed overall counts
+      // (2 * MAX) are not, so they must not be planned from a lossy sum.
+      const overflowing = () => summarizeSubjects([
+        { attended: MAX, held: MAX },
+        { attended: MAX, held: MAX }
+      ], 75);
+      expect(overflowing).toThrow(TypeError);
+      expect(overflowing).toThrow(/overall counts exceed/);
     });
 
     test('defaults to 75% and honours an explicit target', () => {

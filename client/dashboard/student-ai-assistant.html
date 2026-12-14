@@ -108,6 +108,11 @@
             padding: var(--space-lg);
             transition: border-color 160ms ease;
             cursor: pointer;
+            /* Native <button>: reset button defaults, keep card look/layout. */
+            font-family: inherit;
+            color: inherit;
+            text-align: left;
+            width: 100%;
         }
 
         .feature-card:hover {
@@ -122,6 +127,7 @@
         }
 
         .feature-icon {
+            display: block;
             font-family: var(--font-body);
             font-size: 0.7rem;
             font-weight: 600;
@@ -130,7 +136,9 @@
             margin-bottom: var(--space-md);
         }
 
-        .feature-card h3 {
+        .feature-card h3,
+        .feature-card-title {
+            display: block;
             font-family: var(--font-body);
             font-size: 1.15rem;
             font-weight: 700;
@@ -140,7 +148,9 @@
             margin-bottom: var(--space-xs);
         }
 
-        .feature-card p {
+        .feature-card p,
+        .feature-card-text {
+            display: block;
             color: var(--r-text-2);
             line-height: 1.6;
         }
@@ -493,6 +503,76 @@
 
         #studyHoursError { margin-top: var(--space-sm); }
 
+        /* Honest-estimate disclaimer under the prediction score. */
+        .prediction-disclaimer {
+            color: var(--r-text-3);
+            font-family: var(--font-body);
+            font-size: 0.75rem;
+            line-height: 1.5;
+            margin: 0 0 var(--space-md);
+            overflow-wrap: anywhere;
+        }
+
+        /* Real preference controls in the tutor / study-plan panels. */
+        .ai-prefs {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+            gap: var(--space-md);
+            align-items: end;
+            margin-bottom: var(--space-md);
+        }
+
+        .ai-prefs label {
+            display: block;
+            margin-bottom: var(--space-xs);
+            font-family: var(--font-body);
+            font-size: 0.64rem;
+            font-weight: 600;
+            text-transform: none;
+            letter-spacing: normal;
+            color: var(--r-text-2);
+        }
+
+        .ai-prefs select,
+        .ai-prefs input[type="number"] {
+            width: 100%;
+            min-height: 44px;
+            padding: 0.8rem;
+            border: 1px solid var(--r-line-strong);
+            border-radius: 2px;
+            background: var(--r-panel-inset);
+            color: var(--r-text);
+            font-family: var(--font-body);
+            font-size: 1rem;
+            transition: border-color 160ms ease;
+        }
+
+        .ai-prefs select:focus,
+        .ai-prefs input[type="number"]:focus {
+            outline: none;
+            border-color: var(--r-accent);
+        }
+
+        .ai-prefs :focus-visible {
+            outline: 2px solid var(--r-accent);
+            outline-offset: 2px;
+        }
+
+        .ai-panel-status { margin-bottom: var(--space-md); }
+
+        /* Small provenance label shown in a panel's status area after a
+           successful result (AI answer vs built without AI). */
+        .ai-source-label {
+            color: var(--r-text-3);
+            font-family: var(--font-body);
+            font-size: 0.72rem;
+        }
+
+        .ai-retry-btn {
+            margin-left: var(--space-sm);
+            min-height: 44px;
+        }
+
         .strategy-block {
             background: var(--r-panel-inset);
             border: 1px solid var(--r-line);
@@ -521,7 +601,8 @@
             border-color: var(--r-accent);
         }
 
-        .study-tools-section :focus-visible {
+        .study-tools-section :focus-visible,
+        .modal-content :focus-visible {
             outline: 2px solid var(--r-accent);
             outline-offset: 2px;
         }
@@ -715,7 +796,12 @@
         .recommendations-card p,
         .study-plan-section p,
         .strategy-block p,
-        .feature-card p {
+        .feature-card p,
+        .feature-card-text,
+        .recommendations-list li,
+        .week-container li,
+        .day-schedule li,
+        .factor-item p {
             overflow-wrap: anywhere;
         }
 
@@ -725,14 +811,14 @@
 
         /* Feature card grid tightens on mid screens */
         @media (max-width: 1024px) {
-            body .main-content .feature-grid {
+            body .dashboard-main .feature-grid {
                 grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
             }
         }
 
         /* Feature card grid: 2 columns */
         @media (max-width: 900px) {
-            body .main-content .feature-grid {
+            body .dashboard-main .feature-grid {
                 grid-template-columns: repeat(2, minmax(0, 1fr));
             }
         }
@@ -781,7 +867,7 @@
 
         /* Feature card grid: 1 column + modal near-fullscreen */
         @media (max-width: 560px) {
-            body .main-content .feature-grid {
+            body .dashboard-main .feature-grid {
                 grid-template-columns: 1fr;
             }
 
@@ -871,36 +957,36 @@
 
                 <!-- Feature Cards -->
                 <div class="feature-grid">
-                    <div class="feature-card" tabindex="0" role="button" onclick="showPrediction()">
-                        <div class="feature-icon">01</div>
-                        <h3>Performance Predictor</h3>
-                        <p>Estimates your exam results from study hours, marks, and attendance data</p>
-                    </div>
+                    <button type="button" class="feature-card" onclick="showPrediction()">
+                        <span class="feature-icon">01</span>
+                        <span class="feature-card-title">Performance Predictor</span>
+                        <span class="feature-card-text">Estimates your exam results from study hours, marks, and attendance data</span>
+                    </button>
 
-                    <div class="feature-card" tabindex="0" role="button" onclick="showTutorRecommendations()">
-                        <div class="feature-icon">02</div>
-                        <h3>Study Recommendations</h3>
-                        <p>Study suggestions generated from your marks and attendance records</p>
-                    </div>
+                    <button type="button" class="feature-card" onclick="showTutorRecommendations()">
+                        <span class="feature-icon">02</span>
+                        <span class="feature-card-title">Study Recommendations</span>
+                        <span class="feature-card-text">Study suggestions generated from your marks and attendance records</span>
+                    </button>
 
-                    <div class="feature-card" tabindex="0" role="button" onclick="generateStudyPlan()">
-                        <div class="feature-icon">03</div>
-                        <h3>Smart Study Plan</h3>
-                        <p>Auto-generated study schedules focused on your weak subjects</p>
-                    </div>
+                    <button type="button" class="feature-card" onclick="generateStudyPlan()">
+                        <span class="feature-icon">03</span>
+                        <span class="feature-card-title">Smart Study Plan</span>
+                        <span class="feature-card-text">Auto-generated study schedules focused on your weak subjects</span>
+                    </button>
 
-                    <div class="feature-card" tabindex="0" role="button" onclick="openChatbot()">
-                        <div class="feature-icon">04</div>
-                        <h3>Chat Assistant</h3>
-                        <p>Ask questions and get answers in the built-in chat</p>
-                    </div>
+                    <button type="button" class="feature-card" onclick="openChatbot()">
+                        <span class="feature-icon">04</span>
+                        <span class="feature-card-title">Chat Assistant</span>
+                        <span class="feature-card-text">Ask questions and get answers in the built-in chat</span>
+                    </button>
                 </div>
 
                 <!-- Prediction Results -->
                 <div id="predictionResults" class="prediction-card" style="display: none;">
                     <h2>Performance Prediction</h2>
-                    <div id="predictionLoading" class="loading" style="display: none;">Analyzing your performance data</div>
-                    <div id="predictionBody">
+                    <div id="predictionLoading" class="loading" style="display: none;" aria-live="polite">Analyzing your performance data</div>
+                    <div id="predictionBody" aria-live="polite">
                     <div class="prediction-header">
                         <div>
                             <div class="prediction-score" id="predictedScore">--</div>
@@ -911,11 +997,12 @@
                             <span id="riskBadge" class="risk-badge">--</span>
                         </div>
                     </div>
+                    <p class="prediction-disclaimer">Estimate only — not an official prediction. This is based on your study hours and portal records; please check official results on the portal.</p>
 
                     <div>
                         <h4>Confidence Level</h4>
                         <div class="confidence-bar">
-                            <div class="confidence-fill" id="confidenceFill" style="width: 0%"></div>
+                            <div class="confidence-fill" id="confidenceFill" style="width: 0%" role="progressbar" aria-label="Confidence level" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
                         </div>
                         <p id="confidenceText">--</p>
                     </div>
@@ -939,13 +1026,53 @@
                 <!-- Tutor Recommendations -->
                 <div id="tutorResults" class="recommendations-card" style="display: none;">
                     <h2>Study Recommendations</h2>
-                    <div id="tutorContent"></div>
+                    <div class="ai-prefs">
+                        <div>
+                            <label for="tutorGoalSelect">Your goal</label>
+                            <select id="tutorGoalSelect">
+                                <option value="Improve overall academic performance" selected>Improve overall academic performance</option>
+                                <option value="Prepare for upcoming exams">Prepare for upcoming exams</option>
+                                <option value="Improve weak subjects">Improve weak subjects</option>
+                                <option value="Build a regular study habit">Build a regular study habit</option>
+                                <option value="Improve attendance and consistency">Improve attendance and consistency</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="tutorStyleSelect">How you learn best</label>
+                            <select id="tutorStyleSelect">
+                                <option value="visual" selected>Visual (diagrams, charts, videos)</option>
+                                <option value="auditory">Auditory (listening and discussing)</option>
+                                <option value="reading-and-writing">Reading and writing notes</option>
+                                <option value="kinesthetic">Hands-on practice and examples</option>
+                            </select>
+                        </div>
+                        <button type="button" class="btn-primary" id="tutorGenerateBtn" onclick="showTutorRecommendations()">Generate recommendations</button>
+                    </div>
+                    <div id="tutorStatus" class="ai-panel-status" hidden></div>
+                    <div id="tutorContent" aria-live="polite"></div>
                 </div>
 
                 <!-- Study Plan -->
                 <div id="studyPlanResults" class="study-plan-section" style="display: none;">
                     <h2>Smart Study Plan</h2>
-                    <div id="studyPlanContent"></div>
+                    <div class="ai-prefs">
+                        <div>
+                            <label for="studyPlanHoursInput">Study hours per day (0–24)</label>
+                            <input type="number" id="studyPlanHoursInput" min="0" max="24" step="0.5" value="4" inputmode="decimal" autocomplete="off">
+                        </div>
+                        <div>
+                            <label for="studyPlanTimeSelect">Preferred study time</label>
+                            <select id="studyPlanTimeSelect">
+                                <option value="morning" selected>Morning</option>
+                                <option value="afternoon">Afternoon</option>
+                                <option value="evening">Evening</option>
+                                <option value="night">Night</option>
+                            </select>
+                        </div>
+                        <button type="button" class="btn-primary" id="studyPlanGenerateBtn" onclick="generateStudyPlan()">Generate study plan</button>
+                    </div>
+                    <div id="studyPlanStatus" class="ai-panel-status" hidden></div>
+                    <div id="studyPlanContent" aria-live="polite"></div>
                 </div>
 
                 <!-- Study Tools (Phase 3) -->
@@ -954,16 +1081,16 @@
                     <div class="study-tools-field">
                         <label for="studyToolsNotes">Your notes</label>
                         <textarea id="studyToolsNotes" rows="8" placeholder="Paste your class notes here..." aria-describedby="studyToolsHint"></textarea>
-                        <p id="studyToolsHint" class="study-tools-hint">Paste notes, then Summarize, make Flashcards, or Practice questions. If the AI service is unavailable, these still work offline on this device.</p>
+                        <p id="studyToolsHint" class="study-tools-hint">Paste notes, then choose Summarize, Flashcards, or Practice questions. The Attendance helper below uses the class counts and does not need notes. Results are made on this device first; we then briefly check for an AI version (you can cancel that check).</p>
                     </div>
                     <div class="study-tools-fields">
                         <div>
                             <label for="studyToolsAttended">Classes attended</label>
-                            <input type="number" id="studyToolsAttended" min="0" step="1" inputmode="numeric" placeholder="e.g. 30" autocomplete="off">
+                            <input type="number" id="studyToolsAttended" min="0" max="100000" step="1" inputmode="numeric" placeholder="e.g. 30" autocomplete="off">
                         </div>
                         <div>
                             <label for="studyToolsHeld">Classes held</label>
-                            <input type="number" id="studyToolsHeld" min="0" step="1" inputmode="numeric" placeholder="e.g. 40" autocomplete="off">
+                            <input type="number" id="studyToolsHeld" min="0" max="100000" step="1" inputmode="numeric" placeholder="e.g. 40" autocomplete="off">
                         </div>
                         <div>
                             <label for="studyToolsTarget">Target % (default 75)</label>
@@ -975,6 +1102,7 @@
                         <button type="button" id="studyToolsFlashcardsBtn" class="btn-primary">Flashcards</button>
                         <button type="button" id="studyToolsPracticeBtn" class="btn-primary">Practice questions</button>
                         <button type="button" id="studyToolsAttendanceBtn" class="btn-primary">Attendance helper</button>
+                        <button type="button" id="studyToolsCancelBtn" class="btn-secondary" hidden>Cancel AI check</button>
                     </div>
                     <p id="studyToolsError" class="error-line" role="alert" hidden></p>
                     <p id="studyToolsStatus" class="study-tools-status" role="status"></p>
@@ -986,10 +1114,10 @@
 
     <!-- Study Hours Input Modal -->
     <div class="modal-overlay" id="studyHoursModal">
-        <div class="modal-content">
+        <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="studyHoursTitle" aria-describedby="studyHoursDesc">
             <div class="modal-header">
-                <h3>Performance Prediction</h3>
-                <p>Help us predict your performance by providing some information</p>
+                <h3 id="studyHoursTitle">Performance Prediction</h3>
+                <p id="studyHoursDesc">Help us predict your performance by providing some information</p>
             </div>
             <div class="modal-body">
                 <label for="studyHoursInput">How many hours do you study per day on average?</label>
@@ -1026,6 +1154,20 @@
         // omitted entirely when there is no token (never "Bearer ").
         const AI_FETCH_TIMEOUT_MS = 30000;
         const aiInFlight = { prediction: false, tutor: false, studyPlan: false };
+        // Which tool was started most recently. A slower earlier request
+        // must not scroll the page back to its panel when it finishes
+        // after the user has already moved on to a newer tool.
+        let aiLatestTool = null;
+        let studyHoursReturnFocus = null;
+        // Last successful/attempted inputs + whether a good result already
+        // exists, so a failed re-run keeps the previous result on screen
+        // and Retry re-invokes the same tool.
+        let lastPredictionHours = null;
+        let lastTutorPrefs = null;
+        let lastStudyPlanPrefs = null;
+        let hasPredictionResult = false;
+        let hasTutorResult = false;
+        let hasStudyPlanResult = false;
 
         function getAiAccessToken() {
             try {
@@ -1073,26 +1215,81 @@
             return `${prefix}/${relPath}`;
         }
 
-        async function fetchAiJson(url, body, fallbackMessage) {
+        // options.timeoutMs overrides the 30s default (study tools use an
+        // ~8s cap for their optional AI upgrade); options.signal lets the
+        // caller cancel (study-tools "Cancel AI check"). The timeout/cancel
+        // also races the fetch promise itself, so a fetch implementation
+        // that ignores `signal` cannot keep the caller waiting. When
+        // AbortController (or a listenable signal) is unavailable, the
+        // same race is driven by a plain setTimeout instead — otherwise
+        // such environments would get no timeout at all.
+        async function fetchAiJson(url, body, fallbackMessage, options) {
+            const opts = (options && typeof options === 'object') ? options : {};
+            const timeoutMs = (Number.isFinite(opts.timeoutMs) && opts.timeoutMs > 0)
+                ? opts.timeoutMs : AI_FETCH_TIMEOUT_MS;
+            const externalSignal = opts.signal || null;
             const controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
             const timer = controller
-                ? setTimeout(() => { try { controller.abort(); } catch (_) { /* settled */ } }, AI_FETCH_TIMEOUT_MS)
+                ? setTimeout(() => { try { controller.abort(); } catch (_) { /* settled */ } }, timeoutMs)
                 : null;
+            let onExternalAbort = null;
+            let fallbackTimer = null;
+            let onExternalAbortFallback = null;
+            if (controller && externalSignal) {
+                if (externalSignal.aborted) {
+                    try { controller.abort(); } catch (_) { /* settled */ }
+                } else if (typeof externalSignal.addEventListener === 'function') {
+                    onExternalAbort = () => { try { controller.abort(); } catch (_) { /* settled */ } };
+                    externalSignal.addEventListener('abort', onExternalAbort);
+                }
+            }
             try {
                 const headers = { 'Content-Type': 'application/json' };
                 const token = getAiAccessToken();
                 if (token) headers.Authorization = `Bearer ${token}`;
-                const response = await fetch(aiApiUrl(url), {
-                    method: 'POST',
-                    headers,
-                    body: JSON.stringify(body || {}),
-                    signal: controller ? controller.signal : undefined
-                });
-                const data = await response.json().catch(() => null);
-                if (!response.ok || !data || !data.success) {
-                    throw new Error(friendlyAiErrorMessage(response.status, data, fallbackMessage));
+                const fetchPromise = (async () => {
+                    const response = await fetch(aiApiUrl(url), {
+                        method: 'POST',
+                        headers,
+                        body: JSON.stringify(body || {}),
+                        signal: controller ? controller.signal : undefined
+                    });
+                    const data = await response.json().catch(() => null);
+                    if (!response.ok || !data || !data.success) {
+                        throw new Error(friendlyAiErrorMessage(response.status, data, fallbackMessage));
+                    }
+                    return data;
+                })();
+                const abortError = () => {
+                    const abortErr = new Error('That took too long and was cancelled. Please try again.');
+                    abortErr.name = 'AbortError';
+                    return abortErr;
+                };
+                if (controller && controller.signal && typeof controller.signal.addEventListener === 'function') {
+                    return await Promise.race([
+                        fetchPromise,
+                        new Promise((_, reject) => {
+                            if (controller.signal.aborted) { reject(abortError()); return; }
+                            controller.signal.addEventListener('abort', () => reject(abortError()), { once: true });
+                        })
+                    ]);
                 }
-                return data;
+                // No AbortController / listenable signal: fetch cannot be
+                // cancelled here, so race it against a plain timer (and a
+                // caller signal, if one was passed) with the same timeout.
+                return await Promise.race([
+                    fetchPromise,
+                    new Promise((_, reject) => {
+                        fallbackTimer = setTimeout(() => reject(abortError()), timeoutMs);
+                        if (externalSignal) {
+                            if (externalSignal.aborted) { reject(abortError()); return; }
+                            if (typeof externalSignal.addEventListener === 'function') {
+                                onExternalAbortFallback = () => reject(abortError());
+                                externalSignal.addEventListener('abort', onExternalAbortFallback, { once: true });
+                            }
+                        }
+                    })
+                ]);
             } catch (error) {
                 if (error && error.name === 'AbortError') {
                     throw new Error('That took too long and was cancelled. Please try again.');
@@ -1103,11 +1300,133 @@
                 throw error;
             } finally {
                 if (timer) clearTimeout(timer);
+                if (fallbackTimer) clearTimeout(fallbackTimer);
+                if (onExternalAbort && externalSignal
+                    && typeof externalSignal.removeEventListener === 'function') {
+                    try { externalSignal.removeEventListener('abort', onExternalAbort); } catch (_) { /* settled */ }
+                }
+                if (onExternalAbortFallback && externalSignal
+                    && typeof externalSignal.removeEventListener === 'function') {
+                    try { externalSignal.removeEventListener('abort', onExternalAbortFallback); } catch (_) { /* settled */ }
+                }
             }
         }
 
         function asArray(value) {
             return Array.isArray(value) ? value : [];
+        }
+
+        // --- Retry / status helpers ---------------------------------------
+        // Error states get a real "Try again" button that re-invokes the
+        // same tool (reading its current preference inputs). All text goes
+        // through textContent; loading/error status lives in its own
+        // container so a previous successful result stays visible below it
+        // until a new result replaces it.
+        function appendRetryButton(container, kind) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'btn-secondary ai-retry-btn';
+            button.textContent = 'Try again';
+            button.addEventListener('click', () => {
+                if (kind === 'tutor') showTutorRecommendations();
+                else if (kind === 'studyPlan') generateStudyPlan();
+                else if (kind === 'prediction') retryPrediction();
+            });
+            container.appendChild(button);
+            return button;
+        }
+
+        function retryPrediction() {
+            const input = document.getElementById('studyHoursInput');
+            if (input && lastPredictionHours != null) input.value = String(lastPredictionHours);
+            submitStudyHours();
+        }
+
+        function setAiPanelStatus(statusEl, message, options) {
+            if (!statusEl) return;
+            statusEl.textContent = '';
+            if (!message) {
+                statusEl.hidden = true;
+                statusEl.className = 'ai-panel-status';
+                return;
+            }
+            const opts = options || {};
+            statusEl.hidden = false;
+            statusEl.className = opts.isError ? 'ai-panel-status error-line' : 'ai-panel-status loading';
+            statusEl.setAttribute('role', opts.isError ? 'alert' : 'status');
+            const text = document.createElement('span');
+            text.textContent = message;
+            statusEl.appendChild(text);
+            if (opts.retryKind) appendRetryButton(statusEl, opts.retryKind);
+        }
+
+        // Friendly provenance wording for the study-plan / tutor / assignment-
+        // feedback payloads: the server stamps source:'ai'|'fallback' on the
+        // payload (and mirrors it at envelope level). Only the two known
+        // tokens map to a label — the raw token is never printed, and an
+        // unknown/missing source shows no label rather than guessing.
+        function friendlyAiSourceLabel(source) {
+            const token = typeof source === 'string' ? source.trim().toLowerCase() : '';
+            if (token === 'ai') return 'AI answer';
+            if (token === 'fallback') return 'Made without AI from your data';
+            return '';
+        }
+
+        // Show the source label in a panel's status area after success.
+        // Loading/error states overwrite it via setAiPanelStatus, so a stale
+        // label from a previous result cannot survive a failed re-run.
+        function setAiPanelSourceLabel(statusEl, source) {
+            if (!statusEl) return;
+            const label = friendlyAiSourceLabel(source);
+            if (!label) {
+                setAiPanelStatus(statusEl, '');
+                return;
+            }
+            statusEl.textContent = '';
+            statusEl.hidden = false;
+            statusEl.className = 'ai-panel-status';
+            statusEl.setAttribute('role', 'status');
+            const text = document.createElement('span');
+            text.className = 'ai-source-label';
+            text.textContent = label;
+            statusEl.appendChild(text);
+        }
+
+        function aiPayloadSource(payload, envelopeSource) {
+            if (payload && typeof payload === 'object' && typeof payload.source === 'string' && payload.source.trim()) {
+                return payload.source;
+            }
+            if (typeof envelopeSource === 'string' && envelopeSource.trim()) return envelopeSource;
+            if (envelopeSource && typeof envelopeSource === 'object' && typeof envelopeSource.source === 'string') {
+                return envelopeSource.source;
+            }
+            return '';
+        }
+
+        // Real tutor preferences from the panel selects. Server validation
+        // (ai.routes.js) accepts learningStyle as free text <=500 chars and
+        // goals as free text <=1000 chars (no fixed enum) — the select
+        // values below are short labels well inside those bounds.
+        function getTutorPrefs() {
+            const goalEl = document.getElementById('tutorGoalSelect');
+            const styleEl = document.getElementById('tutorStyleSelect');
+            const goal = goalEl && goalEl.value ? String(goalEl.value) : '';
+            const style = styleEl && styleEl.value ? String(styleEl.value) : '';
+            return {
+                learningStyle: style || 'visual',
+                goals: goal || 'Improve overall academic performance'
+            };
+        }
+
+        // Real study-plan preferences: hours 0-24 (server rejects outside
+        // that range) and a short preferredTime label (server: text <=50).
+        function getStudyPlanPrefs() {
+            const hoursEl = document.getElementById('studyPlanHoursInput');
+            const timeEl = document.getElementById('studyPlanTimeSelect');
+            const raw = hoursEl ? hoursEl.value : '';
+            const studyHours = raw === '' ? NaN : Number(raw);
+            const preferredTime = timeEl && timeEl.value ? String(timeEl.value) : 'morning';
+            return { studyHours, preferredTime };
         }
 
         // Initialize
@@ -1123,7 +1442,13 @@
                 return;
             }
 
-            // Feature cards are divs: make Enter/Space activate them like buttons.
+            // Feature cards are native <button type="button"> elements
+            // (implicit button role, Tab-focusable, no tabindex needed).
+            // Enter/Space are handled explicitly with preventDefault() +
+            // click(): cancelling the keydown suppresses the native
+            // keyup/keydown activation, so exactly one click fires in real
+            // browsers — and synthetic keyboard events (which browsers'
+            // activation behaviour does not cover, e.g. jsdom) still work.
             document.querySelectorAll('.feature-card').forEach((card) => {
                 card.addEventListener('keydown', (event) => {
                     if (event.key === 'Enter' || event.key === ' ') {
@@ -1138,6 +1463,26 @@
                 studyModal.addEventListener('click', (event) => {
                     if (event.target === studyModal) closeStudyHoursModal();
                 });
+                // Keep Tab inside the open dialog (input + footer buttons).
+                studyModal.addEventListener('keydown', (event) => {
+                    if (event.key !== 'Tab' || !studyModal.classList.contains('active')) return;
+                    const focusables = Array.from(studyModal.querySelectorAll('input, button'))
+                        .filter((el) => !el.disabled);
+                    if (!focusables.length) return;
+                    const first = focusables[0];
+                    const last = focusables[focusables.length - 1];
+                    if (event.shiftKey && document.activeElement === first) {
+                        event.preventDefault(); last.focus();
+                    } else if (!event.shiftKey && document.activeElement === last) {
+                        event.preventDefault(); first.focus();
+                    }
+                });
+            }
+            const studyHoursInputEl = document.getElementById('studyHoursInput');
+            if (studyHoursInputEl) {
+                studyHoursInputEl.addEventListener('keydown', (event) => {
+                    if (event.key === 'Enter') submitStudyHours();
+                });
             }
             document.addEventListener('keydown', (event) => {
                 if (event.key === 'Escape') closeStudyHoursModal();
@@ -1146,48 +1491,81 @@
 
         // Show Performance Prediction - Open modal first
         function showPrediction() {
-            document.getElementById('studyHoursModal').classList.add('active');
+            const modal = document.getElementById('studyHoursModal');
+            if (!modal) return;
+            studyHoursReturnFocus = document.activeElement;
+            // A validation error from a previous visit must not greet the
+            // user as if they had just made a mistake.
+            const hoursError = document.getElementById('studyHoursError');
+            if (hoursError) { hoursError.textContent = ''; hoursError.hidden = true; }
+            modal.classList.add('active');
+            const input = document.getElementById('studyHoursInput');
+            if (input && typeof input.focus === 'function') input.focus();
         }
 
         // Close study hours modal
         function closeStudyHoursModal() {
-            document.getElementById('studyHoursModal').classList.remove('active');
+            const modal = document.getElementById('studyHoursModal');
+            if (!modal || !modal.classList.contains('active')) return;
+            modal.classList.remove('active');
+            if (studyHoursReturnFocus && studyHoursReturnFocus.isConnected
+                && typeof studyHoursReturnFocus.focus === 'function') {
+                studyHoursReturnFocus.focus({ preventScroll: true });
+            }
+            studyHoursReturnFocus = null;
         }
 
         // Submit study hours and generate prediction
         async function submitStudyHours() {
-            if (aiInFlight.prediction) return;
+            const hoursError = document.getElementById('studyHoursError');
+            const hoursInput = document.getElementById('studyHoursInput');
+            if (aiInFlight.prediction) {
+                // The modal can be reopened while a prediction is still
+                // running; say so instead of silently dropping the click.
+                if (hoursError) {
+                    hoursError.textContent = 'A prediction is already in progress. Please wait for it to finish, then try again.';
+                    hoursError.hidden = false;
+                }
+                if (hoursInput && typeof hoursInput.focus === 'function') hoursInput.focus();
+                return;
+            }
 
             // Validate before closing the modal. 0 is a valid answer (the old
             // `parseFloat(...) || 4` silently turned 0/empty into 4); the
             // server only accepts 0-24.
-            const rawHours = document.getElementById('studyHoursInput').value;
+            const rawHours = hoursInput ? hoursInput.value : '';
             const studyHours = rawHours === '' ? NaN : Number(rawHours);
-            const hoursError = document.getElementById('studyHoursError');
             if (!Number.isFinite(studyHours) || studyHours < 0 || studyHours > 24) {
                 if (hoursError) {
                     hoursError.textContent = 'Enter study hours between 0 and 24.';
                     hoursError.hidden = false;
                 }
+                if (hoursInput && typeof hoursInput.focus === 'function') hoursInput.focus();
                 return;
             }
             if (hoursError) hoursError.hidden = true;
+            lastPredictionHours = studyHours;
 
             // Close modal
             closeStudyHoursModal();
 
-            // Show loading without destroying the #predictionBody child nodes
+            // Show loading without destroying the #predictionBody child
+            // nodes. A previous successful prediction stays visible while
+            // the new one loads (and if the new one fails).
             const resultsDiv = document.getElementById('predictionResults');
             const loadingDiv = document.getElementById('predictionLoading');
             const bodyDiv = document.getElementById('predictionBody');
             resultsDiv.style.display = 'block';
-            if (bodyDiv) bodyDiv.style.display = 'none';
+            if (bodyDiv) bodyDiv.style.display = hasPredictionResult ? '' : 'none';
             if (loadingDiv) {
                 loadingDiv.className = 'loading';
-                loadingDiv.textContent = 'Analyzing your performance data';
+                loadingDiv.textContent = hasPredictionResult
+                    ? 'Updating your prediction'
+                    : 'Analyzing your performance data';
                 loadingDiv.style.display = 'block';
             }
 
+            aiLatestTool = 'prediction';
             aiInFlight.prediction = true;
             try {
                 const data = await fetchAiJson('/ai/predict-performance', { studyHours }, 'Failed to get prediction');
@@ -1196,10 +1574,14 @@
                 displayPrediction(data.prediction);
             } catch (error) {
                 console.error('Prediction error:', error);
-                if (bodyDiv) bodyDiv.style.display = 'none';
+                if (bodyDiv) bodyDiv.style.display = hasPredictionResult ? '' : 'none';
                 if (loadingDiv) {
                     loadingDiv.className = 'error-line';
-                    loadingDiv.textContent = (error && error.message) || 'Failed to get prediction. Please try again.';
+                    loadingDiv.textContent = '';
+                    const errorText = document.createElement('span');
+                    errorText.textContent = (error && error.message) || 'Failed to get prediction. Please try again.';
+                    loadingDiv.appendChild(errorText);
+                    appendRetryButton(loadingDiv, 'prediction');
                     loadingDiv.style.display = 'block';
                 }
             } finally {
@@ -1234,6 +1616,7 @@
             const confidence = Number(prediction.confidence);
             const safeConfidence = Number.isFinite(confidence) ? Math.min(100, Math.max(0, confidence)) : 0;
             document.getElementById('confidenceFill').style.width = safeConfidence + '%';
+            document.getElementById('confidenceFill').setAttribute('aria-valuenow', String(safeConfidence));
             document.getElementById('confidenceText').textContent = `${safeConfidence}% confidence based on available data`;
 
             // Factors
@@ -1251,6 +1634,11 @@
                 `;
                 factorGrid.appendChild(factorDiv);
             });
+            if (!Object.keys(factors).length) {
+                const emptyFactors = document.createElement('p');
+                emptyFactors.textContent = 'No contributing factors were returned.';
+                factorGrid.appendChild(emptyFactors);
+            }
 
             // Recommendations
             const recommendationsList = document.getElementById('predictionRecommendations');
@@ -1260,43 +1648,57 @@
                 li.textContent = rec;
                 recommendationsList.appendChild(li);
             });
+            if (!asArray(prediction.recommendations).length) {
+                const emptyRec = document.createElement('li');
+                emptyRec.textContent = 'No recommendations were returned.';
+                recommendationsList.appendChild(emptyRec);
+            }
 
             // Improvement potential
             document.getElementById('improvementPotential').textContent =
                 prediction.improvementPotential != null ? prediction.improvementPotential : '--';
 
-            // Scroll to results
-            resultsDiv.scrollIntoView({ behavior: 'smooth' });
+            hasPredictionResult = true;
+            // Scroll to results only if no newer tool was started meanwhile.
+            if (aiLatestTool === 'prediction') resultsDiv.scrollIntoView({ behavior: 'smooth' });
         }
 
         // Show Tutor Recommendations
         async function showTutorRecommendations() {
             if (aiInFlight.tutor) return;
             const resultsDiv = document.getElementById('tutorResults');
-            const contentDiv = document.getElementById('tutorContent');
+            const statusEl = document.getElementById('tutorStatus');
             resultsDiv.style.display = 'block';
-            if (contentDiv) contentDiv.innerHTML = '<div class="loading">Generating personalized recommendations</div>';
+            // The user's real goal/learning-style choices from the panel.
+            const prefs = getTutorPrefs();
+            lastTutorPrefs = prefs;
+            // Loading/error lives in #tutorStatus so a previous successful
+            // result in #tutorContent stays visible until a new one lands.
+            setAiPanelStatus(statusEl, hasTutorResult
+                ? 'Updating your personalized recommendations'
+                : 'Generating personalized recommendations');
 
+            aiLatestTool = 'tutor';
             aiInFlight.tutor = true;
             try {
-                const data = await fetchAiJson('/ai/tutor-recommendations', {
-                    learningStyle: 'visual',
-                    goals: 'Improve overall academic performance'
-                }, 'Failed to get recommendations');
-                displayTutorRecommendations(data.recommendations);
+                const data = await fetchAiJson('/ai/tutor-recommendations', prefs, 'Failed to get recommendations');
+                displayTutorRecommendations(data.recommendations, data.source);
             } catch (error) {
                 console.error('Tutor recommendations error:', error);
-                if (contentDiv) contentDiv.innerHTML = `<p class="error-line">${escHtml((error && error.message) || 'Failed to get recommendations. Please try again.')}</p>`;
+                setAiPanelStatus(statusEl,
+                    (error && error.message) || 'Failed to get recommendations. Please try again.',
+                    { isError: true, retryKind: 'tutor' });
             } finally {
                 aiInFlight.tutor = false;
             }
         }
 
-        function displayTutorRecommendations(recommendationsIn) {
+        function displayTutorRecommendations(recommendationsIn, envelopeSource) {
             const contentDiv = document.getElementById('tutorContent');
             // Shape-tolerant: a partial provider payload renders what is
             // present instead of throwing on a missing week/array.
             const recommendations = (recommendationsIn && typeof recommendationsIn === 'object') ? recommendationsIn : {};
+            const source = aiPayloadSource(recommendations, envelopeSource);
             let html = '';
 
             const actionPlan = (recommendations.actionPlan && typeof recommendations.actionPlan === 'object')
@@ -1351,40 +1753,69 @@
                 });
             }
 
-            contentDiv.innerHTML = html || '<p class="error-line">No recommendations were returned. Please try again.</p>';
-            document.getElementById('tutorResults').scrollIntoView({ behavior: 'smooth' });
+            if (!html) {
+                // Nothing usable came back: keep any previous result, and
+                // say so (with Retry) in the status line instead of
+                // destroying #tutorContent.
+                setAiPanelStatus(document.getElementById('tutorStatus'),
+                    'No recommendations were returned. Please try again.',
+                    { isError: true, retryKind: 'tutor' });
+                return;
+            }
+            setAiPanelSourceLabel(document.getElementById('tutorStatus'), source);
+            contentDiv.innerHTML = html;
+            hasTutorResult = true;
+            if (aiLatestTool === 'tutor') document.getElementById('tutorResults').scrollIntoView({ behavior: 'smooth' });
         }
 
         // Generate Study Plan
         async function generateStudyPlan() {
             if (aiInFlight.studyPlan) return;
             const resultsDiv = document.getElementById('studyPlanResults');
-            const contentDiv = document.getElementById('studyPlanContent');
+            const statusEl = document.getElementById('studyPlanStatus');
             resultsDiv.style.display = 'block';
-            if (contentDiv) contentDiv.innerHTML = '<div class="loading">Creating your personalized study plan</div>';
 
+            // The user's real hours/preferred-time from the panel (server
+            // accepts studyHours 0-24 and a short preferredTime label).
+            // Invalid hours never reach the API and keep any old plan.
+            const prefs = getStudyPlanPrefs();
+            if (!Number.isFinite(prefs.studyHours) || prefs.studyHours < 0 || prefs.studyHours > 24) {
+                setAiPanelStatus(statusEl, 'Enter study hours between 0 and 24.', { isError: true });
+                const hoursEl = document.getElementById('studyPlanHoursInput');
+                if (hoursEl && typeof hoursEl.focus === 'function') hoursEl.focus();
+                return;
+            }
+            lastStudyPlanPrefs = prefs;
+            setAiPanelStatus(statusEl, hasStudyPlanResult
+                ? 'Updating your personalized study plan'
+                : 'Creating your personalized study plan');
+
+            aiLatestTool = 'studyPlan';
             aiInFlight.studyPlan = true;
             try {
                 const data = await fetchAiJson('/ai/study-plan', {
                     preferences: {
-                        studyHours: 4,
-                        preferredTime: 'morning'
+                        studyHours: prefs.studyHours,
+                        preferredTime: prefs.preferredTime
                     }
                 }, 'Failed to generate study plan');
-                displayStudyPlan(data.studyPlan);
+                displayStudyPlan(data.studyPlan, data.source);
             } catch (error) {
                 console.error('Study plan error:', error);
-                if (contentDiv) contentDiv.innerHTML = `<p class="error-line">${escHtml((error && error.message) || 'Failed to generate study plan. Please try again.')}</p>`;
+                setAiPanelStatus(statusEl,
+                    (error && error.message) || 'Failed to generate study plan. Please try again.',
+                    { isError: true, retryKind: 'studyPlan' });
             } finally {
                 aiInFlight.studyPlan = false;
             }
         }
 
-        function displayStudyPlan(planIn) {
+        function displayStudyPlan(planIn, envelopeSource) {
             const contentDiv = document.getElementById('studyPlanContent');
             // Shape-tolerant: missing weeks/days/sessions render what exists
             // instead of throwing on .forEach of undefined.
             const plan = (planIn && typeof planIn === 'object') ? planIn : {};
+            const source = aiPayloadSource(plan, envelopeSource);
             let html = '';
 
             // Overall Strategy
@@ -1435,17 +1866,28 @@
                     html += '</div>';
             });
 
-            contentDiv.innerHTML = html || '<p class="error-line">No study plan was returned. Please try again.</p>';
-            document.getElementById('studyPlanResults').scrollIntoView({ behavior: 'smooth' });
+            if (!html) {
+                // Keep any previous plan; report the empty payload (with
+                // Retry) in the status line instead of replacing it.
+                setAiPanelStatus(document.getElementById('studyPlanStatus'),
+                    'No study plan was returned. Please try again.',
+                    { isError: true, retryKind: 'studyPlan' });
+                return;
+            }
+            setAiPanelSourceLabel(document.getElementById('studyPlanStatus'), source);
+            contentDiv.innerHTML = html;
+            hasStudyPlanResult = true;
+            if (aiLatestTool === 'studyPlan') document.getElementById('studyPlanResults').scrollIntoView({ behavior: 'smooth' });
         }
 
         // --- Study tools (Phase 3) -------------------------------------------
         // Summarize / flashcards / practice questions / attendance helper.
-        // Each tool first tries its AI endpoint via fetchAiJson(); on
-        // ANY failure (offline, 503 with no AI provider configured, a missing
-        // route, a timeout, or an unusable payload) it falls back to the
-        // local offline utils (StudyTools / FlashcardGenerator, loaded with
-        // defer above), so the section works with no AI key at all. All
+        // LOCAL-FIRST: each tool renders its on-device result immediately
+        // (StudyTools / FlashcardGenerator, loaded with defer above), then
+        // fires one AI request via fetchAiJson() capped at ~8s as an
+        // optional upgrade; the Cancel button aborts that upgrade and
+        // keeps the local result. On AI failure/timeout/cancel the local
+        // result stands, so the section works with no AI key at all. All
         // output is built with createElement/textContent — never innerHTML —
         // because note text and model output are untrusted. The utils are
         // only touched at click time: this inline script runs before the
@@ -1454,8 +1896,19 @@
             'use strict';
 
             const STUDY_TOOLS_MAX_NOTES = 20000;
+            // Same hard cap as the server attendance-question route: past
+            // this the server rejects the counts, and the offline helper
+            // must not silently answer with absurd numbers instead.
+            const STUDY_TOOLS_MAX_ATTENDANCE = 100000;
+            // Local-first: the on-device result renders at once and the AI
+            // version is only an optional upgrade, capped at ~8s.
+            const STUDY_TOOLS_AI_TIMEOUT_MS = 8000;
             let studyToolsInFlight = false;
             let els = null;
+            // { controller, cancelled } for the in-flight AI upgrade, so
+            // the Cancel button can abort it without touching local output.
+            let activeStudyAiRequest = null;
+            let lastStudyToolKind = null;
 
             function studyEl(tag, className, text) {
                 const node = document.createElement(tag);
@@ -1488,6 +1941,36 @@
                 els.error.hidden = true;
             }
 
+            // Async-failure variant with a Retry button that re-runs the
+            // last tool against the current inputs. Built with textContent
+            // only; the previous successful output is left untouched.
+            function showStudyToolsErrorWithRetry(message) {
+                if (!els || !els.error) return;
+                els.error.textContent = '';
+                const text = document.createElement('span');
+                text.textContent = message;
+                els.error.appendChild(text);
+                const retry = document.createElement('button');
+                retry.type = 'button';
+                retry.className = 'btn-secondary ai-retry-btn';
+                retry.textContent = 'Try again';
+                retry.addEventListener('click', () => {
+                    if (lastStudyToolKind) runStudyTool(lastStudyToolKind);
+                });
+                els.error.appendChild(retry);
+                els.error.hidden = false;
+            }
+
+            function cancelStudyAiUpgrade() {
+                const request = activeStudyAiRequest;
+                if (!request) return;
+                request.cancelled = true;
+                if (request.controller) {
+                    try { request.controller.abort(); } catch (_) { /* settled */ }
+                }
+                if (els && els.cancel) els.cancel.disabled = true;
+            }
+
             function getStudyToolNotes() {
                 const raw = els && els.notes ? els.notes.value : '';
                 const tools = window.StudyTools;
@@ -1504,12 +1987,12 @@
                 const attended = attendedRaw === '' ? NaN : Number(attendedRaw);
                 const held = heldRaw === '' ? NaN : Number(heldRaw);
                 const target = targetRaw === '' ? 75 : Number(targetRaw);
-                if (!Number.isFinite(attended) || !Number.isInteger(attended) || attended < 0) {
-                    showStudyToolsError('Enter how many classes you have attended (0 or more).', els.attended);
+                if (!Number.isFinite(attended) || !Number.isInteger(attended) || attended < 0 || attended > STUDY_TOOLS_MAX_ATTENDANCE) {
+                    showStudyToolsError('Enter how many classes you have attended (0 to 100,000).', els.attended);
                     return null;
                 }
-                if (!Number.isFinite(held) || !Number.isInteger(held) || held < 0) {
-                    showStudyToolsError('Enter how many classes have been held so far (0 or more).', els.held);
+                if (!Number.isFinite(held) || !Number.isInteger(held) || held < 0 || held > STUDY_TOOLS_MAX_ATTENDANCE) {
+                    showStudyToolsError('Enter how many classes have been held so far (0 to 100,000).', els.held);
                     return null;
                 }
                 if (attended > held) {
@@ -1572,7 +2055,7 @@
                     }
                     const question = studyItemText(item, ['question', 'front', 'prompt']);
                     const answer = studyItemText(item, ['answer', 'back', 'explanation']);
-                    if (question || answer) cards.push({ question, answer, type: studyItemText(item, ['type']) });
+                    if (question || answer) cards.push({ question, answer, type: studyItemText(item, ['type', 'topic']) });
                 });
                 return cards;
             }
@@ -1585,8 +2068,18 @@
                         return;
                     }
                     const question = studyItemText(item, ['question', 'prompt']);
-                    const answer = studyItemText(item, ['answer', 'explanation', 'solution']);
-                    if (question || answer) items.push({ question, answer, type: studyItemText(item, ['type']) });
+                    // Server practice payloads carry the key as
+                    // correctAnswer (plus a separate explanation for MCQ);
+                    // the local generator uses answer. Show both.
+                    const correct = studyItemText(item, ['correctAnswer', 'answer']);
+                    const explanation = studyItemText(item, ['explanation', 'solution']);
+                    const answer = correct && explanation && explanation !== correct
+                        ? correct + ' — ' + explanation
+                        : (correct || explanation);
+                    const options = Array.isArray(item.options)
+                        ? item.options.map((opt) => studyTextValue(opt)).filter(Boolean)
+                        : [];
+                    if (question || answer) items.push({ question, answer, type: studyItemText(item, ['type']), options });
                 });
                 return items;
             }
@@ -1597,7 +2090,11 @@
                     return payload.map((item) => studyItemText(item, ['summary', 'text', 'result'])).filter(Boolean).join(' ');
                 }
                 if (payload && typeof payload === 'object') {
-                    return studyItemText(payload, ['summary', 'summaryText', 'text', 'result', 'answer']);
+                    const text = studyItemText(payload, ['summary', 'summaryText', 'text', 'result', 'answer']);
+                    if (text) return text;
+                    // Server summary payloads also carry bullets/keyTerms:
+                    // fall back to the bullets if summary itself is empty.
+                    return studyTextValue(payload.bullets);
                 }
                 return '';
             }
@@ -1624,11 +2121,28 @@
                 studyOutputClear();
                 els.output.appendChild(studyEl('h3', null, 'Flashcards'));
                 const list = studyEl('ul', 'recommendations-list');
-                cards.forEach((card) => {
+                cards.forEach((card, index) => {
                     const li = studyEl('li');
                     if (card.type) li.appendChild(studyEl('span', 'study-tool-type', card.type));
                     if (card.question) li.appendChild(studyEl('strong', null, card.question));
-                    if (card.answer) li.appendChild(studyEl('span', 'study-tool-answer', 'Answer: ' + card.answer));
+                    // Same reveal pattern as practice questions: the answer
+                    // stays hidden until the learner asks for it, instead of
+                    // showing question and answer together.
+                    const answer = studyEl('span', 'study-tool-answer', card.answer ? 'Answer: ' + card.answer : 'No answer provided.');
+                    answer.hidden = true;
+                    answer.id = 'studyToolFlashcardAnswer' + index;
+                    const reveal = studyEl('button', 'btn-secondary study-tool-reveal', 'Show answer');
+                    reveal.type = 'button';
+                    reveal.setAttribute('aria-expanded', 'false');
+                    reveal.setAttribute('aria-controls', answer.id);
+                    reveal.addEventListener('click', () => {
+                        const wasShowing = !answer.hidden;
+                        answer.hidden = wasShowing;
+                        reveal.setAttribute('aria-expanded', wasShowing ? 'false' : 'true');
+                        reveal.textContent = wasShowing ? 'Show answer' : 'Hide answer';
+                    });
+                    li.appendChild(reveal);
+                    li.appendChild(answer);
                     list.appendChild(li);
                 });
                 els.output.appendChild(list);
@@ -1644,6 +2158,13 @@
                     const li = studyEl('li', 'study-tool-practice-item');
                     if (item.type) li.appendChild(studyEl('span', 'study-tool-type', item.type));
                     li.appendChild(studyEl('p', null, item.question || 'Practice question'));
+                    if (Array.isArray(item.options) && item.options.length) {
+                        const optionList = studyEl('ul', 'recommendations-list');
+                        item.options.forEach((option, optIndex) => {
+                            optionList.appendChild(studyEl('li', null, String.fromCharCode(65 + optIndex) + '. ' + option));
+                        });
+                        li.appendChild(optionList);
+                    }
                     const answer = studyEl('p', 'study-tool-answer', item.answer ? 'Answer: ' + item.answer : 'No answer provided.');
                     answer.hidden = true;
                     answer.id = 'studyToolAnswer' + index;
@@ -1738,6 +2259,7 @@
 
             async function runStudyTool(kind) {
                 if (studyToolsInFlight || !els) return;
+                lastStudyToolKind = kind;
 
                 let notesText = '';
                 let attendanceInput = null;
@@ -1747,7 +2269,7 @@
                 } else {
                     notesText = getStudyToolNotes();
                     if (!notesText) {
-                        showStudyToolsError('Paste some notes first, then choose a study tool above.', els.notes);
+                        showStudyToolsError('Paste some notes first, then choose a study tool below.', els.notes);
                         return;
                     }
                 }
@@ -1764,32 +2286,96 @@
                 if (!request) return;
 
                 clearStudyToolsError();
-                studyOutputClear();
-                setStudyToolsBusy(true);
-                if (els.status) els.status.textContent = request[2] + '...';
+                aiLatestTool = 'studyTools';
+
+                // LOCAL-FIRST: render the instant on-device result right
+                // away (labelled as made on this device). The previous
+                // output is only replaced when this local render succeeds;
+                // if it cannot run, the old output stays while AI is tried.
+                const local = runStudyToolLocally(kind, notesText, attendanceInput);
+                const localRendered = !!(local && local.rendered);
+                const localMessage = (local && local.message) || '';
+                let renderedNewResult = localRendered;
                 let statusText = '';
+
+                setStudyToolsBusy(true);
+                const controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+                const aiRequest = { controller, cancelled: false };
+                activeStudyAiRequest = aiRequest;
+                if (els.cancel) {
+                    els.cancel.hidden = false;
+                    els.cancel.disabled = false;
+                    els.cancel.textContent = 'Cancel AI check';
+                }
+                if (els.status) {
+                    els.status.textContent = localRendered
+                        ? 'Made on this device (offline helper) — showing that result while we check for an AI version...'
+                        : request[2] + '...';
+                }
                 try {
-                    const response = await fetchAiJson(request[0], request[1], 'That study tool is unavailable right now');
-                    if (!renderStudyToolFromServer(kind, response)) {
+                    const response = await fetchAiJson(request[0], request[1], 'That study tool is unavailable right now', {
+                        timeoutMs: STUDY_TOOLS_AI_TIMEOUT_MS,
+                        signal: controller ? controller.signal : undefined
+                    });
+                    if (aiRequest.cancelled) {
+                        // Cancel clicked while AI was in flight: keep the
+                        // local result (if any) exactly as shown.
+                        statusText = localRendered
+                            ? 'Made on this device (offline helper) - no AI needed.'
+                            : 'AI check cancelled.';
+                        if (!localRendered) {
+                            showStudyToolsErrorWithRetry('AI check cancelled before a result was ready. Try again.');
+                        }
+                    } else if (!renderStudyToolFromServer(kind, response)) {
                         throw new Error('The AI service returned an empty result.');
+                    } else {
+                        renderedNewResult = true;
+                        // Raw server tokens (ai / fallback / deterministic)
+                        // mean nothing to a student: translate them.
+                        const source = (response && typeof response.source === 'string' && response.source.trim())
+                            ? response.source.trim().toLowerCase() : '';
+                        if (source === 'ai') statusText = 'Done — generated by AI.';
+                        else if (source === 'fallback') statusText = 'Done — made without AI, by the built-in study helper.';
+                        else if (source === 'deterministic') statusText = 'Done — calculated from the numbers you entered.';
+                        else statusText = 'Done.';
                     }
-                    const source = (response && typeof response.source === 'string' && response.source.trim())
-                        ? response.source.trim() : '';
-                    statusText = source ? ('Done. Source: ' + source) : 'Done.';
                 } catch (serverError) {
-                    const local = runStudyToolLocally(kind, notesText, attendanceInput);
-                    if (local.rendered) {
+                    if (aiRequest.cancelled) {
+                        statusText = localRendered
+                            ? 'Made on this device (offline helper) - no AI needed.'
+                            : 'AI check cancelled.';
+                        if (!localRendered) {
+                            showStudyToolsErrorWithRetry('AI check cancelled before a result was ready. Try again.');
+                        }
+                    } else if (localRendered) {
+                        // AI upgrade failed/timed out (8s cap): the local
+                        // result already on screen is the final answer.
                         statusText = 'Made on this device (offline helper) - no AI needed.';
                     } else {
-                        showStudyToolsError(
-                            local.message || (serverError && serverError.message) || 'That study tool could not run. Please try again.'
+                        // Neither local nor AI produced a result: keep any
+                        // previous output, explain the local blocker first
+                        // (it is the actionable one), and offer Retry.
+                        showStudyToolsErrorWithRetry(
+                            localMessage || (serverError && serverError.message) || 'That study tool could not run. Please try again.'
                         );
                     }
                 } finally {
+                    if (activeStudyAiRequest === aiRequest) activeStudyAiRequest = null;
+                    if (els.cancel) {
+                        els.cancel.hidden = true;
+                        els.cancel.disabled = false;
+                        els.cancel.textContent = 'Cancel AI check';
+                    }
                     setStudyToolsBusy(false);
                     if (els.status) els.status.textContent = statusText;
-                    if (statusText && els.output) {
+                    if (renderedNewResult && els.output && aiLatestTool === 'studyTools') {
                         try { els.output.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (_) { /* no scroll */ }
+                    }
+                    // Disabling the clicked button dropped focus to <body>;
+                    // put it back now that the controls are enabled again.
+                    const activeButton = els.buttons && els.buttons[kind];
+                    if (activeButton && typeof activeButton.focus === 'function') {
+                        activeButton.focus({ preventScroll: true });
                     }
                 }
             }
@@ -1805,6 +2391,7 @@
                     target: byId('studyToolsTarget'),
                     error: byId('studyToolsError'),
                     status: byId('studyToolsStatus'),
+                    cancel: byId('studyToolsCancelBtn'),
                     output: byId('studyToolsOutput'),
                     buttons: {
                         summary: byId('studyToolsSummarizeBtn'),
@@ -1822,6 +2409,10 @@
                     const button = els.buttons[kind];
                     if (button) button.addEventListener('click', () => { runStudyTool(kind); });
                 });
+                // Cancel stays OUT of els.controls on purpose: it must
+                // remain clickable while the other controls are disabled
+                // during the AI upgrade check.
+                if (els.cancel) els.cancel.addEventListener('click', cancelStudyAiUpgrade);
             }
 
             if (document.readyState === 'loading') {

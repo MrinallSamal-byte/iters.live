@@ -109,10 +109,10 @@ describe('security regressions', () => {
       expect(aiService.answerQuestion).toHaveBeenCalledWith('hi', '', null);
     });
 
-    test('signed-in users keep the page persona prompt', async () => {
+    test('signed-in users get the server-derived student persona, never client systemPrompt', async () => {
       const res = await ai.post('/api/ai/chat', { message: 'hi', systemPrompt: 'Be a tutor' }, { token: tokens.student });
       expect(res.status).toBe(200);
-      expect(aiService.answerQuestion).toHaveBeenCalledWith('hi', '', 'Be a tutor');
+      expect(aiService.answerQuestion).toHaveBeenCalledWith('hi', '', 'You are assisting a signed-in ITER student. Keep answers concise and study-focused.');
     });
   });
 

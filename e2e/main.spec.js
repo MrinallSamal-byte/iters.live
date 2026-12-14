@@ -4,7 +4,7 @@ test.describe('Landing Page', () => {
   test('should load landing page', async ({ page }) => {
     await page.goto('http://localhost:3000');
     
-    await expect(page).toHaveTitle(/ITER College Management/);
+    await expect(page).toHaveTitle(/ITERasn hub/);
     await expect(page.locator('.hero-title')).toContainText('Institute of Technical Education & Research');
   });
 

@@ -356,16 +356,49 @@ describe('nextClass', () => {
     expect(next.daysAhead).toBe(1);
   });
 
-  it('returns null when nothing starts today or tomorrow, even if later days have classes', () => {
+  it('searches the whole week cycle, not just today/tomorrow', () => {
     const TimetableInsights = createTimetableInsights();
-    expect(TimetableInsights.nextClass(
+    // Monday evening -> Wednesday class (daysAhead 2).
+    const wednesday = TimetableInsights.nextClass(
       [entry('Wednesday', 'WED101', 540, 600)],
       { day: 'Monday', minutes: 960 }
-    )).toBeNull();
-    expect(TimetableInsights.nextClass(
+    );
+    expect(wednesday.subject).toBe('WED101');
+    expect(wednesday.daysAhead).toBe(2);
+    expect(wednesday.isToday).toBe(false);
+    expect(wednesday.startsInMinutes).toBe(2 * 1440 + 540 - 960);
+    // Only class is earlier today: next occurrence is same day next week.
+    const nextWeek = TimetableInsights.nextClass(
       [entry('Monday', 'EARLY101', 540, 600)],
       { day: 'Monday', minutes: 960 }
-    )).toBeNull();
+    );
+    expect(nextWeek.subject).toBe('EARLY101');
+    expect(nextWeek.daysAhead).toBe(7);
+    expect(nextWeek.startsInMinutes).toBe(7 * 1440 + 540 - 960);
+  });
+
+  it('finds Monday from Saturday evening across the week boundary', () => {
+    const TimetableInsights = createTimetableInsights();
+    const next = TimetableInsights.nextClass(
+      [entry('Monday', 'MON101', 540, 600), entry('Saturday', 'SAT101', 540, 600)],
+      { day: 'Saturday', minutes: 960 }
+    );
+    expect(next.subject).toBe('MON101');
+    expect(next.day).toBe('Monday');
+    expect(next.daysAhead).toBe(2);
+    expect(next.startsInMinutes).toBe(2 * 1440 + 540 - 960);
+  });
+
+  it('treats a class starting exactly now as not next (strictly-after)', () => {
+    const TimetableInsights = createTimetableInsights();
+    const next = TimetableInsights.nextClass(
+      [entry('Monday', 'ONLY101', 540, 600)],
+      { day: 'Monday', minutes: 540 }
+    );
+    // The only occurrence today starts now, so next is a week later.
+    expect(next.subject).toBe('ONLY101');
+    expect(next.daysAhead).toBe(7);
+    expect(next.startsInMinutes).toBe(7 * 1440);
   });
 
   it('returns null for empty, malformed-only and non-array entries', () => {
@@ -478,5 +511,227 @@ describe('friendlySummary', () => {
     expect(lines).toContain('Wednesday: 1 class, 1h total: 09:00-10:00 Unnamed class');
     expect(lines).toContain('Thursday: 1 class, 2h total: 13:00-15:00 LAB101 @ A-101');
     expect(lines.every((line) => typeof line === 'string')).toBe(true);
+  });
+});
+
+describe('deep-audit: time parsing edges', () => {
+  const mondayEntry = (TimetableInsights, input) => {
+    const entryInput = { day: 'Monday', subject: 'EDGE101', ...input };
+    return TimetableInsights.summarizeWeek([entryInput]).days.Monday.entries[0] || null;
+  };
+
+  it('parses 12-hour midnight/noon boundaries correctly', () => {
+    const TimetableInsights = createTimetableInsights();
+    expect(mondayEntry(TimetableInsights, { start: '12:00 AM', end: '1:00 AM' }).start).toBe(0);
+    expect(mondayEntry(TimetableInsights, { start: '12:00 AM', end: '1:00 AM' }).end).toBe(60);
+    expect(mondayEntry(TimetableInsights, { start: '12:30 AM', end: '12:00 PM' }).start).toBe(30);
+    expect(mondayEntry(TimetableInsights, { start: '12:30 AM', end: '12:00 PM' }).end).toBe(720);
+    expect(mondayEntry(TimetableInsights, { start: '12:00 PM', end: '1:00 PM' }).start).toBe(720);
+    expect(mondayEntry(TimetableInsights, { start: '11:00 PM', end: '11:59 PM' }).end).toBe(1439);
+  });
+
+  it('accepts 24:00 only as an end (midnight), rejects it as a start', () => {
+    const TimetableInsights = createTimetableInsights();
+    expect(mondayEntry(TimetableInsights, { start: '23:00', end: '24:00' }).end).toBe(1440);
+    expect(mondayEntry(TimetableInsights, { start: 1380, end: '24:00' }).timeLabel).toBe('23:00 - 24:00');
+    expect(mondayEntry(TimetableInsights, { start: '24:00', end: '24:00' })).toBeNull();
+    expect(mondayEntry(TimetableInsights, { start: '24:30', end: '24:30' })).toBeNull();
+    expect(mondayEntry(TimetableInsights, { start: 1440, end: 1440 })).toBeNull();
+  });
+
+  it('rejects invalid meridian hours, minutes and seconds', () => {
+    const TimetableInsights = createTimetableInsights();
+    // 13 PM / 0 AM are not valid 12-hour clock values (strictness here is
+    // safe for parser-shape input, which arrives as numeric startTime).
+    expect(mondayEntry(TimetableInsights, { start: '13:00 PM', end: '2:00 PM' })).toBeNull();
+    expect(mondayEntry(TimetableInsights, { start: '0:30 AM', end: '1:00 AM' })).toBeNull();
+    expect(mondayEntry(TimetableInsights, { start: '9:60 AM', end: '10:00 AM' })).toBeNull();
+    expect(mondayEntry(TimetableInsights, { start: '9:00:60 AM', end: '10:00 AM' })).toBeNull();
+    expect(mondayEntry(TimetableInsights, { start: '25:00', end: '26:00' })).toBeNull();
+  });
+
+  it('accepts valid seconds (ignored) and dotted meridians', () => {
+    const TimetableInsights = createTimetableInsights();
+    expect(mondayEntry(TimetableInsights, { start: '9:00:30 AM', end: '10:00:59 AM' }).start).toBe(540);
+    // Regression: '9:00 p.m.' must not silently parse as 09:00.
+    const pm = mondayEntry(TimetableInsights, { timeLabel: '9:00 p.m. - 10:00 p.m.' });
+    expect([pm.start, pm.end]).toEqual([1260, 1320]);
+    const am = mondayEntry(TimetableInsights, { start: '9:00 a.m.', end: '10:00 a.m.' });
+    expect([am.start, am.end]).toEqual([540, 600]);
+  });
+
+  it('truncates fractional numeric minutes and accepts numeric-string minutes', () => {
+    const TimetableInsights = createTimetableInsights();
+    expect(mondayEntry(TimetableInsights, { start: 540.9, end: 600.9 }).start).toBe(540);
+    expect(mondayEntry(TimetableInsights, { start: 540.9, end: 600.9 }).end).toBe(600);
+    expect(mondayEntry(TimetableInsights, { start: '540', end: '600' }).start).toBe(540);
+    expect(mondayEntry(TimetableInsights, { start: '540', end: '600' }).end).toBe(600);
+    expect(mondayEntry(TimetableInsights, { start: -1, end: 600 })).toBeNull();
+    expect(mondayEntry(TimetableInsights, { start: -0.5, end: 600 })).toBeNull();
+    expect(mondayEntry(TimetableInsights, { start: NaN, end: 600 })).toBeNull();
+    expect(mondayEntry(TimetableInsights, { start: Infinity, end: 600 })).toBeNull();
+  });
+
+  it('does not fabricate time tokens from malformed digit runs in ranges', () => {
+    const TimetableInsights = createTimetableInsights();
+    // Regression: '123:45' previously yielded a 23:45 token via substring.
+    expect(mondayEntry(TimetableInsights, { timeLabel: '123:45 - 23:59' })).toBeNull();
+    expect(mondayEntry(TimetableInsights, { timeLabel: '9:000 - 10:00' })).toBeNull();
+    expect(mondayEntry(TimetableInsights, { timeLabel: '9:00 - 10:00' }).start).toBe(540);
+  });
+
+  it('skips overnight and zero-length ranges instead of wrapping', () => {
+    const TimetableInsights = createTimetableInsights();
+    expect(mondayEntry(TimetableInsights, { timeLabel: '11:00 PM - 1:00 AM' })).toBeNull();
+    expect(mondayEntry(TimetableInsights, { start: 1320, end: 60 })).toBeNull();
+    expect(mondayEntry(TimetableInsights, { start: 540, end: 540 })).toBeNull();
+    expect(mondayEntry(TimetableInsights, { start: 0, end: 1440 }).durationMinutes).toBe(1440);
+  });
+
+  it('parses a range carried only on the end alias', () => {
+    const TimetableInsights = createTimetableInsights();
+    const resolved = mondayEntry(TimetableInsights, { start: 540, end: '10:00 AM - 11:00 AM' });
+    expect([resolved.start, resolved.end]).toEqual([540, 660]);
+    const resolvedTime = mondayEntry(TimetableInsights, { start: 540, endTime: '10:00 AM - 12:00 PM' });
+    expect(resolvedTime.end).toBe(720);
+  });
+});
+
+describe('deep-audit: day aliases and alias fallback', () => {
+  it('tolerates day case, surrounding quotes and trailing punctuation', () => {
+    const TimetableInsights = createTimetableInsights();
+    for (const day of ['Monday,', '"Monday"', "'Monday'", 'MONDAY.', 'monday;', ' Mon ']) {
+      const summary = TimetableInsights.summarizeWeek([entry(day, 'X101', 540, 600)]);
+      expect(summary.daysWithClasses).toBe(1);
+      expect(summary.days.Monday.count).toBe(1);
+    }
+  });
+
+  it('accepts zero-padded numeric-string days but rejects out-of-range days', () => {
+    const TimetableInsights = createTimetableInsights();
+    expect(TimetableInsights.summarizeWeek([entry('01', 'X101', 540, 600)]).days.Monday.count).toBe(1);
+    expect(TimetableInsights.summarizeWeek([entry('06', 'X101', 540, 600)]).days.Saturday.count).toBe(1);
+    expect(TimetableInsights.summarizeWeek([entry('7', 'X101', 540, 600)]).totalEntries).toBe(0);
+    expect(TimetableInsights.summarizeWeek([entry('-1', 'X101', 540, 600)]).totalEntries).toBe(0);
+    expect(TimetableInsights.summarizeWeek([entry('1.0', 'X101', 540, 600)]).totalEntries).toBe(0);
+  });
+
+  it('falls back to a later day alias when an earlier one is unparseable', () => {
+    const TimetableInsights = createTimetableInsights();
+    const summary = TimetableInsights.summarizeWeek([
+      { day: 'Funday', dayName: 'Monday', subject: 'X101', start: 540, end: 600 }
+    ]);
+    expect(summary.days.Monday.count).toBe(1);
+    const byIndex = TimetableInsights.summarizeWeek([
+      { day: 'Funday', dayIndex: 2, subject: 'X101', start: 540, end: 600 }
+    ]);
+    expect(byIndex.days.Tuesday.count).toBe(1);
+  });
+
+  it('falls back to a later start alias when an earlier one is unparseable', () => {
+    const TimetableInsights = createTimetableInsights();
+    const summary = TimetableInsights.summarizeWeek([
+      { day: 'Monday', subject: 'X101', startTime: 'garbage', start: 540, end: 600 }
+    ]);
+    expect(summary.days.Monday.entries[0].start).toBe(540);
+  });
+});
+
+describe('deep-audit: duplicates and subject identity', () => {
+  it('drops exact duplicates (counted as skipped) and never clashes a class with itself', () => {
+    const TimetableInsights = createTimetableInsights();
+    const duplicated = [entry('Monday', 'X101', 540, 600), entry('Monday', 'X101', 540, 600)];
+    const summary = TimetableInsights.summarizeWeek(duplicated);
+    expect(summary.totalEntries).toBe(1);
+    expect(summary.skippedEntries).toBe(1);
+    expect(summary.totalMinutes).toBe(60);
+    expect(summary.busyMinutes).toBe(60);
+    expect(TimetableInsights.findClashes(duplicated)).toEqual([]);
+    expect(TimetableInsights.friendlySummary(duplicated)).toEqual([
+      'This week: 1 class across 1 subject (1h of classes).',
+      'Monday: 1 class, 1h total: 09:00-10:00 X101'
+    ]);
+  });
+
+  it('keeps same-slot entries that differ by room (parallel sections) as a clash', () => {
+    const TimetableInsights = createTimetableInsights();
+    const sections = [
+      entry('Monday', 'X101', 540, 600, { room: 'A-101' }),
+      entry('Monday', 'X101', 540, 600, { room: 'B-202' })
+    ];
+    expect(TimetableInsights.summarizeWeek(sections).totalEntries).toBe(2);
+    expect(TimetableInsights.findClashes(sections)).toHaveLength(1);
+  });
+
+  it('groups subjects case-insensitively under first-seen spelling', () => {
+    const TimetableInsights = createTimetableInsights();
+    const summary = TimetableInsights.summarizeWeek([
+      entry('Monday', 'math101', 540, 600),
+      entry('Monday', 'MATH101', 600, 660),
+      entry('Tuesday', 'Math101', 540, 600)
+    ]);
+    expect(summary.subjects).toEqual(['math101']);
+    expect(summary.subjectCount).toBe(1);
+    expect(summary.days.Monday.subjects).toEqual(['math101']);
+    expect(summary.days.Monday.subjectCounts).toEqual({ math101: 2 });
+  });
+});
+
+describe('deep-audit: nextClass now resolution', () => {
+  const timetable = [entry('Monday', 'LATE101', 660, 720)];
+
+  it.each([
+    [{ day: 'Monday', minutes: '540' }],
+    [{ day: 'Funday', dayName: 'Monday', minutes: 540 }],
+    [{ day: 'Monday', minutes: 'garbage', start: 540 }],
+    [{ day: 'Monday', time: '9:00' }],
+    [{ day: 'Monday', minutes: 540.9 }]
+  ])('resolves now %p via string/fallback aliases', (now) => {
+    const TimetableInsights = createTimetableInsights();
+    const next = TimetableInsights.nextClass(timetable, now);
+    expect(next.subject).toBe('LATE101');
+    expect(next.startsInMinutes).toBe(120);
+  });
+
+  it('returns null (never throws) for a now object with a throwing getter', () => {
+    const TimetableInsights = createTimetableInsights();
+    const evilNow = {};
+    Object.defineProperty(evilNow, 'day', { get() { throw new Error('boom'); } });
+    expect(() => TimetableInsights.nextClass(timetable, evilNow)).not.toThrow();
+    expect(TimetableInsights.nextClass(timetable, evilNow)).toBeNull();
+  });
+});
+
+describe('deep-audit: determinism and purity', () => {
+  it('orders same-slot ties deterministically regardless of input order', () => {
+    const TimetableInsights = createTimetableInsights();
+    const forward = TimetableInsights.summarizeWeek([
+      entry('Monday', 'B101', 540, 600),
+      entry('Monday', 'A101', 540, 600)
+    ]);
+    const reversed = TimetableInsights.summarizeWeek([
+      entry('Monday', 'A101', 540, 600),
+      entry('Monday', 'B101', 540, 600)
+    ]);
+    expect(forward.days.Monday.entries.map((e) => e.subject)).toEqual(['A101', 'B101']);
+    expect(reversed.days.Monday.entries.map((e) => e.subject)).toEqual(['A101', 'B101']);
+    // Repeated calls produce equal results and leave frozen input intact.
+    const frozen = Object.freeze([
+      Object.freeze(entry('Monday', 'B101', 540, 600)),
+      Object.freeze(entry('Monday', 'A101', 540, 600))
+    ]);
+    expect(TimetableInsights.summarizeWeek(frozen)).toEqual(forward);
+    expect(frozen.map((e) => e.subject)).toEqual(['B101', 'A101']);
+  });
+
+  it('keeps a __proto__ subject as a plain counted key without polluting prototypes', () => {
+    const TimetableInsights = createTimetableInsights();
+    const summary = TimetableInsights.summarizeWeek([
+      entry('Monday', '__proto__', 540, 600),
+      entry('Monday', 'constructor', 600, 660)
+    ]);
+    expect(Object.keys(summary.days.Monday.subjectCounts).sort()).toEqual(['__proto__', 'constructor']);
+    expect(summary.days.Monday.subjectCounts.__proto__).toBe(1);
+    expect({}.polluted).toBeUndefined();
   });
 });

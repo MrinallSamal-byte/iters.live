@@ -299,3 +299,154 @@ describe('splitSentences helper', () => {
     expect(generator.splitSentences(null)).toEqual([]);
   });
 });
+
+// Deep-audit regressions: abbreviations (St.), spaced initials, dotted
+// acronyms, version/IP dot chains, lower-case ellipses, sentence-final
+// "etc.", glued headings, fenced code, CJK terminators, negated and
+// quantifier-led "definitions", cloze answer leakage (incl. accented
+// terms), article-variant duplicate terms, duplicate cloze answers,
+// boolean limits, and seed 0 determinism.
+describe('splitSentences — deep-audit cases', () => {
+  const generator = createGenerator();
+
+  it('keeps titles, initials and dotted acronyms in their sentence', () => {
+    expect(generator.splitSentences('Dr. Rao met Mr. Smith and Prof. Lee at St. Paul. They discussed sorting.'))
+      .toEqual(['Dr. Rao met Mr. Smith and Prof. Lee at St. Paul.', 'They discussed sorting.']);
+    expect(generator.splitSentences('J. R. R. Tolkien wrote stories about hobbits and rings. He died in 1973.'))
+      .toEqual(['J. R. R. Tolkien wrote stories about hobbits and rings.', 'He died in 1973.']);
+    expect(generator.splitSentences('The U.S.A. is a large country. Its capital is Washington.'))
+      .toEqual(['The U.S.A. is a large country.', 'Its capital is Washington.']);
+  });
+
+  it('keeps version chains and IPs intact', () => {
+    expect(generator.splitSentences('Version 1.2.3 is the latest release for students today. It fixes many bugs quickly.'))
+      .toEqual(['Version 1.2.3 is the latest release for students today.', 'It fixes many bugs quickly.']);
+    expect(generator.splitSentences('The server at 192.168.0.1 responded slowly today. Admins restarted it.'))
+      .toEqual(['The server at 192.168.0.1 responded slowly today.', 'Admins restarted it.']);
+  });
+
+  it('handles ellipses and sentence-final "etc."', () => {
+    expect(generator.splitSentences('The result was surprising... and nobody expected it at all. Everyone stared.'))
+      .toEqual(['The result was surprising... and nobody expected it at all.', 'Everyone stared.']);
+    expect(generator.splitSentences('We bought pens, notebooks, etc. Then we went to class together.'))
+      .toEqual(['We bought pens, notebooks, etc.', 'Then we went to class together.']);
+  });
+
+  it('keeps a heading separate from the sentence after it', () => {
+    expect(generator.splitSentences('# Photosynthesis\nPhotosynthesis is the process by which plants make food using sunlight. Gravity is a force.'))
+      .toEqual([
+        'Photosynthesis',
+        'Photosynthesis is the process by which plants make food using sunlight.',
+        'Gravity is a force.'
+      ]);
+    const cards = generator.generateFlashcards(
+      '# Photosynthesis\nPhotosynthesis is the process by which plants make food using sunlight.'
+    );
+    expect(cards).toHaveLength(1);
+    expect(cards[0].question).toBe('What is Photosynthesis?');
+  });
+
+  it('drops fenced code blocks instead of splitting them as prose', () => {
+    expect(generator.splitSentences('Notes here.\n```js\nconst photosynthesis = 42;\n```\nGravity is a force that attracts masses toward each other.'))
+      .toEqual(['Notes here.', 'Gravity is a force that attracts masses toward each other.']);
+    expect(generator.splitSentences('Gravity is a force that attracts masses.\n```js\nconst x = photosynthesis;'))
+      .toEqual(['Gravity is a force that attracts masses.']);
+  });
+
+  it('splits CJK sentences at ideographic full stops', () => {
+    expect(generator.splitSentences('光合作用是植物利用阳光制造食物的过程。引力是使物体相互吸引的力。'))
+      .toEqual(['光合作用是植物利用阳光制造食物的过程。', '引力是使物体相互吸引的力。']);
+  });
+});
+
+describe('generateFlashcards — deep-audit false definitions', () => {
+  const generator = createGenerator();
+
+  it('never turns a negated definition into a What-is card', () => {
+    const cards = generator.generateFlashcards(
+      'Photosynthesis is not the process by which plants burn food at night time.'
+    );
+    expect(cards.every((card) => !card.answer.startsWith('not '))).toBe(true);
+    expect(cards.every((card) => !card.question.startsWith('What is Photosynthesis?'))).toBe(true);
+
+    const notOnly = generator.generateFlashcards(
+      'Photosynthesis is not only a chemical process but also an energy conversion pathway.'
+    );
+    expect(notOnly.every((card) => !card.answer.startsWith('not '))).toBe(true);
+  });
+
+  it('never asks "What is One of these processes?"', () => {
+    const cards = generator.generateFlashcards(
+      'One of these processes is photosynthesis in green plants using sunlight energy today.'
+    );
+    expect(cards.map((card) => card.question).join(' ')).not.toContain('What is One');
+    expect(cards.map((card) => card.answer)).toContain('photosynthesis');
+  });
+
+  it('pronoun-led reversed definitions fall back to cloze, not a definition card', () => {
+    const cards = generator.generateFlashcards(
+      'This very long process that happens inside green leaves every day is known as photosynthesis.'
+    );
+    expect(cards.map((card) => card.question).join(' ')).not.toContain('also known as what');
+    expect(cards.map((card) => card.answer)).toContain('photosynthesis');
+  });
+});
+
+describe('deep-audit cloze leakage, duplicates and limits', () => {
+  const generator = createGenerator();
+
+  it('blanks every occurrence of the cloze answer (no answer in the question)', () => {
+    const cards = generator.generateFlashcards(
+      'Leaves for photosynthesis absorb sunlight and release oxygen during photosynthesis.'
+    );
+    expect(cards).toHaveLength(1);
+    expect(cards[0].question.toLowerCase()).not.toContain('photosynthesis');
+    expect(cards[0].question).toBe(
+      'Fill in the blank: Leaves for _____ absorb sunlight and release oxygen during _____?'
+    );
+  });
+
+  it('blanks accented terms whose final letter is non-ASCII (gravité)', () => {
+    const cards = generator.generateFlashcards(
+      'La gravité est une force qui attire les masses les unes vers les autres.'
+    );
+    expect(cards.map((card) => card.answer)).toContain('gravité');
+    expect(cards[0].question.toLowerCase()).not.toContain('gravité');
+  });
+
+  it('dedupes definitions differing only by a leading article', () => {
+    const text = 'The water cycle is the continuous movement of water through nature. '
+      + 'Water cycle is the continuous movement of water through nature today.';
+    expect(generator.generateFlashcards(text)).toHaveLength(1);
+    expect(generator.generatePracticeQuestions(text, { count: 6 })).toHaveLength(1);
+  });
+
+  it('dedupes cloze cards that blank the same answer word', () => {
+    const text = [
+      'Students study photosynthesis every week in class.',
+      'Students study gravity every week in class.',
+      'Students must attend lectures regularly to understand photosynthesis concepts deeply today.'
+    ].join(' ');
+    const answers = generator.generateFlashcards(text).map((card) => card.answer);
+    expect(new Set(answers).size).toBe(answers.length);
+  });
+
+  it('boolean maxCards falls back to the default instead of 1', () => {
+    expect(generator.generateFlashcards(NOTES, { maxCards: true })).toHaveLength(4);
+  });
+
+  it('seed 0 is reproducible', () => {
+    const text = 'Gravity is a force that attracts masses. Photosynthesis is a process plants use for food.';
+    expect(generator.generateFlashcards(text, { seed: 0 }))
+      .toEqual(generator.generateFlashcards(text, { seed: 0 }));
+  });
+
+  it('French notes blank content words, not glue words', () => {
+    const text = 'La photosynthèse est le processus par lequel les plantes fabriquent leur nourriture grâce à la lumière du soleil. '
+      + 'La gravité est une force qui attire les masses les unes vers les autres. '
+      + 'Les mitochondries produisent de l’énergie pour la cellule grâce à la respiration cellulaire.';
+    const answers = generator.generateFlashcards(text).map((card) => card.answer);
+    expect(answers).toEqual(expect.arrayContaining(['photosynthèse', 'gravité', 'mitochondries']));
+    expect(answers).not.toContain('les');
+  });
+});
