@@ -179,6 +179,7 @@
             <div id="todaySchedule" class="schedule-grid" aria-live="polite">
                 <div class="loading-text">Loading schedule…</div>
             </div>
+            <p class="dashboard-insights-line" id="dashboardInsightsLine" hidden></p>
         </section>
 
         <!-- Grid Layout: Announcements & Upcoming Deadlines -->
@@ -331,6 +332,7 @@
     <script defer src="/js/universal-sidebar.js"></script>
     <script defer src="/js/universal-profile.js"></script>
     <script defer src="/js/offline-cache.js"></script>
+    <script defer src="/js/timetable-insights.js"></script>
     <script defer src="/js/pages/student-dashboard.js"></script>
     <script defer src="/js/components/mobile-navigation.js"></script>
     <!-- ponytail: /js/student.js removed - re-rendered attendanceChart on the same canvas as student-dashboard.js and targeted 9 ids absent from this page -->
@@ -376,6 +378,13 @@
             display: grid;
             gap: var(--space-md);
             margin-top: var(--space-md);
+        }
+
+        .dashboard-insights-line {
+            margin: var(--space-md) 0 0;
+            font-size: 0.85rem;
+            color: var(--text-secondary);
+            overflow-wrap: anywhere;
         }
 
         .schedule-item {

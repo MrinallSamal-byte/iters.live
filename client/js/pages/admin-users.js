@@ -9,6 +9,12 @@
 console.log('Admin Users Page Loaded');
 
 const USERS_PAGE_SIZE = 25;
+// Server-side fetch paging: GET /admin/users caps limit at 5000 and returns
+// pagination.total/totalPages, so a single ?limit=5000 silently truncated
+// directories past 5000. Fetch page-by-page (still one user action) up to a
+// hard cap; beyond it, fail honestly instead of showing a partial list.
+const USERS_FETCH_PAGE_SIZE = 500;
+const USERS_FETCH_MAX_PAGES = 20; // 20 x 500 = 10000 users max
 let allUsers = [];
 let usersLoadFailed = false;
 let usersCurrentPage = 1;
@@ -37,9 +43,52 @@ async function fetchAllUsersOnce() {
     const generation = usersFetchGeneration;
     let promise;
     promise = (async () => {
-        const res = await APP.API.get('/admin/users?limit=5000');
+        // Collect into a local array and only publish allUsers once every
+        // page has arrived: a failure mid-loop must surface as an error,
+        // never as a partial list presented as complete. Filtering, search,
+        // sorting/paging and CSV export all keep operating client-side on
+        // this complete list, exactly as before.
+        const collected = [];
+        const seenIds = new Set();
+        let total = null;
+        for (let page = 1; page <= USERS_FETCH_MAX_PAGES; page += 1) {
+            const res = await APP.API.get(`/admin/users?page=${page}&limit=${USERS_FETCH_PAGE_SIZE}`);
+            // Cache invalidated (create/retry) while awaiting: stop paging;
+            // the newer loadUsers() call owns the next fetch and render.
+            if (generation !== usersFetchGeneration) return;
+            const rows = (Array.isArray(res?.data) ? res.data : []).filter((u) => u && typeof u === 'object');
+            for (const user of rows) {
+                // Offset paging can repeat a row if users are added/removed
+                // between page fetches; an id appears at most once here.
+                const key = user.id == null ? null : String(user.id);
+                if (key !== null) {
+                    if (seenIds.has(key)) continue;
+                    seenIds.add(key);
+                }
+                collected.push(user);
+            }
+            const pagination = res?.pagination && typeof res.pagination === 'object' ? res.pagination : null;
+            const reportedTotal = pagination && pagination.total != null && pagination.total !== '' && Number.isFinite(Number(pagination.total)) ? Number(pagination.total) : null;
+            if (reportedTotal !== null) total = reportedTotal;
+            // No pagination metadata: nothing more can be known about the
+            // directory size, so this page is all there is (the real server
+            // always sends pagination.total, so this is only a fallback).
+            if (total === null) break;
+            // Re-checked against the latest reported total each page, so a
+            // directory growing/shrinking mid-loop still ends consistently.
+            if (collected.length >= total) break;
+            if (!rows.length) {
+                throw new Error(`Incomplete user list: server reported ${total} users but only ${collected.length} could be loaded`);
+            }
+            if (page === USERS_FETCH_MAX_PAGES) {
+                throw new Error(`Too many users to load (${total} reported; this page loads at most ${USERS_FETCH_PAGE_SIZE * USERS_FETCH_MAX_PAGES})`);
+            }
+        }
+        if (total !== null && collected.length < total) {
+            throw new Error(`Incomplete user list: server reported ${total} users but only ${collected.length} could be loaded`);
+        }
         if (generation === usersFetchGeneration) {
-            allUsers = (Array.isArray(res?.data) ? res.data : []).filter((u) => u && typeof u === 'object');
+            allUsers = collected;
             usersLoaded = true;
             usersLoadFailed = false;
         }

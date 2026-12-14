@@ -278,6 +278,34 @@ describe('firebase-data orderBy+limit pushdown (safe support)', () => {
       expect(firebase.__stats.documentsRead).toBe(2); // was 4 with the scan
     });
 
+    test('analytics overview caller shape (created_at desc, limit 20, no filters) pushes down', async () => {
+      // Verbatim options from server/routes/analytics.routes.js GET /overview.
+      // Array form is required: normalizeSingleOrderBy rejects a bare object.
+      const callerOptions = {
+        orderBy: [{ field: 'created_at', direction: 'desc' }],
+        limit: 20
+      };
+      expect(data.planOrderedPushdown([], callerOptions.orderBy, callerOptions.limit)).toEqual({
+        pushable: [],
+        orderBy: { field: 'created_at', direction: 'desc' },
+        limit: 20
+      });
+
+      installOrderByCapableCollection();
+      for (let i = 1; i <= 25; i += 1) {
+        firebase.__seed('activity_log', `a${i}`, {
+          created_at: `2025-01-${String(i).padStart(2, '0')}T00:00:00.000Z`
+        });
+      }
+
+      const rows = await data.listRecords('activity_log', callerOptions);
+      expect(rows).toHaveLength(20);
+      expect(rows[0].id).toBe('a25');
+      expect(rows[19].id).toBe('a6');
+      expect(firebase.__stats.documentsRead).toBe(20); // not 25: server-side limit
+      expect(firebase.__stats.queries).toBe(1);
+    });
+
     test('pushes equality filter + orderBy + limit and reads only the limit', async () => {
       installOrderByCapableCollection();
       firebase.__seed('files', 'f1', { approved: true, created_at: '2025-01-01T00:00:00.000Z' });

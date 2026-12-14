@@ -803,6 +803,7 @@
     const activeEntry = entries.find((entry) => entry.startTime != null && entry.endTime != null && nowMinutes >= entry.startTime && nowMinutes < entry.endTime);
     const nextEntry = activeEntry ? null : entries.find((entry) => entry.startTime != null && entry.startTime > nowMinutes);
     updateStripNextClass(activeEntry ? Object.assign({}, activeEntry, { isNow: true }) : nextEntry);
+    renderDashboardInsightsLine(model, entries);
 
     if (!entries.length) {
       container.innerHTML = `
@@ -833,6 +834,73 @@
         <div style="color:var(--color-accent-text); font-weight: 600;">${APP.sanitize(entry.timeLabel || '')}</div>
       </div>
     `;
+  }
+
+  // Day-attached entries for window.TimetableInsights (loaded by the page;
+  // see timetable-insights.js). Mirrors buildInsightEntries() in
+  // student-timetable.js: parseTimetableCell carries no day, so the day is
+  // taken from the header/row label, and slot labels become time hints so
+  // untimed cells still get startTime/endTime minutes.
+  function buildDashboardInsightEntries(model) {
+    const entries = [];
+    const push = (entry, day) => {
+      if (entry) entries.push(Object.assign({}, entry, { day }));
+    };
+    const dayHeaderIndexes = model.headers
+      .map((header, index) => ({ header, index }))
+      .filter(({ header, index }) => canonicalDayName(header) !== null
+        && findDayIndex(model.headers, header) === index);
+    if (dayHeaderIndexes.length) {
+      const hasLabelColumn = canonicalDayName(model.headers[0]) === null;
+      dayHeaderIndexes.forEach(({ header, index }) => {
+        model.rows.forEach((row) => {
+          push(parseTimetableCell(row[index], hasLabelColumn ? timeRangeHint(row[0]) : undefined), header);
+        });
+      });
+      return entries;
+    }
+    model.rows.forEach((row) => {
+      const day = canonicalDayName(row[0]);
+      if (!day) return;
+      row.slice(1).forEach((cell, index) => {
+        push(parseTimetableCell(cell, timeRangeHint(model.headers[index + 1])), day);
+      });
+    });
+    return entries;
+  }
+
+  function formatMinutesClock(minutes) {
+    const safe = Math.max(0, Math.min(1440, Math.floor(minutes) || 0));
+    return `${String(Math.floor(safe / 60)).padStart(2, '0')}:${String(safe % 60).padStart(2, '0')}`;
+  }
+
+  // Additive only: guarded, textContent-rendered, hidden unless insights
+  // loaded and today's entries carry times. `now` uses the IST helpers,
+  // not the local clock TimetableInsights would use for a Date argument.
+  function renderDashboardInsightsLine(model, todayEntries) {
+    try {
+      const line = document.getElementById('dashboardInsightsLine');
+      if (!line) return;
+      line.hidden = true;
+      line.textContent = '';
+      const insights = typeof window !== 'undefined' ? window.TimetableInsights : null;
+      if (!insights || typeof insights.nextClass !== 'function') return;
+      if (!Array.isArray(todayEntries)
+        || !todayEntries.some((entry) => entry && entry.startTime != null && entry.endTime != null)) return;
+      const entries = buildDashboardInsightEntries(model);
+      if (!entries.length) return;
+      const next = insights.nextClass(entries, { day: istDayName(), minutes: istMinutesOfDay() });
+      if (!next) return;
+      const start = next.start != null ? next.start : next.startTime;
+      if (start == null) return;
+      const when = next.daysAhead === 0 ? 'today'
+        : next.daysAhead === 1 ? 'tomorrow'
+          : `${next.day}, in ${next.daysAhead} days`;
+      line.textContent = `Next class: ${next.subject || 'Unnamed class'} at ${formatMinutesClock(start)} (${when})`;
+      line.hidden = false;
+    } catch (_) {
+      // Insights must never break the schedule itself.
+    }
   }
 
   function buildTimetableModel(data) {
