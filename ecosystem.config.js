@@ -9,7 +9,8 @@ module.exports = {
     exec_mode: 'fork',
     env: {
       NODE_ENV: 'production',
-      PORT: 5000
+      // Honor a PORT set in the operator's shell; default matches prior behavior.
+      PORT: process.env.PORT || 5000
     },
     error_file: './logs/pm2-error.log',
     out_file: './logs/pm2-out.log',

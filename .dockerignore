@@ -6,6 +6,8 @@
 .github
 node_modules
 npm-debug.log*
+server/serviceAccountKey.json
+**/serviceAccountKey.json
 
 # Runtime / generated data
 uploads/*

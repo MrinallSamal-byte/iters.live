@@ -100,7 +100,7 @@ Reads prefer the most durable source and fall back downward; writes mirror upwar
 
 Socket.IO authenticates each handshake with the same token chain as HTTP (app-session JWT, then demo token, then Firebase ID token). On connect the socket joins:
 
-- `user:{id}` (and legacy `user-{id}`)
+- `user:{id}`
 - `role:{role}`
 - `dept:{department}` / class rooms like `class:{department}-{year}{section}` via the `join:department` event
 

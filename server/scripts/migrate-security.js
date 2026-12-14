@@ -5,7 +5,7 @@
 
 const fs = require('fs').promises;
 const path = require('path');
-const db = require('./database/db');
+const db = require('../database/db');
 
 async function runMigration() {
   console.log('🚀 Starting database migration for security enhancements...\n');

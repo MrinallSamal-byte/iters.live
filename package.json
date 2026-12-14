@@ -41,8 +41,8 @@
     "build:client": "echo 'Client is vanilla HTML/CSS/JS - no build needed'",
     "build:electron": "electron-builder",
     "build:android": "node scripts/build-android.js",
-    "docker:up": "docker-compose up --build",
-    "docker:down": "docker-compose down",
+    "docker:up": "docker compose up --build",
+    "docker:down": "docker compose down",
     "pm2:start": "pm2 start ecosystem.config.js",
     "pm2:stop": "pm2 stop ecosystem.config.js"
   },
@@ -132,5 +132,8 @@
       "icon": "client/assets/icon.png",
       "category": "Education"
     }
+  },
+  "allowScripts": {
+    "bcrypt@5.1.1": true
   }
 }

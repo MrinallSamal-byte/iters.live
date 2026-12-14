@@ -1,8 +1,6 @@
 # The app stores its data in Firebase (Firestore), not in a local SQL server, so there
 # is no database container here. Provide the Firebase credentials (and any AI / SOA
 # settings) in a `.env` file next to this one - see .env.example.
-version: '3.8'
-
 services:
   app:
     build: .
