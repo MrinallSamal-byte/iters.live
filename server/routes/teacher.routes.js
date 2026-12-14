@@ -125,7 +125,7 @@ router.post('/rubrics', auth, teacherOnly, async (req, res) => {
 // 'pending' = submitted but not yet graded (stored status is 'submitted')
 // Key is analytics:{role}:{userId}:{url} (per teacher, after auth), and
 // attendance/marks writes invalidate the whole analytics: pattern.
-router.get('/stats', auth, teacherOnly, analyticsCacheMiddleware(300), async (req, res, next) => {
+router.get('/stats', auth, teacherOnly, analyticsCacheMiddleware(60), async (req, res, next) => {
   try {
     // A teacher sees their own department; an admin (or a teacher without a
     // department on record) sees the whole institution.

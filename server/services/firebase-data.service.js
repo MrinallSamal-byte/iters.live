@@ -192,7 +192,58 @@ function hasUnmatchableIdFilter(filters = []) {
   });
 }
 
-function buildFirestoreQuery(collectionName, pushable) {
+/**
+ * Normalise a single-entry `orderBy` for Firestore pushdown, or return null
+ * when the in-memory comparator (applyOrdering) cannot be matched safely.
+ * Multi-field orders, the document id (stored `id` field vs document path),
+ * nested paths and direction spellings the in-memory comparator would treat
+ * differently all stay in memory.
+ */
+function normalizeSingleOrderBy(orderBy) {
+  if (!Array.isArray(orderBy) || orderBy.length !== 1) return null;
+  const [order] = orderBy;
+  const field = typeof order === 'string' ? order : order?.field;
+  const rawDirection = typeof order === 'string' || order?.direction == null ? 'asc' : order.direction;
+  if (rawDirection !== 'asc' && rawDirection !== 'ascending' && rawDirection !== 'desc') return null;
+  if (typeof field !== 'string' || field.length === 0 || field === 'id' || field === '__name__' || field.includes('.')) {
+    return null;
+  }
+  return { field, direction: rawDirection === 'desc' ? 'desc' : 'asc' };
+}
+
+/**
+ * Plan an ordered+limited Firestore pushdown, or return null to keep the
+ * scan+sort+slice path. Pushdown happens ONLY when:
+ *  - there is exactly one order field and a positive integer limit (without a
+ *    limit there is nothing to save, and slice-then-sort would be wrong), and
+ *  - every filter is a pushable `==` on a non-id field, so Firestore returns
+ *    exactly the filtered set applyFilters would. Non-pushable filters
+ *    (contains/ranges/!=) or `in`/`array-contains`/`id` filters would make a
+ *    server-side limit drop matches that sort past the limit server-side.
+ * A missing composite index makes the ordered query throw in prod; the
+ * caller catches that and falls back (see listFromFirestoreOrdered).
+ */
+function planOrderedPushdown(filters = [], orderBy = [], limit = null) {
+  const order = normalizeSingleOrderBy(orderBy);
+  if (!order || !Array.isArray(filters) || limit == null) return null;
+  const limitValue = Number(limit);
+  if (!Number.isInteger(limitValue) || limitValue <= 0) return null;
+  if (hasUnmatchableIdFilter(filters)) return null;
+  const pushable = planPushdown(filters);
+  if (pushable.length !== filters.length) return null;
+  if (pushable.some((filter) => filter.field === 'id' || filter.op !== '==')) return null;
+  return { pushable, orderBy: order, limit: limitValue };
+}
+
+const orderedPushdownWarnings = new Set();
+
+function warnOrderedPushdownFallbackOnce(key, collectionName, error) {
+  if (orderedPushdownWarnings.has(key)) return;
+  orderedPushdownWarnings.add(key);
+  console.warn(`Firestore ordered query pushdown failed for ${collectionName}, scanning instead: ${error.message}`);
+}
+
+function buildFirestoreQuery(collectionName, pushable, orderedPlan = null) {
   let query = db.collection(collectionName);
   for (const filter of pushable) {
     if (filter.field === 'id') {
@@ -201,6 +252,18 @@ function buildFirestoreQuery(collectionName, pushable) {
       query = query.where(documentId, filter.op, filter.value);
     } else {
       query = query.where(filter.field, filter.op, filter.value);
+    }
+  }
+  if (orderedPlan?.orderBy) {
+    if (typeof query.orderBy !== 'function') {
+      throw new Error('Firestore query does not support orderBy');
+    }
+    query = query.orderBy(orderedPlan.orderBy.field, orderedPlan.orderBy.direction);
+    if (orderedPlan.limit != null) {
+      if (typeof query.limit !== 'function') {
+        throw new Error('Firestore query does not support limit');
+      }
+      query = query.limit(orderedPlan.limit);
     }
   }
   return query;
@@ -292,6 +355,27 @@ async function listFromFirestore(collectionName, filters = []) {
 }
 
 /**
+ * Attempt the ordered+limited query planned by planOrderedPushdown.
+ * Returns the records, or null when pushdown is unavailable (unready
+ * Firebase, a query implementation without orderBy/limit, or a missing
+ * composite index surfacing as FAILED_PRECONDITION) so listRecords falls
+ * back to the existing scan+sort+slice behaviour. The fallback warning is
+ * logged once per collection/order/filter shape.
+ */
+async function listFromFirestoreOrdered(collectionName, plan) {
+  if (!isFirebaseAdminReady) return null;
+  try {
+    const query = buildFirestoreQuery(collectionName, plan.pushable, plan);
+    if (!query) return null;
+    return mapSnapshot(await query.get());
+  } catch (error) {
+    const key = [collectionName, plan.orderBy.field, plan.orderBy.direction, JSON.stringify(plan.pushable)].join('|');
+    warnOrderedPushdownFallbackOnce(key, collectionName, error);
+    return null;
+  }
+}
+
+/**
  * List records. Filters are pushed down to Firestore where semantics match, so
  * a per-student read no longer downloads the entire collection.
  *
@@ -308,7 +392,19 @@ async function listRecords(collectionName, options = {}) {
   }
 
   if (records.length === 0) {
-    records = await listFromFirestore(collectionName, filters);
+    let orderedRecords = null;
+    if (!preferRealtime) {
+      // Safe-support pushdown: `.orderBy().limit()` is attempted only when
+      // planOrderedPushdown proves the filtered set matches server-side, and
+      // any failure (missing index, no orderBy support) falls back to the
+      // exact scan+sort+slice path below. Results are still re-filtered,
+      // re-ordered and sliced in memory under both paths.
+      const orderedPlan = planOrderedPushdown(filters, orderBy, limit);
+      if (orderedPlan) {
+        orderedRecords = await listFromFirestoreOrdered(collectionName, orderedPlan);
+      }
+    }
+    records = orderedRecords ?? await listFromFirestore(collectionName, filters);
   }
 
   const filtered = applyOrdering(applyFilters(records, filters), orderBy);
@@ -538,6 +634,7 @@ module.exports = {
   normalizeStoredValue,
   isValidDocId,
   planPushdown,
+  planOrderedPushdown,
   applyFilters,
   listRecords,
   getRecord,

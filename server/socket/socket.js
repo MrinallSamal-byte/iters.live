@@ -120,8 +120,7 @@ const initializeSocket = (socketIo) => {
       }
 
       socket.join(`dept:${requested}`);
-      socket.join(`dept-${requested}`);
-      
+
       if (data.year && data.section) {
         // Class rooms carry per-student attendance events, so students may only
         // join their own year/section; staff may join any class in their department.
@@ -130,7 +129,6 @@ const initializeSocket = (socketIo) => {
           && String(data.section).toLowerCase() === String(socket.userSection || '').toLowerCase();
         if (!isStudent || ownClass) {
           socket.join(`class:${requested}-${data.year}${data.section}`);
-          socket.join(`dept-${requested}-year-${data.year}`);
         }
       }
     });

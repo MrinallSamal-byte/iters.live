@@ -21,7 +21,7 @@ function createUninitializedService(label) {
             if (Reflect.getOwnPropertyDescriptor(target, prop)) return target[prop];
             // Keep the stub non-thenable and inspectable so generic runtime
             // probes (await, console.log, util.inspect) do not explode.
-            if (prop === 'then' || typeof prop === 'symbol') return undefined;
+            if (prop === 'then' || prop === 'toJSON' || typeof prop === 'symbol') return undefined;
             return throwErr;
         }
     });

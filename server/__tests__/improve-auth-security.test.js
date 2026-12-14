@@ -203,6 +203,36 @@ describe('improve: auth/security', () => {
       expect(verdict.user.department).toBeNull();
     });
 
+    test('a null profile_picture in the record falls back to the token claim', async () => {
+      const picture = 'https://lh3.googleusercontent.com/a/photo.jpg';
+      firebase.__seed('users', 'STU1', { ...USERS.student, profile_picture: null });
+      const payload = verifyAppSessionToken(tokenFor({ ...USERS.student, profile_picture: picture }));
+
+      const verdict = await guard.evaluateSession(payload.user, payload);
+      expect(verdict.allowed).toBe(true);
+      expect(verdict.user.profile_picture).toBe(picture);
+    });
+
+    test('a null year in the record falls back to the token claim', async () => {
+      firebase.__seed('users', 'STU1', { ...USERS.student, year: null });
+      const payload = verifyAppSessionToken(tokenFor(USERS.student));
+
+      const verdict = await guard.evaluateSession(payload.user, payload);
+      expect(verdict.allowed).toBe(true);
+      expect(verdict.user.year).toBe(USERS.student.year);
+    });
+
+    test('an absent live field still falls back to the token claim', async () => {
+      const record = { ...USERS.student };
+      delete record.section;
+      firebase.__seed('users', 'STU1', record);
+      const payload = verifyAppSessionToken(tokenFor(USERS.student));
+
+      const verdict = await guard.evaluateSession(payload.user, payload);
+      expect(verdict.allowed).toBe(true);
+      expect(verdict.user.section).toBe(USERS.student.section);
+    });
+
     test('revoking a missing user does not create a stub document', async () => {
       await guard.revokeUserSessions('GHOST9');
       expect(firebase.__read('users', 'GHOST9')).toBeUndefined();

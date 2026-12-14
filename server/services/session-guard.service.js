@@ -45,6 +45,40 @@ const LIVE_FIELDS = [
   'profile_picture'
 ];
 
+// Explicit-null semantics per live field — what `field: null` in the stored
+// record means when the token still carries a claim for it:
+//
+//   field           record null means            evidence
+//   --------------  ---------------------------  ----------------------------------
+//   department      CLEARED: wipe token claim    admin PATCH /users/:id stores
+//                                                `department || null` as an
+//                                                intentional clear
+//                                                (admin.routes.js PATCH handler)
+//   role            absent: keep token claim    admin PATCH only accepts a
+//                                                validated enum value
+//   name            absent: keep token claim    admin/user updates reject empty
+//                                                names; never written as null
+//   email           absent: keep token claim    admin PATCH only accepts a
+//                                                validated address
+//   year            absent: keep token claim    registration writes `null` as
+//                                                the not-yet-known default
+//                                                (auth.routes.js register paths)
+//   section         absent: keep token claim    same registration default
+//   semester        absent: keep token claim    no update path clears it;
+//                                                null is a creation default
+//   phone_number    absent: keep token claim    creation writes null default
+//                                                (admin create `phone || null`)
+//   profile_picture absent: keep token claim    Google sign-up writes
+//                                                `picture || null`, so null is
+//                                                routine, not a clear
+//
+// Only `department` has an admin update path that intentionally clears the
+// field to null, so it is the only field whose explicit null wipes the stale
+// token claim. For every other live field a null is indistinguishable from
+// "never set" on legacy records and must not erase the token claim (e.g. a
+// Google picture) until the next login.
+const NULL_CLEARS_CLAIM_FIELDS = new Set(['department']);
+
 function userIdOf(user) {
   return user?.id || user?.uid || user?.registration_number || null;
 }
@@ -115,12 +149,14 @@ async function evaluateSession(sessionUser, tokenPayload = {}) {
 
   const user = { ...sessionUser };
   for (const field of LIVE_FIELDS) {
-    // An explicit null in the record is an admin clearing the field (e.g.
-    // department): the stale token claim must not survive. Only a field that
-    // is absent altogether (legacy records) falls back to the token claim.
-    if (record[field] !== undefined) {
-      user[field] = record[field];
-    }
+    // An explicit null clears the token claim only for fields with an
+    // intentional admin-clear path (NULL_CLEARS_CLAIM_FIELDS, currently just
+    // department). For all other fields null means "absent" (legacy records
+    // carry routine creation-default nulls), so the token claim survives —
+    // exactly like a field that is absent altogether.
+    if (record[field] === undefined) continue;
+    if (record[field] === null && !NULL_CLEARS_CLAIM_FIELDS.has(field)) continue;
+    user[field] = record[field];
   }
   return { allowed: true, user };
 }

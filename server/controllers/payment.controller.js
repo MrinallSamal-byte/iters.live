@@ -186,7 +186,7 @@ const createPayment = async (req, res) => {
                 studentEmail: req.user.email,
                 studentRegNo: req.user.registration_number || req.user.reg_no || req.user.student_id || 'N/A',
                 amount: parsedAmount,
-                semester,
+                semester: semesterText,
                 category,
                 paymentMethod,
                 description: description || '',

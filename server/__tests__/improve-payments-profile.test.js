@@ -308,6 +308,9 @@ describe('improve: payments and profile audit fixes', () => {
       const res = await directPay({ amount: 100, semester: 5, category: 'Tuition Fee', paymentMethod: 'upi' });
       expect(res.statusCode).toBe(200);
       expect(firebase.__all('payments')).toHaveLength(1);
+      // Stored as the validated string form, not the raw numeric input.
+      expect(firebase.__all('payments')[0].semester).toBe('5');
+      expect(typeof firebase.__all('payments')[0].semester).toBe('string');
     });
   });
 
