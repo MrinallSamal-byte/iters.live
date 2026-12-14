@@ -1,5 +1,15 @@
 /** @jest-environment node */
 
+// Partial mock: delegate everything to the real firebase-data service except
+// getRecord, so the snapshot F5 gate's fresh owner-doc read can be seeded
+// with a server-written portal marker (real Firebase is unready here, so the
+// real getRecord would return null and no marker would exist).
+jest.mock('../services/firebase-data.service', () => {
+  const actual = jest.requireActual('../services/firebase-data.service');
+  return { ...actual, getRecord: jest.fn(actual.getRecord) };
+});
+const firebaseDataService = require('../services/firebase-data.service');
+
 const parityService = require('../services/mobile-parity.service');
 const {
   localPortalStore,
@@ -86,6 +96,16 @@ describe('mobile-parity.service', () => {
       isVerified: true,
       portalConnected: true
     });
+
+    // F5 gate: the owner's users doc carries the server-written portal
+    // marker (written by the portal import persist in prod). Seed the fresh
+    // gate read to return it once; the in-memory snapshot's registration
+    // numbers include the same value, so the snapshot tier is accepted.
+    firebaseDataService.getRecord.mockImplementationOnce(async (collection, id) => (
+      collection === 'users' && id === user.id
+        ? { id: user.id, portalRegistrationNumber: user.registration_number }
+        : null
+    ));
 
     const snapshot = await parityService.buildSnapshot(user);
 

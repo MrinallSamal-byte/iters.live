@@ -119,6 +119,68 @@ function calculateCgpa(records = []) {
   return Number((sum / eligible.length).toFixed(2));
 }
 
+function asRegNumberString(value) {
+  if (typeof value === 'string' && value.trim()) return value.trim();
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return undefined;
+}
+
+// Mirrors ai.routes.js (audit F5): only server-written portal fields on the
+// owner's own users doc may act as a registration-number lookup key. Token
+// claims and the top-level registration_number field are client-claimed at
+// open registration and must never unlock a snapshot.
+function portalRegistrationNumberOf(userData) {
+  if (!userData || typeof userData !== 'object') return undefined;
+  return asRegNumberString(userData.portalRegistrationNumber)
+    || asRegNumberString(userData.profile && (userData.profile.registrationNumber || userData.profile.registration_number))
+    || asRegNumberString(userData.portalData && userData.portalData.profile && userData.portalData.profile.registrationNumber)
+    || undefined;
+}
+
+function snapshotRegNumbersOf(snapshot) {
+  if (!snapshot || typeof snapshot !== 'object') return [];
+  const raw = snapshot.rawUserData && typeof snapshot.rawUserData === 'object' ? snapshot.rawUserData : {};
+  const candidates = [
+    raw.portalRegistrationNumber,
+    raw.profile && raw.profile.registration_number,
+    raw.profile && raw.profile.registrationNumber,
+    snapshot.normalizedData && snapshot.normalizedData.profile && snapshot.normalizedData.profile.registrationNumber,
+    snapshot.status && snapshot.status.profileSummary && snapshot.status.profileSummary.registrationNumber
+  ];
+  return candidates.map(asRegNumberString).filter(Boolean);
+}
+
+/**
+ * Portal snapshot tier, gated like the AI loader (ai.routes.js F5).
+ * ownerId/ownerDoc identify the data subject whose snapshot may be read:
+ * the caller themselves for self reads, or the already-authorized target
+ * student for teacher/admin reads. The lookup is keyed by the verified
+ * owner doc id plus ONLY the owner's server-written portal marker, and
+ * the returned snapshot is post-validated because the SQL tier matches
+ * `user_id = $1 OR registration_number = $1` for the same key. Accepted:
+ * a Firestore hit on the owner's own doc, or any tier whose registration
+ * numbers include the owner's verified portal marker. Otherwise null
+ * (callers fall back to the empty result, as for a missing snapshot).
+ */
+async function getOwnedPortalSnapshot({ ownerId, ownerDoc } = {}) {
+  const resolvedOwnerId = ownerId === undefined || ownerId === null ? '' : String(ownerId);
+  const resolvedOwnerDoc = ownerDoc
+    || (resolvedOwnerId ? await getRecord('users', resolvedOwnerId).catch(() => null) : null);
+  const verifiedPortalRegNumber = portalRegistrationNumberOf(resolvedOwnerDoc);
+  const snapshot = await getPortalSnapshotForUser({
+    userId: resolvedOwnerId || undefined,
+    registrationNumber: verifiedPortalRegNumber
+  }).catch(() => null);
+  if (!snapshot) return null;
+  const isOwnSnapshotDoc = Boolean(
+    resolvedOwnerId && snapshot.source === 'firestore' && String(snapshot.userId || '') === resolvedOwnerId
+  );
+  const matchesVerifiedReg = Boolean(
+    verifiedPortalRegNumber && snapshotRegNumbersOf(snapshot).includes(verifiedPortalRegNumber)
+  );
+  return isOwnSnapshotDoc || matchesVerifiedReg ? snapshot : null;
+}
+
 async function loadStudentMarks(studentId) {
   const marks = sortMarks(await listRecords('marks', {
     filters: [{ field: 'student_id', value: studentId }]
@@ -128,8 +190,10 @@ async function loadStudentMarks(studentId) {
     return marks;
   }
 
-  const snapshot = await getPortalSnapshotForUser({ userId: studentId });
-  const fallbackData = buildMarksRouteData(snapshot.normalizedData);
+  // Sole caller (/projection) passes String(req.user.id), so the student
+  // is the snapshot owner here.
+  const snapshot = await getOwnedPortalSnapshot({ ownerId: studentId });
+  const fallbackData = buildMarksRouteData(snapshot && snapshot.normalizedData);
   return fallbackData.marks || [];
 }
 
@@ -609,9 +673,10 @@ router.get('/student/:id', authMiddleware, async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'Invalid student id' });
     }
 
+    let targetUser = null;
     if (req.user.role === 'teacher') {
-      const target = await getRecord('users', studentId);
-      const violation = target ? scopeViolation(req.user, target.department) : null;
+      targetUser = await getRecord('users', studentId);
+      const violation = targetUser ? scopeViolation(req.user, targetUser.department) : null;
       if (violation) {
         return res.status(violation.status).json({ success: false, message: violation.message });
       }
@@ -636,8 +701,14 @@ router.get('/student/:id', authMiddleware, async (req, res, next) => {
         source: 'firebase'
       };
     } else {
-      const snapshot = await getPortalSnapshotForUser({ userId: studentId });
-      const fallbackData = buildMarksRouteData(snapshot.normalizedData);
+      // Snapshot owner: the caller for student self-reads (verified doc id,
+      // never the :id param / claimed registration number), else the
+      // authorized target student (teacher scope / admin above).
+      const snapshotOwner = req.user.role === 'student'
+        ? { ownerId: String(req.user.id || '') }
+        : { ownerId: String((targetUser && targetUser.id) || studentId), ownerDoc: targetUser || undefined };
+      const snapshot = await getOwnedPortalSnapshot(snapshotOwner);
+      const fallbackData = buildMarksRouteData(snapshot && snapshot.normalizedData);
       data = fallbackData.summary.length
         ? fallbackData
         : { marks: [], summary: [], cgpa: null, semesterResults: [], source: 'none' };

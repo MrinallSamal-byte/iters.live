@@ -4,7 +4,7 @@ const router = express.Router();
 const crypto = require('crypto');
 const { authMiddleware } = require('../middleware/auth');
 const { isFirebaseAdminReady } = require('../database/firebase');
-const { listRecords } = require('../services/firebase-data.service');
+const { getRecord, listRecords } = require('../services/firebase-data.service');
 const { getPortalSnapshotForUser } = require('../services/soa-data.service');
 const {
   createFeedToken,
@@ -117,6 +117,82 @@ function stableUid(seed) {
   return `${crypto.createHash('md5').update(seed).digest('hex')}@iterasn-hub`;
 }
 
+function asRegNumberString(value) {
+  if (typeof value === 'string' && value.trim()) return value.trim();
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return undefined;
+}
+
+// Mirrors ai.routes.js (audit F5): only server-written portal fields on the
+// owner's own users doc may act as a registration-number lookup key. Token
+// claims and the top-level registration_number field are client-claimed at
+// open registration and must never unlock a snapshot.
+function portalRegistrationNumberOf(userData) {
+  if (!userData || typeof userData !== 'object') return undefined;
+  return asRegNumberString(userData.portalRegistrationNumber)
+    || asRegNumberString(userData.profile && (userData.profile.registrationNumber || userData.profile.registration_number))
+    || asRegNumberString(userData.portalData && userData.portalData.profile && userData.portalData.profile.registrationNumber)
+    || undefined;
+}
+
+function snapshotRegNumbersOf(snapshot) {
+  if (!snapshot || typeof snapshot !== 'object') return [];
+  const raw = snapshot.rawUserData && typeof snapshot.rawUserData === 'object' ? snapshot.rawUserData : {};
+  const candidates = [
+    raw.portalRegistrationNumber,
+    raw.profile && raw.profile.registration_number,
+    raw.profile && raw.profile.registrationNumber,
+    snapshot.normalizedData && snapshot.normalizedData.profile && snapshot.normalizedData.profile.registrationNumber,
+    snapshot.status && snapshot.status.profileSummary && snapshot.status.profileSummary.registrationNumber
+  ];
+  return candidates.map(asRegNumberString).filter(Boolean);
+}
+
+/**
+ * Portal snapshot tier, gated like the AI loader (ai.routes.js F5).
+ * ownerId/ownerDoc identify the data subject whose snapshot may be read.
+ * For this feed the owner is the specific user the request authenticated
+ * as: either the Bearer session user (authMiddleware) or, for
+ * `?token=` subscriptions, the user resolveFeedUser resolves the signed
+ * feed token to server-side (verified JWT `sub`, live record fields,
+ * feed-version/active checks in feedAuth). That owner is `user.id` —
+ * never `user.registration_number` from token claims, the token's
+ * embedded `u` snapshot, or the stored top-level field.
+ *
+ * ownerDoc is deliberately not passed `user`: resolveFeedUser returns a
+ * stripped object (id/role/department/year/section/registration_number)
+ * with no portal marker fields, and the demo-mode fallback returns the
+ * signed claims. Either would suppress / misstate the marker. The
+ * helper therefore re-reads the owner's users doc fresh via
+ * getRecord('users', ownerId). The lookup is keyed by that verified
+ * owner doc id plus ONLY the owner's server-written portal marker, and
+ * the returned snapshot is post-validated because the SQL tier matches
+ * `user_id = $1 OR registration_number = $1` for the same key. Accepted:
+ * a Firestore hit on the owner's own doc, or any tier whose registration
+ * numbers include the owner's verified portal marker. Otherwise null
+ * (callers fall back to the empty result, as for a missing snapshot) —
+ * feed auth itself is untouched: collection timetable/assignments/events
+ * still render exactly as before.
+ */
+async function getOwnedPortalSnapshot({ ownerId, ownerDoc } = {}) {
+  const resolvedOwnerId = ownerId === undefined || ownerId === null ? '' : String(ownerId);
+  const resolvedOwnerDoc = ownerDoc
+    || (resolvedOwnerId ? await getRecord('users', resolvedOwnerId).catch(() => null) : null);
+  const verifiedPortalRegNumber = portalRegistrationNumberOf(resolvedOwnerDoc);
+  const snapshot = await getPortalSnapshotForUser({
+    userId: resolvedOwnerId || undefined,
+    registrationNumber: verifiedPortalRegNumber
+  }).catch(() => null);
+  if (!snapshot) return null;
+  const isOwnSnapshotDoc = Boolean(
+    resolvedOwnerId && snapshot.source === 'firestore' && String(snapshot.userId || '') === resolvedOwnerId
+  );
+  const matchesVerifiedReg = Boolean(
+    verifiedPortalRegNumber && snapshotRegNumbersOf(snapshot).includes(verifiedPortalRegNumber)
+  );
+  return isOwnSnapshotDoc || matchesVerifiedReg ? snapshot : null;
+}
+
 async function loadTimetable(user) {
   if (user.role === 'student') {
     let timetable = await listRecords('timetable', {
@@ -128,11 +204,11 @@ async function loadTimetable(user) {
     });
 
     if (timetable.length === 0) {
-      const snapshot = await getPortalSnapshotForUser({
-        userId: user.id,
-        registrationNumber: user.registration_number
-      });
-      timetable = snapshot.normalizedData?.timetable || [];
+      // Owner = the feed-authenticated user (session id, or the id the
+      // signed feed token resolved to server-side); never the claimed
+      // registration_number carried on `user`. See getOwnedPortalSnapshot.
+      const snapshot = await getOwnedPortalSnapshot({ ownerId: user.id });
+      timetable = snapshot?.normalizedData?.timetable || [];
     }
 
     return timetable;

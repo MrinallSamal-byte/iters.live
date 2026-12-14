@@ -81,6 +81,11 @@ const CAPTCHA_IMAGE_DIMENSIONS = {
     maxHeight: 120
 };
 const MAX_CAPTCHA_INPUT_VERTICAL_DISTANCE = 220;
+// Bounds for the user-solved CAPTCHA flow: a logged-in student typing their
+// own CAPTCHA never needs anywhere near these, but an unbounded value would
+// be handed straight to Playwright's element.fill() on the portal page.
+const MAX_CAPTCHA_TEXT_LENGTH = 64;
+const MAX_CAPTCHA_SCREENSHOT_BYTES = 2 * 1024 * 1024;
 
 // In-memory session storage for browser contexts
 // Key: sessionId, Value: { browser, context, page, captchaImage, createdAt, lastActivity }
@@ -1578,6 +1583,21 @@ async function createSessionAndGetCaptcha(options = {}) {
     }
 }
 
+// Convert an element screenshot to the data URI returned to the student,
+// rejecting empty/oversized buffers so a mis-matched large element (banner,
+// full-form image, ...) cannot produce a multi-megabyte "CAPTCHA" payload
+// that is stored on the session and sent to the client.
+function screenshotToCaptchaDataUri(screenshotBuffer) {
+    if (!Buffer.isBuffer(screenshotBuffer) || screenshotBuffer.length === 0) {
+        return null;
+    }
+    if (screenshotBuffer.length > MAX_CAPTCHA_SCREENSHOT_BYTES) {
+        console.warn(`[SOA Scraper] Skipping oversized CAPTCHA screenshot (${screenshotBuffer.length} bytes)`);
+        return null;
+    }
+    return `data:image/png;base64,${screenshotBuffer.toString('base64')}`;
+}
+
 /**
  * Extract CAPTCHA image from the page
  * @param {Page} page Playwright page
@@ -1613,9 +1633,10 @@ async function extractCaptchaImage(page) {
                     
                     // Screenshot the element
                     const screenshotBuffer = await element.screenshot({ type: 'png' });
-                    const base64 = screenshotBuffer.toString('base64');
-                    
-                    return `data:image/png;base64,${base64}`;
+                    const captchaImage = screenshotToCaptchaDataUri(screenshotBuffer);
+                    if (captchaImage) {
+                        return captchaImage;
+                    }
                 }
             } catch (e) {
                 continue;
@@ -1730,9 +1751,12 @@ async function extractCaptchaImage(page) {
                 }
 
                 const screenshotBuffer = await element.screenshot({ type: 'png' });
-                const base64 = screenshotBuffer.toString('base64');
+                const captchaImage = screenshotToCaptchaDataUri(screenshotBuffer);
+                if (!captchaImage) {
+                    continue;
+                }
                 console.log(`[SOA Scraper] Extracted CAPTCHA candidate (score=${candidate.score}, idx=${candidate.index})`);
-                return `data:image/png;base64,${base64}`;
+                return captchaImage;
             } catch (error) {
                 console.debug(`[SOA Scraper] Candidate extraction failed (idx=${candidate.index}): ${error.message}`);
                 continue;
@@ -1761,9 +1785,11 @@ async function extractCaptchaImage(page) {
                             const imgVisible = await formImg.isVisible().catch(() => false);
                             if (imgVisible) {
                                 const screenshotBuffer = await formImg.screenshot({ type: 'png' });
-                                const base64 = screenshotBuffer.toString('base64');
-                                console.log(`[SOA Scraper] Extracted image from form as potential CAPTCHA`);
-                                return `data:image/png;base64,${base64}`;
+                                const captchaImage = screenshotToCaptchaDataUri(screenshotBuffer);
+                                if (captchaImage) {
+                                    console.log(`[SOA Scraper] Extracted image from form as potential CAPTCHA`);
+                                    return captchaImage;
+                                }
                             }
                         } catch (e) {
                             continue;
@@ -1837,6 +1863,20 @@ async function loginAndScrape(sessionId, regNo, password, captcha, options = {})
         };
     }
 
+    // Validate the user-supplied CAPTCHA before it reaches the portal form.
+    // The route only checks presence; without this a non-string or
+    // multi-hundred-KB value (within the global 2mb body limit) goes
+    // straight into Playwright's element.fill(). Charset is deliberately
+    // not restricted - the student transcribes what the portal shows.
+    const normalizedCaptcha = typeof captcha === 'string' ? captcha.trim() : '';
+    if (!normalizedCaptcha || normalizedCaptcha.length > MAX_CAPTCHA_TEXT_LENGTH) {
+        return {
+            success: false,
+            status: STATUS_AUTH_FAILED,
+            message: 'Invalid CAPTCHA. Please fetch a new CAPTCHA and try again.'
+        };
+    }
+
     const { browser, page } = session;
 
     // An in-progress login/crawl must not be reaped by the idle cleanup that
@@ -1849,7 +1889,7 @@ async function loginAndScrape(sessionId, regNo, password, captcha, options = {})
         emitScrapeProgress(onProgress, 'login-start');
 
         // Fill login form
-        const loginSuccess = await performLogin(page, regNo, password, captcha);
+        const loginSuccess = await performLogin(page, regNo, password, normalizedCaptcha);
 
         // SECURITY: Clear password from memory
         password = null;

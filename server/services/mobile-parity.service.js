@@ -1172,12 +1172,74 @@ async function updateSettings(patch) {
   return Object.entries(merged).map(([key, value]) => toSettingItem(key, value));
 }
 
+function asRegNumberString(value) {
+  if (typeof value === 'string' && value.trim()) return value.trim();
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return undefined;
+}
+
+// Mirrors ai.routes.js / marks.routes.js / attendance.routes.js (audit F5):
+// only server-written portal fields on the owner's own users doc may act as a
+// registration-number lookup key. Token claims (app-session claims are not
+// refreshed for registration_number by the session guard) and the top-level
+// registration_number field are client-claimed at open registration and must
+// never unlock a snapshot.
+function portalRegistrationNumberOf(userData) {
+  if (!userData || typeof userData !== 'object') return undefined;
+  return asRegNumberString(userData.portalRegistrationNumber)
+    || asRegNumberString(userData.profile && (userData.profile.registrationNumber || userData.profile.registration_number))
+    || asRegNumberString(userData.portalData && userData.portalData.profile && userData.portalData.profile.registrationNumber)
+    || undefined;
+}
+
+function snapshotRegNumbersOf(snapshot) {
+  if (!snapshot || typeof snapshot !== 'object') return [];
+  const raw = snapshot.rawUserData && typeof snapshot.rawUserData === 'object' ? snapshot.rawUserData : {};
+  const candidates = [
+    raw.portalRegistrationNumber,
+    raw.profile && raw.profile.registration_number,
+    raw.profile && raw.profile.registrationNumber,
+    snapshot.normalizedData && snapshot.normalizedData.profile && snapshot.normalizedData.profile.registrationNumber,
+    snapshot.status && snapshot.status.profileSummary && snapshot.status.profileSummary.registrationNumber
+  ];
+  return candidates.map(asRegNumberString).filter(Boolean);
+}
+
+/**
+ * Portal snapshot tier for the mobile (Android) student snapshot, gated like
+ * the AI loader (ai.routes.js F5). The only caller chain is
+ * buildSnapshot -> getStudentSnapshot(safeUser) with safeUser =
+ * sanitizeUser(req.user), so the snapshot owner is always the authenticated
+ * caller themselves — there is no :id param or teacher target here. The
+ * lookup is keyed by the verified owner doc id plus ONLY the owner's
+ * server-written portal marker, read fresh from the owner's users doc
+ * (sanitizeUser drops portal fields, and app-session claims do not refresh
+ * registration_number), and the returned snapshot is post-validated because
+ * the SQL tier matches `user_id = $1 OR registration_number = $1` for the
+ * same key. Accepted: a Firestore hit on the owner's own doc, or any tier
+ * whose registration numbers include the owner's verified portal marker.
+ * Otherwise null — getStudentSnapshot then uses its existing empty portal
+ * fallbacks, exactly as for a missing/failed snapshot today.
+ */
 async function getPortalStudentData(user) {
   try {
-    return await getPortalSnapshotForUser({
-      userId: user.id,
-      registrationNumber: user.registration_number
-    });
+    const ownerId = user?.id === undefined || user?.id === null ? '' : String(user.id);
+    const ownerDoc = ownerId
+      ? await getRecord('users', ownerId).catch(() => null)
+      : null;
+    const verifiedPortalRegNumber = portalRegistrationNumberOf(ownerDoc);
+    const snapshot = await getPortalSnapshotForUser({
+      userId: ownerId || undefined,
+      registrationNumber: verifiedPortalRegNumber
+    }).catch(() => null);
+    if (!snapshot) return null;
+    const isOwnSnapshotDoc = Boolean(
+      ownerId && snapshot.source === 'firestore' && String(snapshot.userId || '') === ownerId
+    );
+    const matchesVerifiedReg = Boolean(
+      verifiedPortalRegNumber && snapshotRegNumbersOf(snapshot).includes(verifiedPortalRegNumber)
+    );
+    return isOwnSnapshotDoc || matchesVerifiedReg ? snapshot : null;
   } catch (_) {
     return null;
   }

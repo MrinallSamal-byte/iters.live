@@ -36,6 +36,55 @@ const API_BASE_URL = `${PORTAL_BASE_URL}/api`;
 const TIMEOUT = 30000; // 30 seconds
 const CAPTCHA_MAX_ATTEMPTS = 3;
 const MIN_CAPTCHA_LENGTH = 4;
+// Generous upper bounds (real portal CAPTCHAs are a handful of characters /
+// a few KB) that reject OCR run-on garbage and oversized portal responses
+// instead of feeding them to sharp/Tesseract or the portal login form.
+const MAX_CAPTCHA_LENGTH = 32;
+const MAX_CAPTCHA_IMAGE_BYTES = 2 * 1024 * 1024;
+const CAPTCHA_INIT_TIMEOUT_MS = 30000;
+const CAPTCHA_RECOGNIZE_TIMEOUT_MS = 15000;
+const CAPTCHA_TERMINATE_TIMEOUT_MS = 2000;
+
+// Bound a Tesseract operation so a stuck worker thread cannot pin a scrape
+// attempt (and its caller-side login retry loop) forever. Callers terminate
+// the worker on a recognize/parameter timeout where a handle exists.
+function withCaptchaTimeout(promise, timeoutMs, label) {
+    let timer = null;
+    const timeout = new Promise((_, reject) => {
+        timer = setTimeout(
+            () => reject(new Error(`[CAPTCHA] ${label} timed out after ${timeoutMs}ms`)),
+            timeoutMs
+        );
+    });
+    return Promise.race([Promise.resolve(promise), timeout])
+        .finally(() => clearTimeout(timer));
+}
+
+// Terminate a worker with a hard bound: past the deadline the terminate
+// promise is left fire-and-forget (its late rejection is swallowed here).
+async function terminateWorkerBounded(worker) {
+    if (!worker || typeof worker.terminate !== 'function') {
+        return;
+    }
+    let terminatePromise;
+    try {
+        terminatePromise = Promise.resolve(worker.terminate());
+    } catch (e) {
+        return;
+    }
+    terminatePromise.catch(() => {});
+    let timer = null;
+    const timeout = new Promise((resolve) => {
+        timer = setTimeout(resolve, CAPTCHA_TERMINATE_TIMEOUT_MS);
+    });
+    try {
+        await Promise.race([terminatePromise, timeout]);
+    } catch (e) {
+        // ignore terminate errors
+    } finally {
+        if (timer !== null) clearTimeout(timer);
+    }
+}
 
 // Retry configuration
 const MAX_RETRY_ATTEMPTS = 3;
@@ -47,29 +96,144 @@ const RETRY_DELAYS = [500, 1000, 2000]; // Incremental delays in milliseconds (0
 class CaptchaSolver {
     constructor() {
         this.worker = null;
+        this._initPromise = null;
+        this._pendingCreatePromise = null;
+        // Bumped by cleanup() and by each new init attempt: an init whose
+        // generation no longer matches has been superseded and must not
+        // assign this.worker (no resurrection after cleanup).
+        this._initGeneration = 0;
     }
 
     /**
      * Initialize Tesseract worker
      */
     async initialize() {
-        if (!this.worker) {
+        if (this.worker) {
+            return;
+        }
+        if (this._initPromise) {
+            return this._initPromise;
+        }
+        if (!Tesseract || typeof Tesseract.createWorker !== 'function') {
+            console.warn('[CAPTCHA] Tesseract module unavailable - CAPTCHA OCR disabled');
+            return null;
+        }
+
+        const generation = ++this._initGeneration;
+        const isCurrent = () => generation === this._initGeneration;
+
+        const initPromise = (async () => {
+            let worker = null;
+            let createPromise = null;
+            let createSettled = false;
+            let orphanCleanupAttached = false;
+            // If createWorker is still pending when we give up (timeout), the
+            // local `worker` never gets assigned, so terminate the late
+            // worker as soon as it resolves instead of orphaning the thread.
+            const attachOrphanCleanup = () => {
+                if (!createPromise || orphanCleanupAttached) {
+                    return;
+                }
+                orphanCleanupAttached = true;
+                createPromise.then((lateWorker) => {
+                    void terminateWorkerBounded(lateWorker);
+                }, () => { /* createWorker failed: no worker to terminate */ });
+            };
+            // Superseded by cleanup()/a newer init while awaiting a step:
+            // terminate this attempt's worker and bail without assigning it.
+            const abandonIfSuperseded = async () => {
+                if (isCurrent()) {
+                    return false;
+                }
+                const orphan = worker;
+                worker = null;
+                await terminateWorkerBounded(orphan);
+                return true;
+            };
             try {
                 const isDevelopment = process.env.NODE_ENV === 'development';
-                this.worker = await Tesseract.createWorker({
-                    logger: isDevelopment ? (m => console.log('[Tesseract]', m.status, m.progress)) : undefined
-                });
-                await this.worker.loadLanguage('eng');
-                await this.worker.initialize('eng');
-                await this.worker.setParameters({
-                    tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789',
-                });
+                // tesseract.js >= 5: createWorker(langs, oem, options) already
+                // loads and initializes 'eng'. The old call passed {logger} as
+                // `langs`, which crashes v6 outright (DataCloneError in dev,
+                // "langsArr.map is not a function" in prod) instead of
+                // rejecting - verified against the installed 6.0.1.
+                // NOTE: omit `logger` entirely outside development - v6 calls
+                // options.logger(...) on progress messages and crashes the
+                // process when the key is present but undefined (verified).
+                const workerOptions = isDevelopment
+                    ? { logger: (m => console.log('[Tesseract]', m.status, m.progress)) }
+                    : {};
+                try {
+                    createPromise = Promise.resolve(Tesseract.createWorker('eng', undefined, workerOptions));
+                } catch (syncError) {
+                    createPromise = Promise.reject(syncError);
+                }
+                this._pendingCreatePromise = createPromise;
+                worker = await withCaptchaTimeout(
+                    createPromise,
+                    CAPTCHA_INIT_TIMEOUT_MS,
+                    'worker initialization'
+                );
+                createSettled = true;
+                if (this._pendingCreatePromise === createPromise) {
+                    this._pendingCreatePromise = null;
+                }
+                if (await abandonIfSuperseded()) {
+                    return;
+                }
+                // Legacy workers (and test doubles) expose explicit steps;
+                // v6 workers expose neither loadLanguage nor initialize.
+                if (typeof worker.loadLanguage === 'function') {
+                    await withCaptchaTimeout(worker.loadLanguage('eng'), CAPTCHA_INIT_TIMEOUT_MS, 'language load');
+                    if (await abandonIfSuperseded()) {
+                        return;
+                    }
+                }
+                if (typeof worker.initialize === 'function') {
+                    await withCaptchaTimeout(worker.initialize('eng'), CAPTCHA_INIT_TIMEOUT_MS, 'worker initialize');
+                    if (await abandonIfSuperseded()) {
+                        return;
+                    }
+                }
+                await withCaptchaTimeout(
+                    worker.setParameters({
+                        tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789',
+                    }),
+                    CAPTCHA_INIT_TIMEOUT_MS,
+                    'worker parameters'
+                );
+                if (await abandonIfSuperseded()) {
+                    return;
+                }
+                this.worker = worker;
+                worker = null; // ownership transferred to this.worker
                 console.log('[CAPTCHA] Tesseract initialized successfully');
             } catch (error) {
-                console.error('[CAPTCHA] Failed to initialize Tesseract:', error);
-                this.worker = null;
+                console.error('[CAPTCHA] Failed to initialize Tesseract:', error.message || error);
+                if (!createSettled) {
+                    attachOrphanCleanup();
+                }
+                // Only the current generation may clear this.worker: a
+                // superseded attempt must never null a newer init's worker.
+                if (isCurrent()) {
+                    this.worker = null;
+                }
+                if (worker) {
+                    const failedWorker = worker;
+                    worker = null;
+                    await terminateWorkerBounded(failedWorker);
+                }
+            } finally {
+                if (this._pendingCreatePromise === createPromise) {
+                    this._pendingCreatePromise = null;
+                }
+                if (this._initPromise === initPromise) {
+                    this._initPromise = null;
+                }
             }
-        }
+        })();
+        this._initPromise = initPromise;
+        return initPromise;
     }
 
     /**
@@ -77,7 +241,9 @@ class CaptchaSolver {
      */
     async preprocessImage(imageBuffer) {
         try {
-            return await sharp(imageBuffer)
+            // Cap decoded pixels so a hostile/corrupt portal response cannot
+            // force a huge sharp allocation before size checks downstream.
+            return await sharp(imageBuffer, { limitInputPixels: 4194304 })
                 .greyscale()
                 .normalize()
                 .threshold(128)
@@ -94,29 +260,54 @@ class CaptchaSolver {
      */
     async solve(imageBuffer) {
         try {
+            if (!Buffer.isBuffer(imageBuffer) || imageBuffer.length === 0 || imageBuffer.length > MAX_CAPTCHA_IMAGE_BYTES) {
+                console.warn(`[CAPTCHA] Invalid CAPTCHA image (bytes: ${imageBuffer && imageBuffer.length ? imageBuffer.length : 0})`);
+                return null;
+            }
+
             if (!this.worker) {
                 await this.initialize();
             }
-            
+
             if (!this.worker) {
                 console.error('[CAPTCHA] Worker not available');
                 return null;
             }
-            
+
             // Preprocess image
             const processedImage = await this.preprocessImage(imageBuffer);
-            
-            // Perform OCR
-            const { data: { text } } = await this.worker.recognize(processedImage);
-            
+
+            // Perform OCR (bounded: a wedged worker must not hang the scrape)
+            const recognizeResult = await withCaptchaTimeout(
+                this.worker.recognize(processedImage),
+                CAPTCHA_RECOGNIZE_TIMEOUT_MS,
+                'recognize'
+            );
+
             // Clean up the text - removes non-alphanumeric characters
             // Note: Assumes CAPTCHA only contains letters and numbers (A-Z, a-z, 0-9)
-            const captchaText = text.replace(/[^a-zA-Z0-9]/g, '').trim();
-            
-            console.log('[CAPTCHA] Detected text:', captchaText);
+            const captchaText = String(recognizeResult?.data?.text || '').replace(/[^a-zA-Z0-9]/g, '').trim();
+
+            // Reject implausible OCR output outright. Previously any output
+            // of length >= MIN_CAPTCHA_LENGTH was accepted on the first
+            // attempt and submitted to the portal login form.
+            if (captchaText.length < MIN_CAPTCHA_LENGTH || captchaText.length > MAX_CAPTCHA_LENGTH) {
+                console.warn(`[CAPTCHA] OCR output rejected (length ${captchaText.length}, expected ${MIN_CAPTCHA_LENGTH}-${MAX_CAPTCHA_LENGTH})`);
+                return null;
+            }
+
+            // Never log the CAPTCHA text itself: it is a live login secret
+            // for the portal session in progress.
+            console.log(`[CAPTCHA] OCR produced a plausible CAPTCHA (length ${captchaText.length})`);
             return captchaText;
         } catch (error) {
-            console.error('[CAPTCHA] Solving error:', error);
+            console.error('[CAPTCHA] Solving error:', error.message || error);
+            if (String(error?.message || '').includes('timed out')) {
+                // A worker that missed the recognize deadline may be wedged;
+                // terminate it so the next attempt starts from a clean worker
+                // (or fails fast) instead of queueing behind the stuck job.
+                await this.cleanup();
+            }
             return null;
         }
     }
@@ -125,13 +316,18 @@ class CaptchaSolver {
      * Cleanup worker
      */
     async cleanup() {
-        if (this.worker) {
-            try {
-                await this.worker.terminate();
-            } catch (e) {
-                // Ignore cleanup errors
-            }
-            this.worker = null;
+        // Invalidate any in-flight init first, so its continuation cannot
+        // resurrect a worker after cleanup, and detach the dedup promise so
+        // a fresh initialize() does not join the abandoned attempt.
+        this._initGeneration++;
+        this._initPromise = null;
+        this._pendingCreatePromise = null;
+        // Null before terminate: a wedged worker is never reused, and the
+        // bounded terminate below returns promptly even if terminate hangs.
+        const worker = this.worker;
+        this.worker = null;
+        if (worker) {
+            await terminateWorkerBounded(worker);
         }
     }
 }
@@ -195,13 +391,31 @@ class PortalScraper {
     async getCaptchaImage() {
         try {
             const response = await this.client.get(`${API_BASE_URL}/captcha`, {
-                responseType: 'arraybuffer'
+                responseType: 'arraybuffer',
+                // Bound the download: a 200 with an unbounded body (portal
+                // error page, captive challenge, ...) must not allocate
+                // arbitrarily before sharp/Tesseract ever see it. The
+                // client-level 30s timeout (TIMEOUT) still applies.
+                maxContentLength: MAX_CAPTCHA_IMAGE_BYTES,
+                maxBodyLength: MAX_CAPTCHA_IMAGE_BYTES
             });
-            
-            if (response.status === 200 && response.data) {
-                return Buffer.from(response.data);
+
+            if (response.status !== 200 || !response.data) {
+                return null;
             }
-            return null;
+
+            const contentType = String(response.headers?.['content-type'] || '').toLowerCase();
+            if (contentType.includes('text/html')) {
+                console.warn('[CAPTCHA] Portal returned HTML instead of a CAPTCHA image');
+                return null;
+            }
+
+            const imageBuffer = Buffer.from(response.data);
+            if (imageBuffer.length === 0 || imageBuffer.length > MAX_CAPTCHA_IMAGE_BYTES) {
+                console.warn(`[CAPTCHA] Portal CAPTCHA image rejected (bytes: ${imageBuffer.length})`);
+                return null;
+            }
+            return imageBuffer;
         } catch (error) {
             console.error('[CAPTCHA] Failed to get captcha image:', error.message);
             return null;
@@ -223,11 +437,12 @@ class PortalScraper {
                 }
                 
                 const captchaText = await this.captchaSolver.solve(imageBuffer);
-                
-                if (captchaText && captchaText.length >= MIN_CAPTCHA_LENGTH) {
-                    console.log(`[CAPTCHA] Solved: ${captchaText}`);
+
+                if (captchaText && captchaText.length >= MIN_CAPTCHA_LENGTH && captchaText.length <= MAX_CAPTCHA_LENGTH) {
+                    console.log(`[CAPTCHA] Solved on attempt ${attempt} (length ${captchaText.length})`);
                     return captchaText;
                 }
+                console.warn(`[CAPTCHA] Attempt ${attempt} did not produce a plausible CAPTCHA (length ${captchaText ? captchaText.length : 0})`);
             } catch (error) {
                 console.error(`[CAPTCHA] Attempt ${attempt} failed:`, error.message);
             }

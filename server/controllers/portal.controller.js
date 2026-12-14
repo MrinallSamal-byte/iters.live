@@ -27,6 +27,7 @@ const {
   disconnectPortalForUser,
   getDemoPortalData
 } = require('../services/soa-data.service');
+const { getRecord } = require('../services/firebase-data.service');
 
 // TEMPORARILY DISABLED — DO NOT REMOVE
 // Import feature flags to check if portal features are enabled
@@ -140,6 +141,67 @@ function incrementAttemptCount(regNumber, userId) {
 function clearAttemptCount(regNumber, userId) {
   const key = getAttemptKey(regNumber, userId);
   loginAttempts.delete(key);
+}
+
+function asRegNumberString(value) {
+  if (typeof value === 'string' && value.trim()) return value.trim();
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return undefined;
+}
+
+// Mirrors ai.routes.js (audit F5): only server-written portal fields on the
+// owner's own users doc may act as a registration-number lookup key. Token
+// claims and the top-level registration_number field are client-claimed at
+// open registration and must never unlock a snapshot.
+function portalRegistrationNumberOf(userData) {
+  if (!userData || typeof userData !== 'object') return undefined;
+  return asRegNumberString(userData.portalRegistrationNumber)
+    || asRegNumberString(userData.profile && (userData.profile.registrationNumber || userData.profile.registration_number))
+    || asRegNumberString(userData.portalData && userData.portalData.profile && userData.portalData.profile.registrationNumber)
+    || undefined;
+}
+
+function snapshotRegNumbersOf(snapshot) {
+  if (!snapshot || typeof snapshot !== 'object') return [];
+  const raw = snapshot.rawUserData && typeof snapshot.rawUserData === 'object' ? snapshot.rawUserData : {};
+  const candidates = [
+    raw.portalRegistrationNumber,
+    raw.profile && raw.profile.registration_number,
+    raw.profile && raw.profile.registrationNumber,
+    snapshot.normalizedData && snapshot.normalizedData.profile && snapshot.normalizedData.profile.registrationNumber,
+    snapshot.status && snapshot.status.profileSummary && snapshot.status.profileSummary.registrationNumber
+  ];
+  return candidates.map(asRegNumberString).filter(Boolean);
+}
+
+/**
+ * Portal snapshot tier, gated like the AI loader (ai.routes.js F5).
+ * ownerId identifies the data subject (the caller for these self-service
+ * handlers). The lookup is keyed by that verified doc id plus ONLY the
+ * owner's server-written portal marker (read fresh from the users doc),
+ * and the returned snapshot is post-validated because the SQL tier matches
+ * `user_id = $1 OR registration_number = $1` for the same key. Accepted:
+ * a Firestore hit on the owner's own doc, or any tier whose registration
+ * numbers include the owner's verified portal marker. Otherwise null
+ * (callers fall back to their existing no-snapshot behavior).
+ */
+async function getOwnedPortalSnapshot({ ownerId, ownerDoc } = {}) {
+  const resolvedOwnerId = ownerId === undefined || ownerId === null ? '' : String(ownerId);
+  const resolvedOwnerDoc = ownerDoc
+    || (resolvedOwnerId ? await getRecord('users', resolvedOwnerId).catch(() => null) : null);
+  const verifiedPortalRegNumber = portalRegistrationNumberOf(resolvedOwnerDoc);
+  const snapshot = await getPortalSnapshotForUser({
+    userId: resolvedOwnerId || undefined,
+    registrationNumber: verifiedPortalRegNumber
+  }).catch(() => null);
+  if (!snapshot) return null;
+  const isOwnSnapshotDoc = Boolean(
+    resolvedOwnerId && snapshot.source === 'firestore' && String(snapshot.userId || '') === resolvedOwnerId
+  );
+  const matchesVerifiedReg = Boolean(
+    verifiedPortalRegNumber && snapshotRegNumbersOf(snapshot).includes(verifiedPortalRegNumber)
+  );
+  return isOwnSnapshotDoc || matchesVerifiedReg ? snapshot : null;
 }
 
 /**
@@ -709,9 +771,8 @@ const saveDemoData = async (userId, regNumber, res) => {
 const getPortalStatus = async (req, res) => {
   const portalStatusEnabled = isPortalEnabled();
   try {
-    const snapshot = req.user ? await getPortalSnapshotForUser({
-      userId: req.user.id || req.user.uid,
-      registrationNumber: req.user.registration_number
+    const snapshot = req.user ? await getOwnedPortalSnapshot({
+      ownerId: req.user.id || req.user.uid
     }) : null;
 
     if (!portalStatusEnabled) {
@@ -818,9 +879,8 @@ const getPortalData = async (req, res) => {
   }
 
   try {
-    const snapshot = await getPortalSnapshotForUser({
-      userId: req.user.id || req.user.uid,
-      registrationNumber: req.user.registration_number
+    const snapshot = await getOwnedPortalSnapshot({
+      ownerId: req.user.id || req.user.uid
     });
 
     if (!snapshot?.status?.hasImportedData) {
@@ -973,12 +1033,11 @@ async function tryLoadBackupData(regNumber, userId) {
     console.warn('Failed to load from Google Sheets:', error.message);
   }
 
-  // Try Firestore next
+  // Try Firestore next. Gated to the caller (userId is the only verified
+  // doc id here; regNumber is a token/staff-supplied claim and must not key
+  // the snapshot tier — see getOwnedPortalSnapshot).
   try {
-    const snapshot = await getPortalSnapshotForUser({
-      userId,
-      registrationNumber: regNumber
-    });
+    const snapshot = await getOwnedPortalSnapshot({ ownerId: userId });
     if (snapshot?.status?.hasImportedData && snapshot.normalizedData) {
       console.log(`Loaded backup data from Firestore for ${snapshot.userId || userId || regNumber}`);
       return {

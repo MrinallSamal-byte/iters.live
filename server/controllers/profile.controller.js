@@ -9,6 +9,68 @@ const path = require('path');
 const fs = require('fs').promises;
 const { getPortalSnapshotForUser } = require('../services/soa-data.service');
 
+function asRegNumberString(value) {
+    if (typeof value === 'string' && value.trim()) return value.trim();
+    if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+    return undefined;
+}
+
+// Mirrors ai.routes.js (audit F5): only server-written portal fields on the
+// owner's own users doc may act as a registration-number lookup key. The
+// top-level registration_number field (and req.user claims echoing it) are
+// client-claimed at open registration and must never unlock a snapshot.
+function portalRegistrationNumberOf(userData) {
+    if (!userData || typeof userData !== 'object') return undefined;
+    return asRegNumberString(userData.portalRegistrationNumber)
+        || asRegNumberString(userData.profile && (userData.profile.registrationNumber || userData.profile.registration_number))
+        || asRegNumberString(userData.portalData && userData.portalData.profile && userData.portalData.profile.registrationNumber)
+        || undefined;
+}
+
+function snapshotRegNumbersOf(snapshot) {
+    if (!snapshot || typeof snapshot !== 'object') return [];
+    const raw = snapshot.rawUserData && typeof snapshot.rawUserData === 'object' ? snapshot.rawUserData : {};
+    const candidates = [
+        raw.portalRegistrationNumber,
+        raw.profile && raw.profile.registration_number,
+        raw.profile && raw.profile.registrationNumber,
+        snapshot.normalizedData && snapshot.normalizedData.profile && snapshot.normalizedData.profile.registrationNumber,
+        snapshot.status && snapshot.status.profileSummary && snapshot.status.profileSummary.registrationNumber
+    ];
+    return candidates.map(asRegNumberString).filter(Boolean);
+}
+
+/**
+ * Portal snapshot tier, gated like the AI loader (ai.routes.js F5).
+ * ownerId/ownerDoc identify the data subject whose snapshot may be read;
+ * for this self-service endpoint the owner is the caller. The lookup is
+ * keyed by the verified owner doc id plus ONLY the owner's server-written
+ * portal marker (from a fresh getRecord of the owner doc), and the
+ * returned snapshot is post-validated because the SQL tier matches
+ * `user_id = $1 OR registration_number = $1` for the same key. Accepted:
+ * a Firestore hit on the owner's own doc, or any tier whose registration
+ * numbers include the owner's verified portal marker. Otherwise null
+ * (callers fall back as for a missing snapshot).
+ */
+async function getOwnedPortalSnapshot({ ownerId, ownerDoc } = {}) {
+    const resolvedOwnerId = ownerId === undefined || ownerId === null ? '' : String(ownerId);
+    const resolvedOwnerDoc = ownerDoc
+        || (resolvedOwnerId ? await getRecord('users', resolvedOwnerId).catch(() => null) : null);
+    const verifiedPortalRegNumber = portalRegistrationNumberOf(resolvedOwnerDoc);
+    const snapshot = await getPortalSnapshotForUser({
+        userId: resolvedOwnerId || undefined,
+        registrationNumber: verifiedPortalRegNumber
+    }).catch(() => null);
+    if (!snapshot) return null;
+    const isOwnSnapshotDoc = Boolean(
+        resolvedOwnerId && snapshot.source === 'firestore' && String(snapshot.userId || '') === resolvedOwnerId
+    );
+    const matchesVerifiedReg = Boolean(
+        verifiedPortalRegNumber && snapshotRegNumbersOf(snapshot).includes(verifiedPortalRegNumber)
+    );
+    return isOwnSnapshotDoc || matchesVerifiedReg ? snapshot : null;
+}
+
 /**
  * GET /api/users/me
  * Get current user profile
@@ -29,12 +91,13 @@ const getCurrentUser = async (req, res) => {
             // TODO: Fetch admit card from Firestore 'admit_cards' collection
             safeUser.admit_card = null;
             try {
-                portalSnapshot = await getPortalSnapshotForUser({
-                    userId: user.id,
-                    registrationNumber: user.registration_number
-                });
-                safeUser.portal = portalSnapshot.status;
-                safeUser.portalProfile = portalSnapshot.normalizedData?.profile || null;
+                // Self-service: owner is the caller (user.id). Never key by
+                // user.registration_number (client-claimed at registration);
+                // getOwnedPortalSnapshot re-reads the owner's doc fresh and
+                // post-validates the returned snapshot (see helper above).
+                portalSnapshot = await getOwnedPortalSnapshot({ ownerId: user.id });
+                safeUser.portal = portalSnapshot ? portalSnapshot.status : null;
+                safeUser.portalProfile = portalSnapshot?.normalizedData?.profile || null;
             } catch (_) {
                 safeUser.portal = null;
                 safeUser.portalProfile = null;

@@ -3,6 +3,10 @@ const mockDbQuery = jest.fn(async () => {
 });
 
 const mockGetPortalSnapshotForUser = jest.fn(async () => ({
+  // Own-doc Firestore snapshot shape (post F5 gate): source+userId must match
+  // the verified owner for the snapshot tier to be accepted.
+  source: 'firestore',
+  userId: 'STU20250001',
   normalizedData: {
     timetable: [
       {
@@ -194,9 +198,12 @@ describe('mobile parity service', () => {
       semester: '6'
     });
 
+    // F5 gate: registrationNumber lookup key comes only from the server-
+    // written portal marker on the owner's doc (none seeded here), never
+    // from the client-claimed registration_number.
     expect(mockGetPortalSnapshotForUser).toHaveBeenCalledWith({
       userId: 'STU20250001',
-      registrationNumber: 'STU20250001'
+      registrationNumber: undefined
     });
     expect(snapshot.portal).toMatchObject({
       enabled: true,

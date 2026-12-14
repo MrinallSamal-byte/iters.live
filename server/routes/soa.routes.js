@@ -3,6 +3,7 @@ const rateLimit = require('express-rate-limit');
 const { authMiddleware, optionalAuth } = require('../middleware/auth');
 const { isPortalEnabled, PORTAL_DISABLED_MESSAGE } = require('../config/featureFlags');
 const cacheService = require('../services/cache.service');
+const { getRecord } = require('../services/firebase-data.service');
 const soaScraperService = require('../services/soa-scraper.service');
 const {
   normalizeSoaPortalData,
@@ -121,11 +122,108 @@ async function invalidateStudentPortalCaches(userId) {
   ]);
 }
 
-async function loadSnapshot(req) {
-  return getPortalSnapshotForUser({
-    userId: req.user?.id,
-    registrationNumber: req.user?.registration_number
-  });
+// Portal snapshot ownership gate, mirroring ai.routes.js (audit F5) and the
+// marks/attendance equivalents. Only server-written portal fields on the
+// owner's own users doc may act as a registration-number lookup key: token
+// claims and the top-level registration_number field are client-claimed at
+// open registration (doc id == claim), so keying by req.user.registration_number
+// would hand a snapshot stored under a victim's registration number to anyone
+// who registered claiming that number. The service's SQL tier also matches
+// `user_id = $1 OR registration_number = $1`, so even a uid-only lookup whose
+// uid IS a claimed registration number can return another user's row — hence
+// the post-validation below.
+function asRegNumberString(value) {
+  if (typeof value === 'string' && value.trim()) return value.trim();
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return undefined;
+}
+
+function portalRegistrationNumberOf(userData) {
+  if (!userData || typeof userData !== 'object') return undefined;
+  return asRegNumberString(userData.portalRegistrationNumber)
+    || asRegNumberString(userData.profile && (userData.profile.registrationNumber || userData.profile.registration_number))
+    || asRegNumberString(userData.portalData && userData.portalData.profile && userData.portalData.profile.registrationNumber)
+    || undefined;
+}
+
+function snapshotRegNumbersOf(snapshot) {
+  if (!snapshot || typeof snapshot !== 'object') return [];
+  const raw = snapshot.rawUserData && typeof snapshot.rawUserData === 'object' ? snapshot.rawUserData : {};
+  const candidates = [
+    raw.portalRegistrationNumber,
+    raw.profile && raw.profile.registration_number,
+    raw.profile && raw.profile.registrationNumber,
+    snapshot.normalizedData && snapshot.normalizedData.profile && snapshot.normalizedData.profile.registrationNumber,
+    snapshot.status && snapshot.status.profileSummary && snapshot.status.profileSummary.registrationNumber
+  ];
+  return candidates.map(asRegNumberString).filter(Boolean);
+}
+
+// Shape of a missing snapshot (soa-data.service getPortalSnapshotForUser on an
+// empty record). Callers in this file dereference snapshot.status /
+// snapshot.normalizedData unconditionally, so a rejected snapshot must degrade
+// to this empty shape rather than null.
+function emptyPortalSnapshot(ownerId) {
+  return {
+    userId: ownerId || null,
+    source: 'none',
+    rawUserData: {},
+    normalizedData: null,
+    status: {
+      connected: false,
+      isVerified: false,
+      portalProvider: null,
+      lastSynced: null,
+      hasImportedData: false,
+      needsReconnect: false,
+      dataSource: null,
+      profileSummary: null
+    }
+  };
+}
+
+function isOwnedPortalSnapshot(snapshot, ownerId, acceptedRegNumbers = []) {
+  if (!snapshot || typeof snapshot !== 'object') return false;
+  const resolvedOwnerId = ownerId === undefined || ownerId === null ? '' : String(ownerId);
+  const isOwnSnapshotDoc = Boolean(
+    resolvedOwnerId && snapshot.source === 'firestore' && String(snapshot.userId || '') === resolvedOwnerId
+  );
+  if (isOwnSnapshotDoc) return true;
+  if (!acceptedRegNumbers.length) return false;
+  const regs = snapshotRegNumbersOf(snapshot);
+  return acceptedRegNumbers.some((reg) => regs.includes(reg));
+}
+
+/**
+ * Gated portal snapshot for the session owner (ownerId is always the
+ * authenticated req.user.id in this file — every route here is a self read).
+ * Keyed by the verified owner doc id plus ONLY the owner's server-written
+ * portal marker (freshly re-read, never req.user portal claims).
+ * `sessionProvenRegNumbers` is for the two in-request import callsites only:
+ * a registration number proven by a successful loginAndScrape in a session
+ * bound to this user, moments earlier in the same request. It is never
+ * accepted on steady-state reads (/me, /status, captcha status).
+ */
+async function getOwnedPortalSnapshot({ ownerId, ownerDoc, sessionProvenRegNumbers = [] } = {}) {
+  const resolvedOwnerId = ownerId === undefined || ownerId === null ? '' : String(ownerId);
+  if (!resolvedOwnerId) return emptyPortalSnapshot('');
+  const resolvedOwnerDoc = ownerDoc
+    || await getRecord('users', resolvedOwnerId).catch(() => null);
+  const verifiedPortalRegNumber = portalRegistrationNumberOf(resolvedOwnerDoc);
+  const acceptedRegNumbers = [...new Set(
+    [verifiedPortalRegNumber, ...sessionProvenRegNumbers].map(asRegNumberString).filter(Boolean)
+  )];
+  const snapshot = await getPortalSnapshotForUser({
+    userId: resolvedOwnerId,
+    registrationNumber: acceptedRegNumbers[0] || undefined
+  }).catch(() => null);
+  return isOwnedPortalSnapshot(snapshot, resolvedOwnerId, acceptedRegNumbers)
+    ? snapshot
+    : emptyPortalSnapshot(resolvedOwnerId);
+}
+
+async function loadSnapshot(req, options = {}) {
+  return getOwnedPortalSnapshot({ ownerId: req.user?.id, ...options });
 }
 
 router.get('/status', optionalAuth, async (req, res) => {
@@ -403,9 +501,19 @@ async function handleImport(req, res) {
       });
     } catch (error) {
       if (error?.code === 'PORTAL_PERSIST_FAILED') {
-        const fallbackSnapshot = await getPortalSnapshotForUser({
-          userId: req.user.id,
-          registrationNumber: regNo
+        // Persist just failed, so on a first import the server-written marker
+        // is not on the owner doc yet and the strict gate would reject the
+        // SQL/memory copy this persist attempt just wrote under
+        // [userId, regNo] — exactly the copy this fallback exists to salvage.
+        // regNo was proven moments ago by the successful session-bound
+        // loginAndScrape above (portal password + CAPTCHA, session owner ==
+        // req.user.id), so it may act as a session-proven marker for THIS
+        // request only; post-validation still requires the returned
+        // snapshot's registration numbers to include it (or the verified
+        // marker / an own-doc Firestore hit).
+        const fallbackSnapshot = await getOwnedPortalSnapshot({
+          ownerId: req.user.id,
+          sessionProvenRegNumbers: [normalizedData?.profile?.registrationNumber, regNo]
         });
 
         if (fallbackSnapshot.status?.hasImportedData && fallbackSnapshot.normalizedData) {
@@ -429,7 +537,13 @@ async function handleImport(req, res) {
 
     await invalidateStudentPortalCaches(req.user.id);
 
-    const snapshot = await loadSnapshot(req);
+    // Same in-request session proof as the persist-failure fallback above:
+    // when Firestore is not ready but the SQL/memory persist succeeded, no
+    // server-written marker exists on the owner doc yet, so the strict gate
+    // alone would reject the snapshot this very request just persisted.
+    const snapshot = await loadSnapshot(req, {
+      sessionProvenRegNumbers: [normalizedData?.profile?.registrationNumber, regNo]
+    });
 
     if (!snapshot.status?.hasImportedData || !snapshot.normalizedData) {
       return res.status(502).json({
@@ -472,10 +586,20 @@ router.post('/resync', authMiddleware, requireStudent, importLimiter, asyncHandl
 
 router.post('/disconnect', authMiddleware, requireStudent, async (req, res) => {
   try {
-    const snapshot = await disconnectPortalForUser({
+    // disconnectPortalForUser re-reads and returns a snapshot internally, so
+    // it bypasses loadSnapshot: key it by the verified portal marker (never
+    // the claimed req.user.registration_number) and post-validate its return.
+    const ownerDoc = await getRecord('users', req.user.id).catch(() => null);
+    const verifiedPortalRegNumber = portalRegistrationNumberOf(ownerDoc);
+    const disconnected = await disconnectPortalForUser({
       userId: req.user.id,
-      registrationNumber: req.user.registration_number
+      registrationNumber: verifiedPortalRegNumber
     });
+    const snapshot = isOwnedPortalSnapshot(
+      disconnected,
+      req.user.id,
+      verifiedPortalRegNumber ? [verifiedPortalRegNumber] : []
+    ) ? disconnected : emptyPortalSnapshot(req.user.id);
 
     await invalidateStudentPortalCaches(req.user.id);
 
