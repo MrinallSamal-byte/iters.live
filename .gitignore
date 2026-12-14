@@ -114,3 +114,6 @@ soa-student-scraper/frontend/dist/
 test-results/
 playwright-report/
 .playwright-mcp/
+
+# Tesseract language data (downloaded at runtime by CAPTCHA solver)
+*.traineddata
