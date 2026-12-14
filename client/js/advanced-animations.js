@@ -297,35 +297,56 @@ class AdvancedAnimations {
             });
         });
 
-        // 3D Tilt effect (subtle)
+        // 3D Tilt effect (subtle). Coalesce mousemove to one rAF per frame:
+        // previously every mousemove event (can exceed display refresh)
+        // forced a getBoundingClientRect layout read and spawned a tween.
         const tiltElements = document.querySelectorAll('.hover-tilt');
         tiltElements.forEach(elem => {
-            elem.addEventListener('mousemove', (e) => {
+            let tiltRaf = null;
+            let tiltX = 0;
+            let tiltY = 0;
+
+            const applyTilt = () => {
+                tiltRaf = null;
                 const rect = elem.getBoundingClientRect();
-                const x = e.clientX - rect.left;
-                const y = e.clientY - rect.top;
-                
+                const x = tiltX - rect.left;
+                const y = tiltY - rect.top;
+
                 const centerX = rect.width / 2;
                 const centerY = rect.height / 2;
-                
+
                 const rotateX = ((y - centerY) / centerY) * -5;
                 const rotateY = ((x - centerX) / centerX) * 5;
-                
+
                 gsap.to(elem, {
                     rotateX: rotateX,
                     rotateY: rotateY,
                     duration: 0.3,
                     ease: 'power1.out',
-                    transformPerspective: 1000
+                    transformPerspective: 1000,
+                    overwrite: 'auto'
                 });
+            };
+
+            elem.addEventListener('mousemove', (e) => {
+                tiltX = e.clientX;
+                tiltY = e.clientY;
+                if (tiltRaf === null) {
+                    tiltRaf = requestAnimationFrame(applyTilt);
+                }
             });
-            
+
             elem.addEventListener('mouseleave', () => {
+                if (tiltRaf !== null) {
+                    cancelAnimationFrame(tiltRaf);
+                    tiltRaf = null;
+                }
                 gsap.to(elem, {
                     rotateX: 0,
                     rotateY: 0,
                     duration: 0.5,
-                    ease: 'power2.out'
+                    ease: 'power2.out',
+                    overwrite: 'auto'
                 });
             });
         });
@@ -381,31 +402,22 @@ class AdvancedAnimations {
 
         let lastScrollY = window.scrollY;
         let ticking = false;
+        // Only spawn a tween when the hide/show target actually changes;
+        // previously a fresh gsap.to was created on every rAF-throttled
+        // scroll event, even when the navbar was already in that state.
+        let navbarHidden = false;
 
         const updateNavbar = () => {
             const scrollY = window.scrollY;
+            const shouldHide = scrollY > 100 && scrollY > lastScrollY;
 
-            if (scrollY > 100) {
-                if (scrollY > lastScrollY) {
-                    // Scrolling down
-                    gsap.to(navbar, {
-                        y: -100,
-                        duration: 0.3,
-                        ease: 'power2.inOut'
-                    });
-                } else {
-                    // Scrolling up
-                    gsap.to(navbar, {
-                        y: 0,
-                        duration: 0.3,
-                        ease: 'power2.inOut'
-                    });
-                }
-            } else {
+            if (shouldHide !== navbarHidden) {
+                navbarHidden = shouldHide;
                 gsap.to(navbar, {
-                    y: 0,
+                    y: shouldHide ? -100 : 0,
                     duration: 0.3,
-                    ease: 'power2.inOut'
+                    ease: 'power2.inOut',
+                    overwrite: 'auto'
                 });
             }
 
@@ -418,7 +430,7 @@ class AdvancedAnimations {
                 window.requestAnimationFrame(updateNavbar);
                 ticking = true;
             }
-        });
+        }, { passive: true });
 
         console.log('✓ Navbar scroll behavior initialized');
     }
@@ -547,7 +559,14 @@ class ParticleSystem {
         this.ctx = this.canvas.getContext('2d');
         this.particles = [];
         this.mouse = { x: null, y: null, radius: 150 };
-        
+        this.rafId = null;
+        this.running = false;
+        this.destroyed = false;
+        this.inViewport = true;
+        this.pageVisible = !(typeof document !== 'undefined' && document.hidden);
+        this.resizeTimer = null;
+        this.observer = null;
+
         this.init();
     }
 
@@ -560,8 +579,12 @@ class ParticleSystem {
         this.canvas.width = window.innerWidth;
         this.canvas.height = window.innerHeight;
 
-        // Create particles
-        const particleCount = Math.floor((this.canvas.width * this.canvas.height) / 15000);
+        // Create particles (capped: uncapped area/15000 is ~550 particles at
+        // 4K, each costing an arc+fill every frame)
+        const particleCount = Math.min(
+            Math.floor((this.canvas.width * this.canvas.height) / 15000),
+            150
+        );
         for (let i = 0; i < particleCount; i++) {
             this.particles.push(new Particle(this.canvas, this.mouse));
         }
@@ -578,24 +601,88 @@ class ParticleSystem {
             this.mouse.y = null;
         });
 
-        // Resize listener
-        window.addEventListener('resize', () => {
-            this.canvas.width = window.innerWidth;
-            this.canvas.height = window.innerHeight;
-        });
+        // Resize listener: assigning canvas.width clears the canvas, so
+        // coalesce a resize drag (dozens of events) into one assignment
+        // after the viewport settles instead of one per event.
+        this.onResize = () => {
+            if (this.resizeTimer) clearTimeout(this.resizeTimer);
+            this.resizeTimer = setTimeout(() => {
+                this.resizeTimer = null;
+                if (this.destroyed) return;
+                this.canvas.width = window.innerWidth;
+                this.canvas.height = window.innerHeight;
+            }, 150);
+        };
+        window.addEventListener('resize', this.onResize);
 
+        // Pause the loop while the tab is hidden or the canvas is scrolled
+        // offscreen; resume automatically when visible again. Previously
+        // requestAnimationFrame was chained unconditionally forever.
+        this.onVisibilityChange = () => {
+            this.pageVisible = !document.hidden;
+            this.syncLoop();
+        };
+        document.addEventListener('visibilitychange', this.onVisibilityChange);
+        if (typeof IntersectionObserver !== 'undefined') {
+            this.observer = new IntersectionObserver((entries) => {
+                this.inViewport = entries.some((entry) => entry.isIntersecting);
+                this.syncLoop();
+            });
+            this.observer.observe(this.canvas);
+        }
+
+        this.syncLoop();
+    }
+
+    syncLoop() {
+        if (this.destroyed) return;
+        if (this.pageVisible && this.inViewport) {
+            this.startLoop();
+        } else {
+            this.stopLoop();
+        }
+    }
+
+    startLoop() {
+        if (this.running || this.destroyed) return;
+        this.running = true;
         this.animate();
     }
 
+    stopLoop() {
+        this.running = false;
+        if (this.rafId !== null) {
+            cancelAnimationFrame(this.rafId);
+            this.rafId = null;
+        }
+    }
+
+    destroy() {
+        this.destroyed = true;
+        this.stopLoop();
+        if (this.onResize) window.removeEventListener('resize', this.onResize);
+        if (this.onVisibilityChange) document.removeEventListener('visibilitychange', this.onVisibilityChange);
+        if (this.resizeTimer) {
+            clearTimeout(this.resizeTimer);
+            this.resizeTimer = null;
+        }
+        if (this.observer) {
+            this.observer.disconnect();
+            this.observer = null;
+        }
+        this.particles = [];
+    }
+
     animate() {
+        if (!this.running || this.destroyed) return;
         this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-        
+
         this.particles.forEach(particle => {
             particle.update();
             particle.draw(this.ctx);
         });
 
-        requestAnimationFrame(() => this.animate());
+        this.rafId = requestAnimationFrame(() => this.animate());
     }
 }
 
@@ -626,17 +713,19 @@ class Particle {
             this.speedY *= -1;
         }
 
-        // Mouse interaction
+        // Mouse interaction (squared-distance test first: sqrt only when
+        // actually inside the radius, and distance 0 cannot produce NaN)
         if (this.mouse.x && this.mouse.y) {
             const dx = this.mouse.x - this.x;
             const dy = this.mouse.y - this.y;
-            const distance = Math.sqrt(dx * dx + dy * dy);
+            const distanceSq = dx * dx + dy * dy;
 
-            if (distance < this.mouse.radius) {
+            if (distanceSq < this.mouse.radius * this.mouse.radius && distanceSq > 0) {
+                const distance = Math.sqrt(distanceSq);
                 const force = (this.mouse.radius - distance) / this.mouse.radius;
                 const directionX = dx / distance;
                 const directionY = dy / distance;
-                
+
                 this.x -= directionX * force * 3;
                 this.y -= directionY * force * 3;
             }

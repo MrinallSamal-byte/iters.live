@@ -62,12 +62,12 @@
         }
     }
 
-    // Track scrolling state
+    // Track scrolling state. The 150ms timer is scheduled once per scroll
+    // burst (not clear+set on every scroll event, which fires per frame).
     window.addEventListener('scroll', function() {
-        isScrolling = true;
         lastScrollPosition = window.scrollY;
-        
-        clearTimeout(scrollTimeout);
+        if (isScrolling) return;
+        isScrolling = true;
         scrollTimeout = setTimeout(function() {
             isScrolling = false;
         }, 150);
@@ -96,31 +96,54 @@
     // CRITICAL FIX 2: Enhanced Touch Detection for Mobile
     // ===================================
     
-    function enhanceTouchSupport() {
+    // Selector shared by the full-page scan and the MutationObserver's
+    // scoped scans of just-added nodes (see init()).
+    const TOUCH_CLICKABLE_SELECTOR = `
+        button,
+        a,
+        .btn,
+        .nav-link,
+        .mobile-menu-btn,
+        .hamburger-menu,
+        .feature-card,
+        .why-card,
+        .academic-card,
+        .contact-card,
+        .download-card,
+        .facility-card,
+        .creator-link,
+        .back-to-top-btn,
+        [role="button"],
+        input[type="submit"],
+        input[type="button"]
+    `;
+
+    // With no root, scans the whole document (initial load). With a root
+    // element/fragment, enhances only that subtree: the observer passes
+    // just-added nodes so continuous DOM churn no longer re-scans the
+    // entire page (and walks every already-enhanced element) each burst.
+    function enhanceTouchSupport(root) {
         if (typeof document === 'undefined' || !document.body) {
             return;
         }
 
-        // Get all clickable elements
-        const clickableElements = document.querySelectorAll(`
-            button,
-            a,
-            .btn,
-            .nav-link,
-            .mobile-menu-btn,
-            .hamburger-menu,
-            .feature-card,
-            .why-card,
-            .academic-card,
-            .contact-card,
-            .download-card,
-            .facility-card,
-            .creator-link,
-            .back-to-top-btn,
-            [role="button"],
-            input[type="submit"],
-            input[type="button"]
-        `);
+        let clickableElements;
+        if (root && root !== document) {
+            const scoped = [];
+            if (root.nodeType === 1 && typeof root.matches === 'function' && root.matches(TOUCH_CLICKABLE_SELECTOR)) {
+                scoped.push(root);
+            }
+            // A leaf element cannot contain clickables; DocumentFragments
+            // have no childElementCount but always may contain some.
+            if (typeof root.querySelectorAll === 'function'
+                && (root.nodeType !== 1 || (root.childElementCount || 0) > 0)) {
+                scoped.push(...root.querySelectorAll(TOUCH_CLICKABLE_SELECTOR));
+            }
+            clickableElements = scoped;
+        } else {
+            // Get all clickable elements
+            clickableElements = document.querySelectorAll(TOUCH_CLICKABLE_SELECTOR);
+        }
 
         clickableElements.forEach(function(element) {
             if (hasDedicatedTouchHandling(element)) return;
@@ -247,7 +270,7 @@
             element.addEventListener('touchcancel', function() {
                 this.classList.remove('touch-active');
                 isTouching = false;
-            });
+            }, { passive: true });
         });
     }
 
@@ -347,7 +370,7 @@
         const updateOrientation = function() {
             const isLandscape = window.matchMedia('(orientation: landscape)').matches;
             const isMobile = window.innerWidth <= 900;
-            
+
             if (isLandscape && isMobile) {
                 document.body.classList.add('landscape-mode');
                 // Increase touch target sizes in landscape
@@ -358,8 +381,19 @@
             }
         };
 
-        window.addEventListener('orientationchange', updateOrientation);
-        window.addEventListener('resize', updateOrientation);
+        // Resize fires continuously during a drag / mobile URL-bar show-hide;
+        // coalesce to one update per frame instead of one per event.
+        let orientationRaf = null;
+        const scheduleOrientationUpdate = function() {
+            if (orientationRaf !== null) return;
+            orientationRaf = requestAnimationFrame(function() {
+                orientationRaf = null;
+                updateOrientation();
+            });
+        };
+
+        window.addEventListener('orientationchange', scheduleOrientationUpdate);
+        window.addEventListener('resize', scheduleOrientationUpdate);
         updateOrientation();
     }
 
@@ -477,11 +511,17 @@
             }
         });
 
-        // Close on resize to desktop
+        // Close on resize to desktop (rAF-coalesced: isCompactNavMode reads
+        // getComputedStyle, and resize fires per drag frame)
+        let menuResizeRaf = null;
         window.addEventListener('resize', function() {
-            if (!isCompactNavMode(newMenuBtn) && newMenuBtn.classList.contains('active')) {
-                toggleMenu();
-            }
+            if (menuResizeRaf !== null) return;
+            menuResizeRaf = requestAnimationFrame(function() {
+                menuResizeRaf = null;
+                if (!isCompactNavMode(newMenuBtn) && newMenuBtn.classList.contains('active')) {
+                    toggleMenu();
+                }
+            });
         });
     }
 
@@ -514,12 +554,24 @@
     // CRITICAL FIX 8: Viewport Height for Mobile
     // ===================================
     function fixViewportHeight() {
-        function updateVH() {
+        function applyVH() {
             const vh = window.innerHeight * 0.01;
             document.documentElement.style.setProperty('--vh', `${vh}px`);
         }
-        
-        updateVH();
+
+        // Resize fires continuously during a drag; coalesce to one
+        // style write per frame (the delayed orientation call still
+        // goes through the same coalescing after its 100ms settle).
+        let vhRaf = null;
+        function updateVH() {
+            if (vhRaf !== null) return;
+            vhRaf = requestAnimationFrame(function() {
+                vhRaf = null;
+                applyVH();
+            });
+        }
+
+        applyVH();
         window.addEventListener('resize', updateVH, { passive: true });
         window.addEventListener('orientationchange', function() {
             setTimeout(updateVH, 100);
@@ -530,12 +582,15 @@
     // CRITICAL FIX 9: Force Repaint on Scroll Stop
     // ===================================
     function preventScrollFreeze() {
-        let scrollTimer;
-        
+        let scrollTimer = null;
+
         window.addEventListener('scroll', function() {
-            clearTimeout(scrollTimer);
-            
+            // One pending timer per scroll burst instead of clear+set on
+            // every scroll event (which fires per frame while scrolling)
+            if (scrollTimer !== null) return;
+
             scrollTimer = setTimeout(function() {
+                scrollTimer = null;
                 // Safe reflow only; do NOT toggle display which can jump scroll to top
                 void document.body.offsetHeight;
             }, 150);
@@ -565,18 +620,40 @@
             fixViewportHeight();
             preventScrollFreeze();
 
-            // Re-enhance touch on dynamic content
+            // Re-enhance touch on dynamic content. Only newly added element
+            // nodes are enhanced (scoped), and bursts with no added elements
+            // (removals, text churn) skip the scan entirely. Previously every
+            // mutation burst re-ran a full-document querySelectorAll over all
+            // clickable elements, however unrelated the change was.
             // ponytail: fixed 300ms debounce -> tune per measured mutation churn later
             let observerDebounce = null;
-            const bodyObserver = new MutationObserver(function() {
+            const pendingRoots = new Set();
+            const bodyObserver = new MutationObserver(function(mutations) {
+                mutations.forEach(function(mutation) {
+                    mutation.addedNodes.forEach(function(node) {
+                        if (node.nodeType === 1) {
+                            pendingRoots.add(node);
+                        }
+                    });
+                });
+                if (!pendingRoots.size) return;
                 if (observerDebounce) {
                     clearTimeout(observerDebounce);
                 }
                 observerDebounce = setTimeout(function() {
-                    enhanceTouchSupport();
+                    observerDebounce = null;
+                    const roots = Array.from(pendingRoots);
+                    pendingRoots.clear();
+                    roots.forEach(function(root) {
+                        // A root detached again before the debounce fired
+                        // (or nested inside an earlier root) needs no scan.
+                        if (root.isConnected) {
+                            enhanceTouchSupport(root);
+                        }
+                    });
                 }, 300);
             });
-            
+
             bodyObserver.observe(document.body, {
                 childList: true,
                 subtree: true

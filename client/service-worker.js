@@ -1,8 +1,10 @@
 // ITERasn hub service worker — offline-first caching strategies
-const CACHE_VERSION = 'v13-precache-trimmed-css-universal-profile';
+const CACHE_VERSION = 'v14-precache-postlogin-css-runtime';
 const CACHE_NAME = `iter-core-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `iter-runtime-${CACHE_VERSION}`;
+const STATIC_CACHE = `iter-static-${CACHE_VERSION}`;
 const RUNTIME_MAX_ENTRIES = 200;
+const STATIC_MAX_ENTRIES = 80;
 
 // Every path below was verified to exist under client/ and be served by Express:
 // '/', '/manifest.json', '/assets/*', '/css/*', '/js/*' all map to client/ files.
@@ -15,9 +17,10 @@ const PRECACHE_URLS = [
   '/css/site/base.css',
   '/css/site/site.css',
   '/css/site/chatbot.css',
-  '/css/site/app.css',
-  '/css/base/notification-center.css',
-  '/css/universal-profile.css',
+  // Post-login CSS (app.css, notification-center.css, universal-profile.css)
+  // is deliberately NOT precached: only dashboard/connect pages use it, those
+  // pages' HTML is never cached (user-specific, see handleNavigation), and
+  // the files runtime-cache on first use via the strategies below.
   '/js/main.js',
   '/js/landing.js',
   '/js/mobile-fixes.js',
@@ -56,7 +59,13 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   console.log('[SW] Activating service worker...');
-  const currentCaches = [CACHE_NAME, RUNTIME_CACHE];
+  const currentCaches = [CACHE_NAME, RUNTIME_CACHE, STATIC_CACHE];
+  if (self.registration && self.registration.navigationPreload) {
+    try {
+      const enabled = self.registration.navigationPreload.enable();
+      if (enabled && typeof enabled.catch === 'function') enabled.catch(() => {});
+    } catch (err) { /* preload unsupported in this engine */ }
+  }
   event.waitUntil(
     caches.keys().then((cacheNames) => {
       return Promise.all(
@@ -100,9 +109,13 @@ async function pruneCache(name, max) {
   await Promise.all(keys.slice(0, keys.length - max).map((key) => cache.delete(key)));
 }
 
-async function handleNavigation(request) {
+async function handleNavigation(request, preloadResponse) {
   try {
-    const response = await fetch(request);
+    let response = null;
+    if (preloadResponse) {
+      try { response = await preloadResponse; } catch (err) { response = null; }
+    }
+    if (!response) response = await fetch(request);
     // Dashboard pages are user-specific; never put them in a shared cache.
     // Production serves them at /r/<encoded> (legacy at /web/<session>), not
     // only /dashboard/, so those forms must be excluded too.
@@ -136,16 +149,16 @@ async function handleApiGet(request) {
   }
 }
 
-async function staleWhileRevalidate(request) {
-  // Match against the runtime cache only; caches.match() would resolve the
+async function staleWhileRevalidate(request, cacheName = RUNTIME_CACHE, maxEntries = RUNTIME_MAX_ENTRIES) {
+  // Match against the given cache only; caches.match() would resolve the
   // oldest matching cache first and serve frozen iter-core copies forever.
-  const cached = await caches.open(RUNTIME_CACHE).then((cache) => cache.match(request));
+  const cached = await caches.open(cacheName).then((cache) => cache.match(request));
 
   const network = fetch(request).then(async (response) => {
     if (response && response.ok) {
-      const cache = await caches.open(RUNTIME_CACHE);
+      const cache = await caches.open(cacheName);
       await cache.put(request, response.clone());
-      await pruneCache(RUNTIME_CACHE, RUNTIME_MAX_ENTRIES);
+      await pruneCache(cacheName, maxEntries);
     }
     return response;
   }).catch(() => null);
@@ -160,10 +173,33 @@ async function staleWhileRevalidate(request) {
   return new Response('', { status: 503, statusText: 'Offline' });
 }
 
+async function handleFont(request) {
+  // Cache-first for Google Fonts files: gstatic URLs are content-hashed and
+  // immutable, so no revalidation is needed. Held in the static cache so
+  // image/font churn cannot evict JS/CSS/HTML from the runtime cache.
+  const cache = await caches.open(STATIC_CACHE);
+  const cached = await cache.match(request);
+  if (cached) return cached;
+  try {
+    const response = await fetch(request);
+    if (response && (response.ok || response.type === 'opaque')) {
+      cache.put(request, response.clone())
+        .then(() => pruneCache(STATIC_CACHE, STATIC_MAX_ENTRIES))
+        .catch(() => {});
+    }
+    return response;
+  } catch (err) {
+    return new Response('', { status: 503, statusText: 'Offline' });
+  }
+}
+
 async function handleNetworkFirstAsset(request) {
   // Network-first for same-origin JS/CSS: a freshly deployed file must never
   // be shadowed by yesterday's cached copy alongside new HTML. The cache is
-  // only the offline fallback.
+  // only the offline fallback. Stale-while-revalidate was rejected for these:
+  // JS/CSS URLs are unversioned and CACHE_VERSION bumps are manual/irregular,
+  // while HTML is no-store — SWR would pair fresh HTML with stale JS for one
+  // visit per deploy (e.g. re-serving a just-patched script). See perf-sw.md.
   try {
     // Express serves /js and /css with 'public, max-age=3600'; a default fetch
     // would return that HTTP-cached copy for an hour, defeating network-first.
@@ -192,12 +228,19 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
 
+  // Google Fonts files (immutable hashed URLs): cache-first, static cache.
+  if (url.hostname === 'fonts.gstatic.com' && /\.(woff2?|ttf|otf|eot)$/i.test(url.pathname)) {
+    event.respondWith(handleFont(request));
+    return;
+  }
+
   // Skip cross-origin requests.
   if (url.origin !== location.origin) return;
 
-  // Navigation requests: network-first, cached match, branded offline page.
+  // Navigation requests: navigation-preload/network-first, cached match,
+  // branded offline page.
   if (request.mode === 'navigate') {
-    event.respondWith(handleNavigation(request));
+    event.respondWith(handleNavigation(request, event.preloadResponse));
     return;
   }
 
@@ -214,9 +257,10 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Other static assets (img/fonts): stale-while-revalidate.
+  // Other static assets (img/fonts): stale-while-revalidate in the static
+  // cache, capped separately so they cannot evict runtime JS/CSS/HTML.
   if (STATIC_ASSET_RE.test(url.pathname)) {
-    event.respondWith(staleWhileRevalidate(request));
+    event.respondWith(staleWhileRevalidate(request, STATIC_CACHE, STATIC_MAX_ENTRIES));
   }
 });
 

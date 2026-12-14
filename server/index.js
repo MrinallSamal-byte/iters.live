@@ -588,18 +588,60 @@ app.use('/api', apiJsonDefault);
 // Compression middleware
 app.use(compression());
 
-// Short-lived public cache headers for read-mostly public GET endpoints
+// Cache-Control for API responses, applied at send time (via the res.json /
+// res.send wrappers) so the header reflects the FINAL status. The previous
+// version set `public, max-age=60` before routing, which labelled anonymous
+// 401s from auth-required routes (/api/clubs, /api/agenda,
+// /api/events/registrations/mine), 404s matched by bare string prefixes
+// (/api/eventsXYZ) and any 500 from a listed route as publicly cacheable.
+//
+// Public caching is limited to exact GET paths whose anonymous response is
+// identical for every anonymous caller:
+//   - GET /api/events — optionalAuth; anonymous payloads strip organiser
+//     ids, signed-in viewers additionally get their registration state and
+//     are served `private, no-cache` below.
+//   - GET /api/hostel/menu and /menu/week — no auth, depends only on ?date=.
+// /api/clubs and /api/agenda are deliberately NOT in the set: both require
+// authMiddleware, so "public" only ever labelled their 401s. The same goes
+// for admin-gated lists such as /api/admin/departments. Every other API
+// response defaults to `private, no-store` unless the handler set its own
+// Cache-Control first (calendar feed, bulk export keep theirs). Responses
+// sent via res.sendFile/res.download bypass these wrappers and keep the
+// header their handler set (the download routes set `private, no-store`).
+const PUBLIC_API_GET_PATHS = new Set(['/api/events', '/api/hostel/menu', '/api/hostel/menu/week']);
+
 app.use('/api/', (req, res, next) => {
-  if (req.method === 'GET' && ['/api/events', '/api/clubs', '/api/hostel', '/api/agenda'].some(p => req.originalUrl.startsWith(p))) {
-    if (req.headers.authorization) {
-      // Personalised response (e.g. "am I registered"): a shared cache must not
-      // hand one user's copy to another.
-      res.set('Cache-Control', 'private, no-cache');
+  const rawPath = (req.originalUrl || '').split('?')[0];
+  const pathOnly = rawPath.length > 1 ? rawPath.replace(/\/+$/, '') : rawPath;
+  const isPublicCandidate = (req.method === 'GET' || req.method === 'HEAD') && PUBLIC_API_GET_PATHS.has(pathOnly);
+  const hasAuthorization = Boolean(req.headers.authorization);
+
+  function applyApiCacheHeader() {
+    if (res.headersSent || res.getHeader('Cache-Control')) return;
+    if (isPublicCandidate && res.statusCode === 200) {
+      if (hasAuthorization) {
+        // Personalised response (e.g. events "am I registered"): a shared
+        // cache must not hand one user's copy to another.
+        res.set('Cache-Control', 'private, no-cache');
+      } else {
+        res.set('Cache-Control', 'public, max-age=60');
+      }
+      res.vary('Authorization');
     } else {
-      res.set('Cache-Control', 'public, max-age=60');
+      res.set('Cache-Control', 'private, no-store');
     }
-    res.vary('Authorization');
   }
+
+  const originalJson = res.json.bind(res);
+  res.json = function apiJson(...args) {
+    applyApiCacheHeader();
+    return originalJson(...args);
+  };
+  const originalSend = res.send.bind(res);
+  res.send = function apiSend(...args) {
+    applyApiCacheHeader();
+    return originalSend(...args);
+  };
   next();
 });
 
@@ -656,10 +698,21 @@ const { getUploadsBaseDir } = require('./utils/uploads-dir.util');
 const uploadsBaseDir = getUploadsBaseDir();
 // '/uploads/avatars' is the legacy public path older profile records still store,
 // so it stays as an alias of the canonical '/static/uploads/avatars'.
+// Uploaded avatars are stored under crypto.randomUUID() filenames
+// (server/config/multer.js) and a replacement photo deletes the old file and
+// points the profile at the new URL (profile.controller.js), so the content
+// at an avatar URL never changes — cache them like fingerprinted assets
+// instead of express.static's default `public, max-age=0`, which forced a
+// revalidation round-trip for every avatar on every page.
+const avatarStaticOptions = {
+  setHeaders(res) {
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+  }
+};
 ['/static/uploads/avatars', '/uploads/avatars'].forEach((mountPath) => {
-  app.use(mountPath, express.static(path.join(uploadsBaseDir, 'avatars')));
+  app.use(mountPath, express.static(path.join(uploadsBaseDir, 'avatars'), avatarStaticOptions));
   if (IS_SERVERLESS) {
-    app.use(mountPath, express.static(path.join(__dirname, '../uploads/avatars')));
+    app.use(mountPath, express.static(path.join(__dirname, '../uploads/avatars'), avatarStaticOptions));
   }
 });
 
@@ -676,6 +729,10 @@ const assetsLimiter = rateLimit({
 function setStaticAssetCacheHeaders(res) {
   res.setHeader('Cache-Control', 'public, max-age=3600');
 }
+
+// Dev design-review screenshots under client/.hallmark must never be served
+// (also excluded from Docker/Vercel artifacts via .dockerignore/.vercelignore).
+app.use('/.hallmark', (req, res) => res.status(404).end());
 
 app.use('/css', assetsLimiter, express.static(path.join(__dirname, '../client/css'), {
   setHeaders: setStaticAssetCacheHeaders
@@ -703,7 +760,15 @@ app.get('/manifest.json', staticFileLimiter, (req, res) => {
   res.sendFile(path.join(__dirname, '../client/manifest.json'));
 });
 app.get('/service-worker.js', staticFileLimiter, (req, res) => {
-  res.sendFile(path.join(__dirname, '../client/service-worker.js'));
+  // Explicit `no-cache` (store but revalidate before use, so the ETag 304
+  // path stays cheap) instead of sendFile's default `public, max-age=0`:
+  // the service worker script itself must never be served stale by a
+  // browser or intermediary HTTP cache, or clients would run an old
+  // worker (and its stale precache) indefinitely.
+  res.sendFile(path.join(__dirname, '../client/service-worker.js'), {
+    cacheControl: false,
+    headers: { 'Cache-Control': 'no-cache' }
+  });
 });
 
 // Serve releases (APK)

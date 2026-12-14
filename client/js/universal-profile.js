@@ -117,6 +117,10 @@
                 img.remove();
                 if (placeholderEl) placeholderEl.style.display = '';
             };
+            // decoding=async only: the header avatar slot is above the
+            // fold, so loading=lazy would be wrong here; async decoding
+            // still keeps avatar decode off the critical path.
+            img.setAttribute('decoding', 'async');
             img.src = safeSrc;
             img.style.display = 'block';
             if (placeholderEl) placeholderEl.style.display = 'none';
@@ -902,7 +906,7 @@
                         <div class="profile-modal-body">
                             <div class="id-card" id="idCardContent">
                                 <div class="id-card-header">
-                                    <img src="/assets/soa-logo.png" alt="ITER Logo" class="id-card-logo" onerror="this.style.display='none'">
+                                    <img src="/assets/soa-logo.png" alt="ITER Logo" class="id-card-logo" loading="lazy" decoding="async" onerror="this.style.display='none'">
                                     <div class="id-card-college">
                                         <h4>ITERasn hub</h4>
                                         <p>Institute of Technical Education and Research</p>

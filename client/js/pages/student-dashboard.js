@@ -87,6 +87,33 @@
     }
   };
 
+  // In-flight dedupe for dashboard GETs (local fetch layer only; main.js
+  // APP.API is unchanged). Overlapping refresh paths -- the 120s
+  // auto-refresh firing while a charts refresh is still in flight, a
+  // visibilitychange catch-up racing the interval, a deadline RETRY click
+  // during its own request, or a second init -- used to issue a second
+  // identical request for every URL already pending. Identical URLs now
+  // share the one pending promise; the entry is dropped on settle, so
+  // sequential (non-overlapping) calls always fetch fresh exactly as
+  // before, and the session dataCache above still governs completed data.
+  const inFlightGets = new Map();
+  function dedupeGet(url) {
+    const existing = inFlightGets.get(url);
+    if (existing) return existing;
+    let promise;
+    try {
+      promise = Promise.resolve(APP.API.get(url));
+    } catch (err) {
+      promise = Promise.reject(err);
+    }
+    inFlightGets.set(url, promise);
+    const cleanup = () => {
+      if (inFlightGets.get(url) === promise) inFlightGets.delete(url);
+    };
+    promise.then(cleanup, cleanup);
+    return promise;
+  }
+
   document.addEventListener('DOMContentLoaded', init);
 
   async function init() {
@@ -434,7 +461,7 @@
     }
 
     try {
-      const r = await APP.API.get(`/attendance/student/${encodeURIComponent(user.id)}`);
+      const r = await dedupeGet(`/attendance/student/${encodeURIComponent(user.id)}`);
       const result = normalizeAttendance(r.data);
       dataCache.set('attendance', result);
       await offlineCachePut('attendance', r.data);
@@ -471,7 +498,7 @@
     }
 
     try {
-      const r = await APP.API.get(`/marks/student/${encodeURIComponent(user.id)}`);
+      const r = await dedupeGet(`/marks/student/${encodeURIComponent(user.id)}`);
       const result = normalizeMarks(r.data);
       dataCache.set('marks', result);
       await offlineCachePut('marks', r.data);
@@ -508,7 +535,7 @@
     if (cached) return cached;
 
     try {
-      const r = await APP.API.get('/assignments/student');
+      const r = await dedupeGet('/assignments/student');
       const result = normalizeAssignments(r.data);
       dataCache.set('assignments', result);
       return result;
@@ -533,7 +560,7 @@
     if (cached) return cached;
 
     try {
-      const r = await APP.API.get('/events');
+      const r = await dedupeGet('/events');
       const result = { count: Array.isArray(r.data) ? countUpcomingEvents(r.data) : null };
       dataCache.set('events', result);
       return result;
@@ -714,9 +741,17 @@
 
   // main.js dispatches this on window after toggling body.light-theme;
   // render*Chart destroy/recreate, so re-calling them rebakes text/grid colours.
+  // Coalesce bursts into one destroy/recreate pair: chart colours are read
+  // live from body.light-theme at render time, so a render 50ms after the
+  // first event of a burst still reflects the final theme.
+  let themeRenderTimer = null;
   window.addEventListener('app:themechange', () => {
-    if (lastAttendance) renderAttendanceChart(lastAttendance.present, lastAttendance.absent);
-    if (lastPerformance) renderPerformanceChart(lastPerformance);
+    if (themeRenderTimer) return;
+    themeRenderTimer = setTimeout(() => {
+      themeRenderTimer = null;
+      if (lastAttendance) renderAttendanceChart(lastAttendance.present, lastAttendance.absent);
+      if (lastPerformance) renderPerformanceChart(lastPerformance);
+    }, 50);
   });
 
   /**
@@ -755,7 +790,7 @@
     let serverData = null;
     let timetableFetchFailed = false;
     try {
-      const r = await APP.API.get('/soa/me');
+      const r = await dedupeGet('/soa/me');
       serverData = r?.data || null;
     } catch (_) { timetableFetchFailed = true; }
 
@@ -1144,7 +1179,7 @@
     strip.appendChild(cell);
     let canMissValues = [];
     try {
-      const r = await APP.API.get('/attendance/bunk-plan?threshold=75');
+      const r = await dedupeGet('/attendance/bunk-plan?threshold=75');
       canMissValues = (Array.isArray(r?.subjects) ? r.subjects : [])
         .map((s) => Number(s.canMiss))
         .filter((v) => Number.isFinite(v));
@@ -1164,7 +1199,7 @@
 
   async function loadNextDeadline() {
     try {
-      const r = await APP.API.get('/agenda');
+      const r = await dedupeGet('/agenda');
       deadlineFailures = 0;
       clearDeadlineRetry();
       const items = Array.isArray(r?.items) ? r.items : [];
@@ -1290,7 +1325,7 @@
     if (!container) return;
 
     try {
-      const response = await APP.API.get('/soa/status');
+      const response = await dedupeGet('/soa/status');
       const connection = response.connection || {};
       const portalEnabled = response.portalEnabled !== false;
       const hasImportedData = Boolean(connection.hasImportedData);

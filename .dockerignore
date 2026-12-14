@@ -33,3 +33,6 @@ firebase-adminsdk*.json
 *.jks
 *.key
 .envrc
+
+# Dev design-review screenshots (4.2MB, not served in prod)
+client/.hallmark

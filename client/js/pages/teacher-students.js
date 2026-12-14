@@ -84,6 +84,18 @@ class TeacherStudentsPage {
       console.error('Load students failed:', err);
       // Sample roster only in explicit prototype/demo mode. A real teacher must
       // never see invented students as if they were their own.
+      // dummy-data.js (32 KB) is fetched lazily on this demo-only path instead
+      // of a defer tag on every load; a failed fetch falls through to the
+      // error state below, exactly as a missing DummyData did before.
+      if (window.PROTOTYPE_MODE && typeof DummyData === 'undefined') {
+        await new Promise((resolve) => {
+          const script = document.createElement('script');
+          script.src = '/js/dummy-data.js';
+          script.onload = resolve;
+          script.onerror = resolve;
+          document.head.appendChild(script);
+        });
+      }
       if (window.PROTOTYPE_MODE && typeof DummyData !== 'undefined' && DummyData.getTeacherStudents) {
         const result = DummyData.getTeacherStudents({ limit: 50 });
         this.students = Array.isArray(result?.data) ? result.data : [];
