@@ -802,27 +802,49 @@ const Socket = {
     }
 };
 
-Socket.on('announcement:new', (payload) => {
-    try {
-        const data = payload || {};
-        if (window.Toast && typeof window.Toast.show === 'function') {
-            window.Toast.show({
-                type: 'info',
-                title: 'NEW ANNOUNCEMENT',
-                message: data.message || data.title || ''
-            });
-        }
+// Socket.on has no dedup/off, so re-evaluating this script (or re-calling
+// registerSocketHandlers) would stack a duplicate announcement:new listener
+// and double every toast (mirrors live-updates.js register()). Set the flag
+// only after Socket.on succeeds; clear it on throw so a failed registration
+// can be retried. The window mirror survives re-evaluation, which gets a
+// fresh module-level binding.
+let socketHandlersRegistered = Boolean(window.__mainSocketHandlersRegistered);
 
-        const notificationCenter = window.notificationCenter;
-        if (notificationCenter && typeof notificationCenter.loadNotifications === 'function') {
-            notificationCenter.loadNotifications();
-        } else {
-            window.dispatchEvent(new CustomEvent('notifications:refresh'));
-        }
+function registerSocketHandlers() {
+    if (socketHandlersRegistered) return;
+
+    try {
+        Socket.on('announcement:new', (payload) => {
+            try {
+                const data = payload || {};
+                if (window.Toast && typeof window.Toast.show === 'function') {
+                    window.Toast.show({
+                        type: 'info',
+                        title: 'NEW ANNOUNCEMENT',
+                        message: data.message || data.title || ''
+                    });
+                }
+
+                const notificationCenter = window.notificationCenter;
+                if (notificationCenter && typeof notificationCenter.loadNotifications === 'function') {
+                    notificationCenter.loadNotifications();
+                } else {
+                    window.dispatchEvent(new CustomEvent('notifications:refresh'));
+                }
+            } catch (error) {
+                console.warn('Failed to handle announcement:', error);
+            }
+        });
+        socketHandlersRegistered = true;
+        window.__mainSocketHandlersRegistered = true;
     } catch (error) {
-        console.warn('Failed to handle announcement:', error);
+        socketHandlersRegistered = false;
+        window.__mainSocketHandlersRegistered = false;
+        throw error;
     }
-});
+}
+
+registerSocketHandlers();
 
 // Theme Toggle
 function ensureThemeToggle() {

@@ -263,16 +263,44 @@ self.addEventListener('notificationclick', (event) => {
   } catch (err) { /* keep '/' */ }
 
   event.waitUntil((async () => {
+    // Fall back to opening a new window when an existing window cannot be
+    // navigated. `target` is already restricted to this origin above.
+    // `clients.openWindow` is the standard API (WindowClient has no
+    // openWindow); a client-provided one is used only if it is unavailable.
+    const openWindowFallback = async (client) => {
+      if (typeof clients.openWindow === 'function') {
+        await clients.openWindow(target);
+      } else if (client && typeof client.openWindow === 'function') {
+        await client.openWindow(target);
+      }
+    };
+
     // Focus an existing window instead of spawning a new tab per click.
     const windows = await clients.matchAll({ type: 'window', includeUncontrolled: true });
     for (const client of windows) {
-      if ('focus' in client) {
+      if (!client || !('focus' in client) || typeof client.focus !== 'function') continue;
+      try {
         await client.focus();
-        if ('navigate' in client) await client.navigate(target).catch(() => {});
+      } catch (err) {
+        continue; // window closed race — try the next window, then openWindow
+      }
+      if (typeof client.navigate !== 'function') {
+        await openWindowFallback(client);
         return;
       }
+      let navigatedClient = null;
+      try {
+        navigatedClient = await client.navigate(target);
+      } catch (err) {
+        navigatedClient = null;
+      }
+      if (navigatedClient) return;
+      // navigate() rejected or resolved to undefined (window closed race):
+      // the focused window did not move, so open the target afresh.
+      await openWindowFallback(client);
+      return;
     }
-    await clients.openWindow(target);
+    await openWindowFallback();
   })());
 });
 

@@ -120,5 +120,5 @@ Defined primarily in `client/css/style.css` with a modern overlay in `client/css
 
 - Typography: **Space Grotesk** for display/body, **IBM Plex Mono** for figures and micro-labels
 - Accent: coral `#ff5a4f` exposed as `--primary`, used sparingly over dark/off-white minimalist surfaces
-- `refined-ui.css` adds hairline borders, mono labels, and refined spacing via its own `--r-*` custom properties layered on top of the base system
-- Responsive behavior is centralized in `responsive-universal.css`; theme toggle persists light/dark preference
+- Hairline borders, mono labels, and refined spacing come from the `site/` token/base/app stylesheet system (`--r-*` custom properties layer on the base tokens)
+- Responsive behavior is centralized in `client/css/site/app.css`; theme toggle persists light/dark preference
