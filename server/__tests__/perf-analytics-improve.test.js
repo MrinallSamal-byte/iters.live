@@ -191,7 +191,10 @@ describe('perf: admin stats + analytics aggregate with fewer document reads', ()
     totalEvents: 5,
     totalAnnouncements: 5,
     avgAttendance: 66.7,
-    departments: [{ name: 'CSE', total: 12 }, { name: 'ECE', total: 6 }]
+    departments: [{ name: 'CSE', total: 12 }, { name: 'ECE', total: 6 }],
+    // Portal health (features round): seeded students carry no portal
+    // fields, so all 12 are not-connected and never synced.
+    portalHealth: { connected: 0, notConnected: 12, neverSynced: 12 }
   };
 
   describe('GET /admin/stats', () => {
@@ -200,11 +203,12 @@ describe('perf: admin stats + analytics aggregate with fewer document reads', ()
 
       expect(res.status).toBe(200);
       expect(res.body).toEqual({ success: true, data: expectedStatsData });
-      // 1 = the session-guard lookup of the admin record; every handler
-      // number is a count aggregation (0 documents). 18 queries is the
-      // trade: parallel aggregations instead of downloading users.
-      expect(firebase.__stats.documentsRead).toBe(1);
-      expect(firebase.__stats.queries).toBe(18);
+      // 1 = the session-guard lookup of the admin record; handler numbers
+      // are count aggregations (0 documents) except portalHealth, which
+      // needs student-level fields and reads the 12 students once per
+      // cache miss. 19 queries = 18 aggregations + 1 filtered students pass.
+      expect(firebase.__stats.documentsRead).toBe(13);
+      expect(firebase.__stats.queries).toBe(19);
     });
 
     test('second request within the 60s TTL is served from the analytics cache (0 reads)', async () => {
@@ -229,8 +233,8 @@ describe('perf: admin stats + analytics aggregate with fewer document reads', ()
       const res = await adminApi.get('/api/admin/stats', { token: admin });
 
       expect(res.body.data).toEqual(expectedStatsData);
-      expect(firebase.__stats.documentsRead).toBe(1);
-      expect(firebase.__stats.queries).toBe(18);
+      expect(firebase.__stats.documentsRead).toBe(13);
+      expect(firebase.__stats.queries).toBe(19);
     });
 
     test('a non-admin is still refused even though the admin response is cached', async () => {
@@ -272,7 +276,8 @@ describe('perf: admin stats + analytics aggregate with fewer document reads', ()
 
       expect(res.body.data.departments).toEqual([{ name: 'CSE', total: 12 }, { name: 'ECE', total: 6 }]);
       expect(res.body.data.total_students).toBe(13);
-      expect(firebase.__stats.documentsRead).toBe(1);
+      // 1 guard lookup + 13 students read for portalHealth.
+      expect(firebase.__stats.documentsRead).toBe(14);
     });
   });
 
