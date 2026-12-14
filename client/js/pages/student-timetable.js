@@ -27,11 +27,13 @@
 
     async function loadTimetable() {
         let serverData = null;
+        let loadFailed = false;
 
         try {
             const response = await APP.API.get('/soa/me');
             serverData = response?.data || null;
         } catch (error) {
+            loadFailed = true;
             console.error('Failed to load timetable from server:', error);
         }
 
@@ -59,7 +61,13 @@
         const model = buildTimetableModel(data);
 
         if (!model) {
-            showEmptyTimetable('No imported timetable is saved for this account yet.');
+            // A failed load with no cache/local fallback is not "not imported":
+            // say so (and skip the portal reconnect CTA, which cannot fix it).
+            if (loadFailed) {
+                showEmptyTimetable('Couldn\u2019t load your timetable right now. Please try again in a moment.', false);
+            } else {
+                showEmptyTimetable('No imported timetable is saved for this account yet.');
+            }
             return;
         }
 
@@ -71,6 +79,7 @@
         renderTimetableTable(model);
         renderTodaySchedule(model);
         updateStats(model);
+        renderInsightsLine(model);
     }
 
     function offlineCacheReady() {
@@ -213,21 +222,27 @@
 
         const currentDay = istDayName();
         const currentDayIndex = findDayIndex(model.headers, currentDay);
+        // Row-oriented tables carry the day in the first column, not a header,
+        // so today is a row there. (Previously nothing was highlighted.)
+        const todayRowIndex = currentDayIndex === -1
+            ? model.rows.findIndex((row) => canonicalDayName(row[0]) === currentDay)
+            : -1;
 
         table.innerHTML = `
+            <caption>Weekly class timetable</caption>
             <thead>
                 <tr>
                     ${model.headers.map((header, index) => `
-                        <th class="${index === currentDayIndex ? 'day-column' : ''}">
+                        <th scope="col"${index === currentDayIndex ? ' class="today-column" aria-current="date"' : ''}>
                             ${escapeHtml(header)}
                         </th>
                     `).join('')}
                 </tr>
             </thead>
             <tbody>
-                ${model.rows.map((row) => `
+                ${model.rows.map((row, rowIndex) => `
                     <tr>
-                        ${row.map((cell, index) => renderTableCell(cell, index === currentDayIndex)).join('')}
+                        ${row.map((cell, index) => renderTableCell(cell, index === currentDayIndex || rowIndex === todayRowIndex)).join('')}
                     </tr>
                 `).join('')}
             </tbody>
@@ -258,6 +273,7 @@
         const today = istDayName();
         if (todayDate) {
             todayDate.textContent = new Date().toLocaleDateString('en-IN', {
+                timeZone: 'Asia/Kolkata',
                 weekday: 'long',
                 day: 'numeric',
                 month: 'short',
@@ -275,7 +291,7 @@
         }
 
         const now = istMinutesOfDay();
-        const activeEntry = entries.find((entry) => entry.startTime != null && entry.endTime != null && now >= entry.startTime && now <= entry.endTime);
+        const activeEntry = entries.find((entry) => entry.startTime != null && entry.endTime != null && now >= entry.startTime && now < entry.endTime);
         const nextEntry = activeEntry ? null : entries.find((entry) => entry.startTime != null && entry.startTime > now);
         if (currentClassName) {
             currentClassName.textContent = activeEntry?.subject || nextEntry?.subject || 'No class now';
@@ -308,29 +324,98 @@
         setText('nextClassTime', nextEntry?.timeLabel || '--');
     }
 
-    function extractAllEntries(model) {
+    // Day-attached entries for window.TimetableInsights (loaded by the page;
+    // see timetable-insights.js). parseTimetableCell carries no day, so the
+    // day is taken from the header/row label here, mirroring extractAllEntries
+    // orientation rules. Slot labels become time hints so cells without their
+    // own time range still get start/end times.
+    function buildInsightEntries(model) {
         const entries = [];
-        model.headers.forEach((header, index) => {
-            if (findDayIndex(model.headers, header) !== index) {
-                return;
-            }
-
-            model.rows.forEach((row) => {
-                const entry = parseTimetableCell(row[index]);
-                if (entry) {
-                    entries.push(entry);
-                }
+        const push = (entry, day) => {
+            if (entry) entries.push(Object.assign({}, entry, { day }));
+        };
+        const dayHeaderIndexes = model.headers
+            .map((header, index) => ({ header, index }))
+            .filter(({ header, index }) => canonicalDayName(header) !== null
+                && findDayIndex(model.headers, header) === index);
+        if (dayHeaderIndexes.length) {
+            const hasLabelColumn = canonicalDayName(model.headers[0]) === null;
+            dayHeaderIndexes.forEach(({ header, index }) => {
+                model.rows.forEach((row) => {
+                    push(parseTimetableCell(row[index], hasLabelColumn ? timeRangeHint(row[0]) : undefined), header);
+                });
+            });
+            return entries;
+        }
+        model.rows.forEach((row) => {
+            const day = canonicalDayName(row[0]);
+            if (!day) return;
+            row.slice(1).forEach((cell, index) => {
+                push(parseTimetableCell(cell, timeRangeHint(model.headers[index + 1])), day);
             });
         });
+        return entries;
+    }
 
-        if (entries.length) {
-            return entries;
+    function formatMinutesClock(minutes) {
+        const safe = Math.max(0, Math.min(1440, Math.floor(minutes) || 0));
+        return `${String(Math.floor(safe / 60)).padStart(2, '0')}:${String(safe % 60).padStart(2, '0')}`;
+    }
+
+    // Additive only: guarded, textContent-rendered, and a no-op (line stays
+    // hidden) when the insights script failed to load or no entries carry
+    // usable times. `now` uses the IST helpers, not the local clock that
+    // TimetableInsights would use for a Date argument.
+    function renderInsightsLine(model) {
+        try {
+            const line = document.getElementById('timetableInsightsLine');
+            const insights = typeof window !== 'undefined' ? window.TimetableInsights : null;
+            if (!line || !insights || typeof insights.nextClass !== 'function' || typeof insights.findClashes !== 'function') {
+                return;
+            }
+            const entries = buildInsightEntries(model);
+            if (!entries.length) return;
+            const next = insights.nextClass(entries, { day: istDayName(), minutes: istMinutesOfDay() });
+            const clashes = insights.findClashes(entries);
+            const parts = [];
+            if (next) {
+                const when = next.daysAhead === 0 ? 'today'
+                    : next.daysAhead === 1 ? 'tomorrow'
+                        : `${next.day}, in ${next.daysAhead} days`;
+                parts.push(`Next class: ${next.subject || 'Unnamed class'} at ${formatMinutesClock(next.start)} (${when})`);
+            }
+            if (clashes && clashes.length) {
+                parts.push(`${clashes.length} overlapping ${clashes.length === 1 ? 'class' : 'classes'}`);
+            }
+            if (!parts.length) return;
+            line.textContent = parts.join(' \u00b7 ');
+            line.hidden = false;
+        } catch (_) {
+            // Insights must never break the timetable itself.
+        }
+    }
+
+    function extractAllEntries(model) {
+        // Column-oriented (day names as headers): count only the day columns
+        // (first occurrence of each day). Label columns (time slots, serials)
+        // and the day names themselves are not classes. The previous loop
+        // iterated every column — findDayIndex(headers, header) is the
+        // header's own index for unique headers — so day/time labels were
+        // counted and the row-oriented branch below was effectively dead.
+        const dayHeaderIndexes = model.headers
+            .map((header, index) => ({ header, index }))
+            .filter(({ header, index }) => canonicalDayName(header) !== null
+                && findDayIndex(model.headers, header) === index);
+        if (dayHeaderIndexes.length) {
+            return dayHeaderIndexes.flatMap(({ index }) => model.rows
+                .map((row) => parseTimetableCell(row[index]))
+                .filter(Boolean));
         }
 
         // Row-oriented tables (day name in the first column, as handled by
         // extractTodayEntries): count only the class cells in those rows, so
         // the day labels themselves are not counted as classes/subjects.
-        const rowOriented = model.rows.filter((row) => DAY_NAMES.some((day) => normalizeLabel(row[0]) === normalizeLabel(day)));
+        const rowOriented = model.rows.filter((row) => canonicalDayName(row[0]) !== null);
         if (rowOriented.length) {
             return rowOriented
                 .flatMap((row) => row.slice(1).map((cell) => parseTimetableCell(cell)))
@@ -345,12 +430,17 @@
     function extractTodayEntries(model, today) {
         const headerDayIndex = findDayIndex(model.headers, today);
         if (headerDayIndex !== -1) {
+            // Column-oriented rows carry the slot in column 0 (when that
+            // column is not itself a day column); pass it as the time hint
+            // so entries get times instead of timeless "Saved slot" labels.
+            const hasLabelColumn = canonicalDayName(model.headers[0]) === null;
             return model.rows
-                .map((row) => parseTimetableCell(row[headerDayIndex]))
+                .map((row) => parseTimetableCell(row[headerDayIndex], hasLabelColumn ? timeRangeHint(row[0]) : undefined))
                 .filter(Boolean);
         }
 
-        const rowForToday = model.rows.find((row) => normalizeLabel(row[0]) === normalizeLabel(today));
+        const canonicalToday = canonicalDayName(today) || today;
+        const rowForToday = model.rows.find((row) => canonicalDayName(row[0]) === canonicalToday);
         if (!rowForToday) {
             return [];
         }
@@ -367,7 +457,9 @@
             return null;
         }
 
-        const timeMatch = rawText.match(/(\d{1,2}:\d{2}\s*(?:AM|PM)?)\s*(?:to|-)\s*(\d{1,2}:\d{2}\s*(?:AM|PM)?)/i);
+        const timeRangePattern = /(\d{1,2}:\d{2}\s*(?:AM|PM)?)\s*(?:to|-)\s*(\d{1,2}:\d{2}\s*(?:AM|PM)?)/i;
+        const timeMatch = rawText.match(timeRangePattern)
+            || (labelHint ? String(labelHint).match(timeRangePattern) : null);
         const subjectCodeMatch = rawText.match(/\b[A-Z]{2,}\d{3,}[A-Z]?\b/);
         const roomMatch = rawText.match(/\b[A-Z]-\d+(?:\/[A-Z ]+)?\b|\bCLASS ROOM\b|\bLAB\b/i);
         const timeLabel = timeMatch ? `${timeMatch[1]} - ${timeMatch[2]}` : (labelHint || null);
@@ -375,6 +467,11 @@
         const endTime = timeMatch ? parseTodayTime(timeMatch[2]) : null;
         const withoutTime = timeMatch ? rawText.replace(timeMatch[0], '').trim() : rawText;
         const subject = subjectCodeMatch ? subjectCodeMatch[0] : withoutTime.slice(0, 80);
+        // A cell holding only a time range (e.g. a slot label swept up by a
+        // column count) has no class in it; don't count/show it as one.
+        if (!subject) {
+            return null;
+        }
 
         return {
             rawText,
@@ -395,6 +492,13 @@
         const minutes = Number(match[2]);
         const meridian = (match[3] || '').toUpperCase();
 
+        if (minutes > 59) return null;
+        if (meridian) {
+            if (hours < 1 || hours > 12) return null;
+        } else if (hours > 23 && !(hours === 24 && minutes === 0)) {
+            return null;
+        }
+
         if (meridian === 'PM' && hours < 12) {
             hours += 12;
         } else if (meridian === 'AM' && hours === 12) {
@@ -404,19 +508,32 @@
         return hours * 60 + minutes;
     }
 
-    function showEmptyTimetable(message) {
+    function showEmptyTimetable(message, showReconnect = true) {
+        const cta = showReconnect ? reconnectCtaHtml() : '';
         const table = document.getElementById('timetableTable');
         if (table) {
             table.innerHTML = `
+                <caption>Weekly class timetable</caption>
                 <tbody>
-                    <tr><td style="text-align:center; padding:3rem;">${escapeHtml(message)}<div>${reconnectCtaHtml()}</div></td></tr>
+                    <tr><td style="text-align:center; padding:3rem;">${escapeHtml(message)}${cta ? `<div>${cta}</div>` : ''}</td></tr>
                 </tbody>
             `;
         }
 
         const todaySchedule = document.getElementById('todaySchedule');
         if (todaySchedule) {
-            todaySchedule.innerHTML = `<div class="schedule-item"><div>${escapeHtml(message)}<br>${reconnectCtaHtml()}</div></div>`;
+            todaySchedule.innerHTML = `<div class="schedule-item"><div>${escapeHtml(message)}${cta ? `<br>${cta}` : ''}</div></div>`;
+        }
+
+        const todayDate = document.getElementById('todayDate');
+        if (todayDate) {
+            todayDate.textContent = new Date().toLocaleDateString('en-IN', {
+                timeZone: 'Asia/Kolkata',
+                weekday: 'long',
+                day: 'numeric',
+                month: 'short',
+                year: 'numeric'
+            });
         }
 
         setText('todayClasses', '--');
@@ -426,8 +543,33 @@
         setText('currentClassName', 'No class now');
     }
 
+    // Full day name for a label ('Monday', 'Mon.', '"monday"'), or null.
+    // Mirrors the abbreviation handling in timetable-insights.js; portal
+    // headers/first columns are not always spelled out in full.
+    const DAY_ABBREVIATIONS = {
+        sun: 'Sunday', mon: 'Monday', tue: 'Tuesday', tues: 'Tuesday',
+        wed: 'Wednesday', thu: 'Thursday', thur: 'Thursday', thurs: 'Thursday',
+        fri: 'Friday', sat: 'Saturday'
+    };
+
+    function canonicalDayName(value) {
+        const key = normalizeLabel(value);
+        if (!key) return null;
+        const full = DAY_NAMES.find((day) => normalizeLabel(day) === key);
+        if (full) return full;
+        return DAY_ABBREVIATIONS[key] || null;
+    }
+
     function findDayIndex(headers, dayName) {
-        return headers.findIndex((header) => normalizeLabel(header) === normalizeLabel(dayName));
+        const targetDay = canonicalDayName(dayName);
+        return headers.findIndex((header) => (targetDay
+            ? canonicalDayName(header) === targetDay
+            : normalizeLabel(header) === normalizeLabel(dayName)));
+    }
+
+    function timeRangeHint(value) {
+        const text = String(value || '').trim();
+        return /\d{1,2}:\d{2}/.test(text) ? text : undefined;
     }
 
     function normalizeLabel(value) {
@@ -448,13 +590,21 @@
     }
 
     function escapeHtml(value) {
-        return APP.sanitize ? APP.sanitize(String(value || '')) : String(value || '');
+        const text = String(value || '');
+        if (typeof APP !== 'undefined' && APP && typeof APP.sanitize === 'function') {
+            return APP.sanitize(text);
+        }
+        // Never fall back to raw text: timetable cells are portal-scraped
+        // strings interpolated into innerHTML below.
+        return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     }
 
     // The .ics feed needs the Bearer token, which a plain <a download> cannot send.
     window.downloadCalendarFile = async function downloadCalendarFile() {
         try {
-            await APP.downloadWithAuth('/api/calendar.ics', 'iterasn-timetable.ics');
+            const apiBase = String((typeof APP !== 'undefined' && APP.API_URL) || '/api').replace(/\/+$/, '');
+            await APP.downloadWithAuth(`${apiBase}/calendar.ics`, 'iterasn-timetable.ics');
         } catch (error) {
             notifyCalendar(error.message || 'Could not download the calendar file', 'error');
         }

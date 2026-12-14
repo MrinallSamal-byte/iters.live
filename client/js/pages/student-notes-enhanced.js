@@ -89,6 +89,12 @@
         },
         allNotes: [],
         filteredNotes: [],
+        usingDummyData: false,
+        _notesRequestSeq: 0,
+        _favoriteInFlight: new Set(),
+        _filterTimer: null,
+        _searchTimer: null,
+        _statsLoadFailed: false,
 
         esc(str) {
             return String(str ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -165,13 +171,30 @@
             // Search Input with debounce
             const searchInput = document.getElementById('searchInput');
             if (searchInput) {
-                let debounceTimer;
-                searchInput.addEventListener('input', (e) => {
-                    clearTimeout(debounceTimer);
-                    debounceTimer = setTimeout(() => {
-                        this.currentFilters.search = e.target.value.trim();
-                        this.filterNotes();
+                searchInput.addEventListener('input', () => {
+                    clearTimeout(this._searchTimer);
+                    this._searchTimer = setTimeout(() => {
+                        this._searchTimer = null;
+                        this.currentFilters.search = searchInput.value.trim();
+                        this.refreshNotes();
                     }, 300);
+                });
+            }
+
+            // Keyboard access to clickable Drive cards. The explicit buttons
+            // inside remain the primary controls for pointer/keyboard users;
+            // this only fires when the card itself is focused.
+            const resourcesGrid = document.getElementById('resourcesGrid');
+            if (resourcesGrid) {
+                resourcesGrid.addEventListener('keydown', (e) => {
+                    if (e.key !== 'Enter' && e.key !== ' ') return;
+                    const card = e.target && e.target.closest ? e.target.closest('.resource-card') : null;
+                    if (!card || e.target !== card) return;
+                    const noteId = card.getAttribute('data-id');
+                    if (noteId) {
+                        e.preventDefault();
+                        this.openInDrive(noteId);
+                    }
                 });
             }
 
@@ -197,8 +220,12 @@
                     const subject = e.currentTarget.dataset.subject;
                     this.filterBySubject(subject);
                     // Toggle active state
-                    document.querySelectorAll('.subject-tag').forEach(t => t.classList.remove('active'));
+                    document.querySelectorAll('.subject-tag').forEach(t => {
+                        t.classList.remove('active');
+                        t.setAttribute('aria-pressed', 'false');
+                    });
                     e.currentTarget.classList.add('active');
+                    e.currentTarget.setAttribute('aria-pressed', 'true');
                 });
             });
 
@@ -223,6 +250,13 @@
             if (examTypeGroup) examTypeGroup.style.display = show ? 'flex' : 'none';
             if (popularSubjects) popularSubjects.style.display = show ? 'block' : 'none';
             if (requestSection) requestSection.style.display = show ? 'block' : 'none';
+
+            // A hidden exam-type filter must not keep filtering PYQs.
+            if (!show) {
+                const examTypeSelect = document.getElementById('examTypeFilter');
+                if (examTypeSelect) examTypeSelect.value = '';
+                this.currentFilters.examType = '';
+            }
         },
 
         filterBySubject(subject) {
@@ -238,15 +272,17 @@
                     'oops': 'Object Oriented',
                     'se': 'Software Engineering'
                 };
+                clearTimeout(this._searchTimer);
+                this._searchTimer = null;
                 searchInput.value = subjectNames[subject] || subject;
                 this.currentFilters.search = subjectNames[subject] || subject;
-                this.filterNotes();
+                this.refreshNotes();
             }
         },
 
         async requestPaper() {
-            const subject = document.getElementById('requestSubject')?.value;
-            const year = document.getElementById('requestYear')?.value;
+            const subject = document.getElementById('requestSubject')?.value?.trim();
+            const year = document.getElementById('requestYear')?.value?.trim();
             const examType = document.getElementById('requestExamType')?.value;
 
             if (!subject || !year) {
@@ -260,7 +296,8 @@
 
             try {
                 const token = APP.Storage.get('accessToken');
-                const response = await fetch('/api/pyq/requests', {
+                const apiBase = String((typeof APP !== 'undefined' && APP.API_URL) || '/api').replace(/\/+$/, '');
+                const response = await fetch(`${apiBase}/pyq/requests`, {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
@@ -274,9 +311,10 @@
                         Toast.success('Request submitted successfully! We will try to add this paper.');
                     }
                     // Clear form
-                    document.getElementById('requestSubject').value = '';
-                    document.getElementById('requestYear').value = '';
-                    document.getElementById('requestExamType').value = '';
+                    ['requestSubject', 'requestYear', 'requestExamType'].forEach(id => {
+                        const field = document.getElementById(id);
+                        if (field) field.value = '';
+                    });
                 } else {
                     throw new Error('Request failed');
                 }
@@ -290,31 +328,79 @@
             }
         },
 
+        // Server-side filter pushdown. notes.routes GET / supports branch,
+        // semester, type and search (status is always enforced as
+        // 'approved' server-side, so the client never sends it; examType is
+        // not a server param and stays a client-side post-filter). Omitting
+        // branch preserves the server's student-branch default scoping.
+        buildNotesQuery() {
+            const params = new URLSearchParams();
+            if (this.currentFilters.branch) params.set('branch', this.currentFilters.branch);
+            if (this.currentFilters.semester) params.set('semester', this.currentFilters.semester);
+            if (this.currentFilters.type) params.set('type', this.currentFilters.type);
+            if (this.currentFilters.search) params.set('search', this.currentFilters.search);
+            return params.toString();
+        },
+
+        // Re-fetch filtered notes from the server, or filter the cached
+        // sample data locally when running on the offline fallback.
+        async refreshNotes() {
+            if (this.usingDummyData) {
+                this.filterNotes();
+                return true;
+            }
+            return this.loadNotes();
+        },
+
         async loadNotes() {
             this.showLoading();
-            
+            // Sequence guard: a slower earlier request must never overwrite
+            // results for a newer search/filter (or a reset).
+            const requestSeq = ++this._notesRequestSeq;
+            const query = this.buildNotesQuery();
+
             try {
                 const token = APP.Storage.get('accessToken');
-                const response = await fetch('/api/notes', {
+                const apiBase = String((typeof APP !== 'undefined' && APP.API_URL) || '/api').replace(/\/+$/, '');
+                const response = await fetch(`${apiBase}/notes${query ? `?${query}` : ''}`, {
                     headers: {
                         'Authorization': `Bearer ${token}`
                     }
                 });
 
+                if (requestSeq !== this._notesRequestSeq) return false;
+
                 if (response.ok) {
                     const data = await response.json();
-                    this.allNotes = data.notes || [];
-                    this.filteredNotes = [...this.allNotes];
-                    this.renderNotes();
-                } else {
-                    throw new Error('Failed to fetch notes');
+                    if (requestSeq !== this._notesRequestSeq) return false;
+                    this.usingDummyData = false;
+                    this.allNotes = Array.isArray(data?.notes) ? data.notes : [];
+                    // filterNotes applies the client-only examType rule and
+                    // honors ?type=/search already chosen while loading.
+                    this.filterNotes();
+                    if (this._statsLoadFailed) this.updateStats(this.fallbackStats());
+                    return true;
                 }
+                throw new Error('Failed to fetch notes');
             } catch (error) {
+                if (requestSeq !== this._notesRequestSeq) return false;
                 console.error('Error loading notes:', error);
+                // A failed refresh keeps the last real list on screen rather
+                // than swapping in sample data mid-session.
+                if (this.allNotes.length && !this.usingDummyData) {
+                    if (typeof Toast !== 'undefined') {
+                        Toast.error('Could not refresh notes. Showing the last loaded list.');
+                    }
+                    this.filterNotes();
+                    return false;
+                }
                 console.log('Loading dummy data as fallback...');
                 // Load dummy data for offline resilience, but tell the user this is cached sample data
-                Toast.warning('Showing cached sample data - could not reach server');
+                if (typeof Toast !== 'undefined') {
+                    Toast.warning('Showing cached sample data - could not reach server');
+                }
                 this.loadDummyData();
+                return false;
             }
         },
 
@@ -1253,9 +1339,11 @@
                     noLinkAvailable: true
                 }
             ];
-            this.filteredNotes = [...this.allNotes];
-            this.hideLoading();
-            this.renderNotes();
+            this.usingDummyData = true;
+            // Go through filterNotes so a ?type=pyqs deep link or an early
+            // search/filter is honored instead of rendering everything.
+            this.filterNotes();
+            if (this._statsLoadFailed) this.updateStats(this.fallbackStats());
             console.log('Data loaded successfully:', this.allNotes.length, 'notes (including Google Drive resources)');
         },
 
@@ -1269,21 +1357,43 @@
             this.currentFilters.branch = branchSelect ? branchSelect.value : '';
             this.currentFilters.semester = semesterSelect ? semesterSelect.value : '';
             this.currentFilters.type = typeSelect ? typeSelect.value : '';
-            this.currentFilters.examType = examTypeSelect ? examTypeSelect.value : '';
+            // Exam type only applies to PYQs; a stale hidden value must not
+            // silently drop PYQ rows when another type (or All) is chosen.
+            this.currentFilters.examType = this.currentFilters.type === 'pyqs' && examTypeSelect ? examTypeSelect.value : '';
+            if (this.currentFilters.type !== 'pyqs' && examTypeSelect) examTypeSelect.value = '';
 
             // Show loading animation
             this.showLoading();
 
-            // Animate filter application
-            setTimeout(() => {
-                this.filterNotes();
-                if (typeof Toast !== 'undefined') {
+            // Cancel any pending apply so rapid clicks cannot stack timers
+            // that fire out of order after a later reset/search.
+            clearTimeout(this._filterTimer);
+            this._filterTimer = setTimeout(async () => {
+                this._filterTimer = null;
+                if (this.usingDummyData) {
+                    this.filterNotes();
+                    if (typeof Toast !== 'undefined') {
+                        Toast.success('Filters applied successfully!');
+                    }
+                    return;
+                }
+                const refreshed = await this.loadNotes();
+                if (refreshed && typeof Toast !== 'undefined') {
                     Toast.success('Filters applied successfully!');
                 }
             }, 500);
         },
 
         resetFilters() {
+            // Cancel pending debounce/apply timers and invalidate any
+            // in-flight notes request so a late response cannot resurrect
+            // the pre-reset filters.
+            clearTimeout(this._searchTimer);
+            this._searchTimer = null;
+            clearTimeout(this._filterTimer);
+            this._filterTimer = null;
+            this._notesRequestSeq += 1;
+
             // Reset all filter controls
             const branchSelect = document.getElementById('branchFilter');
             const semesterSelect = document.getElementById('semesterFilter');
@@ -1310,11 +1420,17 @@
             };
 
             // Clear active tags
-            document.querySelectorAll('.subject-tag').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.subject-tag').forEach(t => {
+                t.classList.remove('active');
+                t.setAttribute('aria-pressed', 'false');
+            });
 
-            // Show all notes
-            this.filteredNotes = [...this.allNotes];
-            this.renderNotes();
+            // Show all notes (refetched unfiltered, or local sample data)
+            if (this.usingDummyData) {
+                this.filterNotes();
+            } else {
+                this.loadNotes();
+            }
 
             if (typeof Toast !== 'undefined') {
                 Toast.info('Filters reset');
@@ -1343,12 +1459,15 @@
                     return false;
                 }
 
-                // Search filter
+                // Search filter (matches the server fields, plus subjectCode
+                // for the local sample-data path)
                 if (this.currentFilters.search) {
                     const searchLower = this.currentFilters.search.toLowerCase();
                     const titleMatch = String(note.title || '').toLowerCase().includes(searchLower);
                     const subjectMatch = String(note.subject || '').toLowerCase().includes(searchLower);
-                    return titleMatch || subjectMatch;
+                    const descriptionMatch = String(note.description || '').toLowerCase().includes(searchLower);
+                    const subjectCodeMatch = String(note.subjectCode || '').toLowerCase().includes(searchLower);
+                    return titleMatch || subjectMatch || descriptionMatch || subjectCodeMatch;
                 }
 
                 return true;
@@ -1437,14 +1556,21 @@
                 : '';
 
             // Exam type info for PYQs
-            const examTypeInfo = (note.type === 'pyqs' && note.examType) 
-                ? `<span class="resource-meta-item">${examTypeLabels[note.examType] || this.esc(note.examType)}</span>` 
+            const examTypeInfo = (note.type === 'pyqs' && note.examType)
+                ? `<span class="resource-meta-item">${Object.prototype.hasOwnProperty.call(examTypeLabels, note.examType) ? examTypeLabels[note.examType] : this.esc(note.examType)}</span>`
                 : '';
 
             // Drive path info
             const drivePathInfo = note.isGoogleDrive && note.drivePath
                 ? `<span class="resource-meta-item drive-path">${this.esc(note.drivePath)}</span>`
                 : '';
+
+            // Favorite toggle (server: POST /api/notes/:id/favorite, with
+            // is_favorited carried on each enriched note). While a toggle
+            // for this note is in flight the button renders disabled so a
+            // re-render mid-request cannot resurrect a clickable control.
+            const favoritePending = Boolean(this._favoriteInFlight && this._favoriteInFlight.has(String(note.id)));
+            const favoriteButton = `<button class="btn btn-secondary btn-favorite"${favoritePending ? ' disabled data-favorite-pending="true"' : ''} aria-pressed="${note.is_favorited ? 'true' : 'false'}" aria-label="${this.esc(note.title)}: ${note.is_favorited ? 'Remove from' : 'Save to'} favorites" onclick="NotesManager.toggleFavorite('${this.jsId(note.id)}')">${note.is_favorited ? 'Saved' : 'Save'}</button>`;
 
             // Action buttons - different for Google Drive files and unavailable links
             let actionButtons;
@@ -1455,7 +1581,8 @@
                         <button class="btn btn-secondary" disabled>
                             Link Coming Soon
                         </button>
-                    </div>`;
+                    </div>
+                    ${favoriteButton}`;
             } else if (note.isGoogleDrive) {
                 // Primary action - Open in Drive (using root link)
                 const rootLink = note.links?.root;
@@ -1489,7 +1616,8 @@
                     ${quickAccessButtons ? `<div class="quick-access-container">${quickAccessButtons}</div>` : ''}
                     <button class="btn btn-secondary btn-browse-semester" onclick="NotesManager.openDriveFolder(${Number(note.semester) || 0})">
                         Open Semester ${this.esc(note.semester)} Folder
-                    </button>`;
+                    </button>
+                    ${favoriteButton}`;
             } else {
                 actionButtons = `
                     <div class="${actionRowClass}">
@@ -1499,18 +1627,19 @@
                         <button class="btn btn-secondary" onclick="NotesManager.viewNote('${this.jsId(note.id)}')">
                             Preview
                         </button>
-                    </div>`;
+                    </div>
+                    ${favoriteButton}`;
             }
 
             return `
-                <div class="resource-card ${note.isGoogleDrive ? 'drive-resource' : ''} ${note.noLinkAvailable ? 'no-link' : ''}" data-id="${this.esc(note.id)}" ${note.isGoogleDrive && !note.noLinkAvailable ? `onclick="NotesManager.openInDrive('${this.jsId(note.id)}')"` : ''}>
+                <div class="resource-card ${note.isGoogleDrive ? 'drive-resource' : ''} ${note.noLinkAvailable ? 'no-link' : ''}" data-id="${this.esc(note.id)}" ${note.isGoogleDrive && !note.noLinkAvailable ? `tabindex="0" onclick="NotesManager.openInDrive('${this.jsId(note.id)}')"` : ''}>
                     <div class="resource-header">
                         <div class="resource-icon-shell">
-                            <div class="resource-icon">${typeIcons[note.type] || ''}</div>
+                            <div class="resource-icon">${Object.prototype.hasOwnProperty.call(typeIcons, note.type) ? typeIcons[note.type] : ''}</div>
                         </div>
                         <div class="resource-badge-row">
                             ${subjectCodeBadge}
-                            <div class="resource-badge">${typeLabels[note.type] || 'Resource'}</div>
+                            <div class="resource-badge">${Object.prototype.hasOwnProperty.call(typeLabels, note.type) ? typeLabels[note.type] : 'Resource'}</div>
                             ${driveBadge}
                             ${solutionBadge}
                             ${noLinkBadge}
@@ -1530,7 +1659,7 @@
                         ${examTypeInfo}
                         ${drivePathInfo}
                         <span class="resource-meta-item">
-                            ${this.esc(note.file_type)} - ${this.esc(note.file_size)}
+                            ${this.esc([note.file_type, note.file_size].filter(v => v !== undefined && v !== null && String(v) !== '').join(' - '))}
                         </span>
                         <span class="resource-meta-item">
                             ${this.formatDownloads(note.downloads)} downloads
@@ -1543,6 +1672,16 @@
             `;
         },
 
+        // Drive links come from note data: only ever open https Drive URLs.
+        isSafeDriveUrl(url) {
+            try {
+                const parsed = new URL(String(url || ''));
+                return parsed.protocol === 'https:' && (parsed.hostname === 'drive.google.com' || parsed.hostname === 'www.drive.google.com');
+            } catch (_) {
+                return false;
+            }
+        },
+
         // Open file directly in Google Drive using subject-specific folder
         openInDrive(noteId) {
             const note = this.findNote(noteId);
@@ -1550,7 +1689,7 @@
 
             // Check if note has no link available (use links.root)
             const rootLink = note.links?.root;
-            if (note.noLinkAvailable || !rootLink) {
+            if (note.noLinkAvailable || !this.isSafeDriveUrl(rootLink)) {
                 if (typeof Toast !== 'undefined') {
                     Toast.warning(`No Google Drive link available for "${note.title}"`);
                 }
@@ -1563,7 +1702,8 @@
             }
 
             // Use the note's root drive link
-            window.open(rootLink, '_blank');
+            const openedDrive = window.open(rootLink, '_blank');
+            if (openedDrive) openedDrive.opener = null;
 
             // Add to recent downloads
             this.addToRecentDownloads(note);
@@ -1581,7 +1721,7 @@
             }
 
             const typeUrl = note.links.types[typeKey];
-            if (!typeUrl) {
+            if (!this.isSafeDriveUrl(typeUrl)) {
                 if (typeof Toast !== 'undefined') {
                     Toast.warning(`No link available for this resource type`);
                 }
@@ -1597,7 +1737,8 @@
             }
 
             // Open the specific type link
-            window.open(typeUrl, '_blank');
+            const openedTypeLink = window.open(typeUrl, '_blank');
+            if (openedTypeLink) openedTypeLink.opener = null;
 
             // Add to recent downloads
             this.addToRecentDownloads(note);
@@ -1636,10 +1777,14 @@
         },
 
         formatDownloads(count) {
-            if (count >= 1000) {
-                return (count / 1000).toFixed(1) + 'K';
+            // Coerce before interpolating into innerHTML: a non-numeric
+            // downloads value must never be rendered verbatim.
+            const n = Number(count);
+            if (!Number.isFinite(n) || n <= 0) return '0';
+            if (n >= 1000) {
+                return (n / 1000).toFixed(1) + 'K';
             }
-            return count;
+            return String(Math.floor(n));
         },
 
         showLoading() {
@@ -1669,43 +1814,168 @@
             const note = this.findNote(noteId);
             if (!note) return;
 
+            // Normalized fallback filename from file_type (e.g. 'PDF' or
+            // '.pdf' -> '.pdf'); never a trailing dot when file_type is
+            // empty, and never path separators from the title.
+            const baseName = String(note.title || 'note').replace(/[\\/:*?"<>|]/g, '').trim() || 'note';
+            const ext = String(note.file_type || '').toLowerCase().replace(/^\.+/, '').replace(/[^a-z0-9]/g, '');
+            const fallbackName = ext && !baseName.toLowerCase().endsWith(`.${ext}`)
+                ? `${baseName}.${ext}`
+                : baseName;
+
             try {
                 if (typeof Toast !== 'undefined') {
                     Toast.info(`Downloading ${note.title}...`);
                 }
 
-                const token = APP.Storage.get('accessToken');
-                const response = await fetch(`/api/notes/${encodeURIComponent(noteId)}/download`, {
-                    headers: {
-                        'Authorization': `Bearer ${token}`
-                    }
-                });
+                const apiBase = String((typeof APP !== 'undefined' && APP.API_URL) || '/api').replace(/\/+$/, '');
+                const downloadUrl = `${apiBase}/notes/${encodeURIComponent(noteId)}/download`;
 
-                if (response.ok) {
+                // Prefer the shared auth-intercepted helper from main.js:
+                // it sends the Bearer token, surfaces 401s to the global
+                // session-expiry handler, takes the filename from the
+                // server's Content-Disposition, and defers URL revocation.
+                if (typeof APP !== 'undefined' && APP && typeof APP.downloadWithAuth === 'function') {
+                    await APP.downloadWithAuth(downloadUrl, fallbackName);
+                } else {
+                    const token = APP.Storage.get('accessToken');
+                    const response = await fetch(downloadUrl, {
+                        headers: {
+                            'Authorization': `Bearer ${token}`
+                        }
+                    });
+
+                    if (!response.ok) {
+                        throw new Error('Download failed');
+                    }
+
+                    let fileName = fallbackName;
+                    try {
+                        const disposition = response.headers && typeof response.headers.get === 'function'
+                            ? response.headers.get('content-disposition')
+                            : null;
+                        const utf8 = disposition && /filename\*=UTF-8''([^;]+)/i.exec(disposition);
+                        const plain = disposition && /filename="?([^";]+)"?/i.exec(disposition);
+                        if (utf8) {
+                            try { fileName = decodeURIComponent(utf8[1]); } catch (_) { /* keep fallback */ }
+                        } else if (plain) {
+                            fileName = plain[1];
+                        }
+                    } catch (_) { /* keep the normalized fallback name */ }
+
                     const blob = await response.blob();
                     const url = window.URL.createObjectURL(blob);
                     const a = document.createElement('a');
                     a.href = url;
-                    a.download = note.title + '.' + String(note.file_type || '').toLowerCase();
+                    a.download = fileName;
                     document.body.appendChild(a);
                     a.click();
-                    document.body.removeChild(a);
-                    window.URL.revokeObjectURL(url);
-
-                    if (typeof Toast !== 'undefined') {
-                        Toast.success('Download started successfully!');
-                    }
-
-                    // Update recent downloads
-                    this.addToRecentDownloads(note);
-                } else {
-                    throw new Error('Download failed');
+                    a.remove();
+                    // Immediate revocation can cancel the download in some
+                    // browsers; defer it like the shared helper does.
+                    setTimeout(() => window.URL.revokeObjectURL(url), 1000);
                 }
+
+                if (typeof Toast !== 'undefined') {
+                    Toast.success('Download started successfully!');
+                }
+
+                // Update recent downloads
+                this.addToRecentDownloads(note);
             } catch (error) {
                 console.error('Download error:', error);
                 if (typeof Toast !== 'undefined') {
                     Toast.error('Failed to download file. Please try again.');
                 }
+            }
+        },
+
+        updateSavedCount(delta) {
+            const el = document.getElementById('savedNotes');
+            if (!el) return;
+            const current = Number(el.textContent);
+            if (Number.isFinite(current)) {
+                el.textContent = String(Math.max(0, current + delta));
+            }
+        },
+
+        async toggleFavorite(noteId) {
+            const note = this.findNote(noteId);
+            if (!note) return;
+
+            // Per-note in-flight guard: a second click while the POST is
+            // pending would toggle the favorite on and then straight off
+            // again. The Set is authoritative (it also covers re-renders
+            // and programmatic calls); disabling/flagging the button in
+            // the DOM covers pointer and keyboard activation.
+            const favoriteKey = String(noteId);
+            if (!this._favoriteInFlight) this._favoriteInFlight = new Set();
+            if (this._favoriteInFlight.has(favoriteKey)) return;
+            this._favoriteInFlight.add(favoriteKey);
+            const setFavoriteBusy = (busy) => {
+                if (typeof document === 'undefined') return;
+                document.querySelectorAll('.resource-card').forEach(card => {
+                    if (card.getAttribute('data-id') !== favoriteKey) return;
+                    const btn = card.querySelector('.btn-favorite');
+                    if (!btn) return;
+                    btn.disabled = busy;
+                    if (busy) {
+                        btn.dataset.favoritePending = 'true';
+                    } else {
+                        delete btn.dataset.favoritePending;
+                    }
+                });
+            };
+            setFavoriteBusy(true);
+
+            try {
+                // Sample-data notes have no server record to favorite; toggle
+                // them locally so the control still responds honestly offline.
+                if (this.usingDummyData) {
+                    note.is_favorited = !note.is_favorited;
+                    this.updateSavedCount(note.is_favorited ? 1 : -1);
+                    this.renderNotes();
+                    if (typeof Toast !== 'undefined') {
+                        Toast.info(note.is_favorited ? 'Saved to favorites' : 'Removed from favorites');
+                    }
+                    return;
+                }
+
+                const token = APP.Storage.get('accessToken');
+                const apiBase = String((typeof APP !== 'undefined' && APP.API_URL) || '/api').replace(/\/+$/, '');
+                const response = await fetch(`${apiBase}/notes/${encodeURIComponent(noteId)}/favorite`, {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+
+                if (!response.ok) {
+                    throw new Error('Favorite update failed');
+                }
+
+                const data = await response.json().catch(() => null);
+                const next = data && typeof data.is_favorited === 'boolean' ? data.is_favorited : !note.is_favorited;
+                if (next !== note.is_favorited) {
+                    this.updateSavedCount(next ? 1 : -1);
+                }
+                note.is_favorited = next;
+                this.renderNotes();
+                if (typeof Toast !== 'undefined') {
+                    Toast.success(next ? 'Added to favorites' : 'Removed from favorites');
+                }
+            } catch (error) {
+                console.error('Favorite error:', error);
+                if (typeof Toast !== 'undefined') {
+                    Toast.error('Could not update favorites. Please try again.');
+                }
+            } finally {
+                // renderNotes() above replaced the button with a fresh,
+                // enabled one; setFavoriteBusy(false) re-queries the DOM,
+                // so it clears the flag on that fresh button on success
+                // and re-enables the original button on failure.
+                this._favoriteInFlight.delete(favoriteKey);
+                setFavoriteBusy(false);
             }
         },
 
@@ -1724,7 +1994,8 @@
 
             try {
                 const token = APP.Storage.get('accessToken');
-                const response = await fetch(`/api/notes/${encodeURIComponent(noteId)}/view`, {
+                const apiBase = String((typeof APP !== 'undefined' && APP.API_URL) || '/api').replace(/\/+$/, '');
+                const response = await fetch(`${apiBase}/notes/${encodeURIComponent(noteId)}/view`, {
                     headers: {
                         'Authorization': `Bearer ${token}`
                     }
@@ -1757,8 +2028,10 @@
                 recent = [];
             }
             
+            if (!Array.isArray(recent)) recent = [];
+
             // Add to beginning, remove if already exists
-            recent = recent.filter(r => r.id !== note.id);
+            recent = recent.filter(r => r && String(r.id) !== String(note.id));
             recent.unshift({
                 ...note,
                 downloadedAt: new Date().toISOString()
@@ -1767,7 +2040,11 @@
             // Keep only last 10
             recent = recent.slice(0, 10);
             
-            localStorage.setItem('recentDownloads', JSON.stringify(recent));
+            try {
+                localStorage.setItem('recentDownloads', JSON.stringify(recent));
+            } catch (e) {
+                console.warn('Could not save recentDownloads:', e);
+            }
             this.loadRecentDownloads();
         },
 
@@ -1804,10 +2081,25 @@
             `).join('');
         },
 
+        fallbackStats() {
+            let downloadedNotes = 12;
+            try {
+                const recent = JSON.parse(localStorage.getItem('recentDownloads') || '[]');
+                if (Array.isArray(recent)) downloadedNotes = recent.length;
+            } catch (_) { /* keep the sample default */ }
+            return {
+                totalNotes: this.allNotes.length,
+                downloadedNotes,
+                savedNotes: this.allNotes.filter(n => n.is_favorited).length,
+                totalSubjects: new Set(this.allNotes.map(n => n.subject).filter(Boolean)).size
+            };
+        },
+
         async loadStats() {
             try {
                 const token = APP.Storage.get('accessToken');
-                const response = await fetch('/api/notes/stats', {
+                const apiBase = String((typeof APP !== 'undefined' && APP.API_URL) || '/api').replace(/\/+$/, '');
+                const response = await fetch(`${apiBase}/notes/stats`, {
                     headers: {
                         'Authorization': `Bearer ${token}`
                     }
@@ -1815,24 +2107,32 @@
 
                 if (response.ok) {
                     const stats = await response.json();
+                    this._statsLoadFailed = false;
                     this.updateStats(stats);
                 } else {
                     // Offline fallback stats - flag it visibly so sample numbers aren't mistaken for live data
-                    Toast.warning('Showing cached sample data - could not reach server');
-                    this.updateStats({
-                        totalNotes: this.allNotes.length,
-                        downloadedNotes: 12,
-                        savedNotes: 8,
-                        totalSubjects: new Set(this.allNotes.map(n => n.subject)).size
-                    });
+                    this._statsLoadFailed = true;
+                    if (typeof Toast !== 'undefined') {
+                        Toast.warning('Showing cached sample data - could not reach server');
+                    }
+                    this.updateStats(this.fallbackStats());
                 }
             } catch (error) {
                 console.error('Error loading stats:', error);
-                Toast.warning('Showing cached sample data - could not reach server');
+                this._statsLoadFailed = true;
+                if (typeof Toast !== 'undefined') {
+                    Toast.warning('Showing cached sample data - could not reach server');
+                }
+                this.updateStats(this.fallbackStats());
             }
         },
 
         updateStats(stats) {
+            const safe = stats || {};
+            const toCount = (value) => {
+                const n = Number(value);
+                return Number.isFinite(n) ? n : 0;
+            };
             const elements = {
                 totalNotes: document.getElementById('totalNotes'),
                 downloadedNotes: document.getElementById('downloadedNotes'),
@@ -1840,14 +2140,15 @@
                 totalSubjects: document.getElementById('totalSubjects')
             };
 
-            if (elements.totalNotes) elements.totalNotes.textContent = stats.totalNotes || 0;
-            if (elements.downloadedNotes) elements.downloadedNotes.textContent = stats.downloadedNotes || 0;
-            if (elements.savedNotes) elements.savedNotes.textContent = stats.savedNotes || 0;
-            if (elements.totalSubjects) elements.totalSubjects.textContent = stats.totalSubjects || 0;
+            if (elements.totalNotes) elements.totalNotes.textContent = toCount(safe.totalNotes);
+            if (elements.downloadedNotes) elements.downloadedNotes.textContent = toCount(safe.downloadedNotes);
+            if (elements.savedNotes) elements.savedNotes.textContent = toCount(safe.savedNotes);
+            if (elements.totalSubjects) elements.totalSubjects.textContent = toCount(safe.totalSubjects);
         },
 
         formatDate(dateString) {
             const date = new Date(dateString);
+            if (Number.isNaN(date.getTime())) return '';
             const now = new Date();
             const diffMs = now - date;
             const diffMins = Math.floor(diffMs / 60000);

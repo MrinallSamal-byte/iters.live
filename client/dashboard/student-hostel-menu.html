@@ -85,23 +85,8 @@
             <div class="hero-content-inline">
                 <div>
                     <h1 class="page-title">Hostel Menu</h1>
-                    <p class="page-subtitle">View daily meal schedules for your hostel block</p>
+                    <p class="page-subtitle">View the daily hostel meal schedule</p>
                 </div>
-            </div>
-        </section>
-
-        <!-- Block Selection -->
-        <section class="dashboard-section glass-card hover-lift scroll-reveal">
-            <div class="section-header-formal">
-                <h2 class="section-title-formal">
-                    Select Hostel Block
-                </h2>
-            </div>
-            <div class="block-tabs">
-                <button class="block-tab active" data-block="A">Block A</button>
-                <button class="block-tab" data-block="B">Block B</button>
-                <button class="block-tab" data-block="C">Block C</button>
-                <button class="block-tab" data-block="D">Block D</button>
             </div>
         </section>
 
@@ -113,21 +98,21 @@
                 </h2>
             </div>
             <div class="date-selector">
-                <button class="date-nav-btn" id="prevDay">&laquo; Previous</button>
+                <button type="button" class="date-nav-btn" id="prevDay">&laquo; Previous</button>
                 <input type="date" id="menuDate" class="date-input" aria-label="Menu date" />
-                <button class="date-nav-btn" id="nextDay">Next</button>
+                <button type="button" class="date-nav-btn" id="nextDay">Next</button>
             </div>
         </section>
 
         <!-- Menu Display -->
         <section class="dashboard-section glass-card hover-lift scroll-reveal" id="menuSection">
             <div class="section-header-formal">
-                <h2 class="section-title-formal">
+                <h2 class="section-title-formal" id="menuHeading">
                     Today’s Menu
                 </h2>
                 <span class="section-badge" id="menuDateBadge">Loading…</span>
             </div>
-            <div class="menu-container" id="menuContainer">
+            <div class="menu-container" id="menuContainer" aria-live="polite">
                 <!-- Menu will be loaded here -->
                 <div class="empty-state">
                     <div class="loading-text">Loading menu…</div>
@@ -135,7 +120,8 @@
             </div>
             <div class="empty-state" id="noMenuMessage" style="display: none;">
                 <div class="empty-state-label">No Menu Published</div>
-                <p>No hostel menu has been published for <span id="selectedBlock">Block A</span> on <span id="selectedDate"></span> yet. Please check back later.</p>
+                <p>No hostel menu has been published on <span id="selectedDate"></span> yet. Please check back later.</p>
+                <button type="button" class="menu-retry-btn" id="menuRetryBtn" hidden>Retry</button>
             </div>
         </section>
 
@@ -143,7 +129,7 @@
         <section class="dashboard-section glass-card hover-lift scroll-reveal">
             <div class="info-item">
                 <div class="info-content">
-                    <h4>Important Information</h4>
+                    <h2>Important Information</h2>
                     <ul>
                         <li>Menu may vary based on availability of ingredients</li>
                         <li>Special dietary requirements can be requested at the mess office</li>
@@ -155,7 +141,7 @@
     </main>
 
     <!-- Theme Toggle -->
-    <button class="theme-toggle" id="themeToggle" title="Toggle theme">
+    <button type="button" class="theme-toggle" id="themeToggle" title="Toggle theme" aria-label="Toggle dark and light theme">
         <span class="theme-icon" aria-hidden="true"></span>
     </button>
 
@@ -187,39 +173,6 @@
             color: var(--r-text-3);
         }
 
-        .block-tabs {
-            display: flex;
-            gap: var(--space-sm);
-            flex-wrap: wrap;
-            margin-top: var(--space-lg);
-        }
-
-        .block-tab {
-            padding: 0.7rem 1.6rem;
-            background: transparent;
-            border: 1px solid var(--r-line-strong);
-            border-radius: 2px;
-            color: var(--r-text-2);
-            font-family: var(--font-body);
-            font-size: 0.68rem;
-            font-weight: 500;
-            text-transform: none;
-            letter-spacing: normal;
-            cursor: pointer;
-            transition: border-color 160ms ease, color 160ms ease, background 160ms ease;
-        }
-
-        .block-tab:hover {
-            border-color: var(--r-accent);
-            color: var(--r-text);
-        }
-
-        .block-tab.active {
-            background: var(--r-accent);
-            border-color: var(--r-accent);
-            color: var(--color-accent-ink);
-        }
-
         .date-selector {
             display: flex;
             align-items: center;
@@ -246,7 +199,13 @@
             border-color: var(--r-accent);
         }
 
+        .date-input:focus-visible {
+            outline: 2px solid var(--color-focus);
+            outline-offset: 2px;
+        }
+
         .date-nav-btn {
+            min-height: 44px;
             padding: 0.85rem 1.4rem;
             border-radius: 2px;
             background: transparent;
@@ -330,7 +289,7 @@
             border-radius: 0;
         }
 
-        .info-content h4 {
+        .info-content h2 {
             color: var(--r-text);
             margin-bottom: var(--space-sm);
             font-family: var(--font-body);
@@ -380,6 +339,30 @@
             margin-top: var(--space-sm);
         }
 
+        .menu-retry-btn {
+            min-height: 44px;
+            margin-top: var(--space-md);
+            padding: 0.85rem 1.4rem;
+            border-radius: 2px;
+            background: transparent;
+            border: 1px solid var(--r-line-strong);
+            color: var(--r-text-2);
+            font-family: var(--font-body);
+            font-size: 0.66rem;
+            font-weight: 500;
+            cursor: pointer;
+            transition: border-color 160ms ease, color 160ms ease;
+        }
+
+        .menu-retry-btn[hidden] {
+            display: none;
+        }
+
+        .menu-retry-btn:hover {
+            border-color: var(--r-accent);
+            color: var(--color-accent-text);
+        }
+
         @media (max-width: 768px) {
             .date-selector {
                 flex-direction: column;
@@ -410,14 +393,6 @@
             overflow-wrap: anywhere;
         }
 
-        /* Filter/tab bars: keep comfortable spacing on mid screens */
-        @media (max-width: 1024px) {
-            .block-tab {
-                padding: 0.7rem 1.2rem;
-                min-height: 44px;
-            }
-        }
-
         @media (max-width: 768px) {
             .hero-content-inline {
                 gap: var(--space-sm);
@@ -440,16 +415,6 @@
                 min-height: 44px;
             }
 
-            .block-tabs {
-                display: grid;
-                grid-template-columns: repeat(2, minmax(0, 1fr));
-                gap: 0.6rem;
-            }
-
-            .block-tab {
-                width: 100%;
-            }
-
             .meal-card {
                 padding: 1.15rem;
                 margin-bottom: 1.15rem;
@@ -465,22 +430,6 @@
         }
 
         @media (max-width: 560px) {
-            /* Day/block tab strip scrolls horizontally instead of overflowing */
-            .block-tabs {
-                display: flex;
-                flex-wrap: nowrap;
-                overflow-x: auto;
-                -webkit-overflow-scrolling: touch;
-                scrollbar-width: thin;
-                padding-bottom: 0.4rem;
-            }
-
-            .block-tab {
-                flex: 0 0 auto;
-                white-space: nowrap;
-                min-height: 44px;
-            }
-
             /* Meal rows stack cleanly */
             .meal-item {
                 padding: var(--space-sm) 0;

@@ -27,6 +27,27 @@
         else console.log(`[${type}] ${message}`);
     }
 
+    const inrFormatter = new Intl.NumberFormat('en-IN', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+    });
+
+    // Amounts can arrive as numeric strings (legacy records). Only numbers
+    // and numeric strings are amounts: booleans/objects/null/'' are not, and
+    // must not collapse to a fake ₹0.00. Commas/₹ in a string are stripped
+    // so "1,00,000" parses instead of becoming NaN.
+    function parseAmount(value) {
+        if (typeof value !== 'number' && typeof value !== 'string') return NaN;
+        if (typeof value === 'string' && value.trim() === '') return NaN;
+        const normalized = typeof value === 'string' ? value.replace(/[₹,\s]/g, '') : value;
+        return Number(normalized);
+    }
+
+    function formatAmount(value) {
+        const amount = parseAmount(value);
+        return Number.isFinite(amount) ? inrFormatter.format(amount) : '—';
+    }
+
     document.addEventListener('DOMContentLoaded', init);
 
     async function init() {
@@ -53,9 +74,18 @@
             
             if (response.success) {
                 const stats = response.data;
-                setText('totalPaid', `₹ ${Number(stats.totalPaid || 0).toFixed(2)}`);
-                setText('totalPayments', stats.totalPayments);
-                setText('pendingPayments', stats.pendingPayments);
+                // A success payload with missing/non-numeric fields is not a
+                // genuine zero: fail into the catch below (which shows '—')
+                // instead of rendering ₹0.00 / "undefined" counts.
+                const totalPaid = stats ? parseAmount(stats.totalPaid) : NaN;
+                const totalPayments = stats ? Number(stats.totalPayments) : NaN;
+                const pendingPayments = stats ? Number(stats.pendingPayments) : NaN;
+                if (!Number.isFinite(totalPaid) || !Number.isFinite(totalPayments) || !Number.isFinite(pendingPayments)) {
+                    throw new Error('Malformed payment stats response');
+                }
+                setText('totalPaid', `₹ ${formatAmount(totalPaid)}`);
+                setText('totalPayments', String(totalPayments));
+                setText('pendingPayments', String(pendingPayments));
             } else {
                 throw new Error(response.error || 'Failed to load payment stats');
             }
@@ -66,6 +96,55 @@
             setText('totalPayments', '—');
             setText('pendingPayments', '—');
         }
+    }
+
+    // The server paginates GET /payments (default limit 20, max 100) and
+    // returns { total, page, limit, totalPages }. Fetch every page so the
+    // list, counts and client-side filters cover all payments — not just
+    // the first page. Any failed page fails the whole load (error state)
+    // rather than silently showing a truncated list as complete.
+    async function fetchAllPayments() {
+        const pageSize = 100;
+        const payments = [];
+        const seen = new Set();
+        let page = 1;
+        let totalPages = 1;
+
+        while (page <= totalPages) {
+            const response = await APP.API.get(`/payments?page=${page}&limit=${pageSize}`);
+            if (!response.success) {
+                throw new Error(response.error || 'Failed to load payments');
+            }
+            if (response.data == null) {
+                // No rows on this page; pagination metadata below still applies.
+            } else if (!Array.isArray(response.data)) {
+                throw new Error('Malformed payment history response');
+            } else {
+                response.data.forEach((payment) => {
+                    const key = payment && (payment.id || payment.paymentId)
+                        ? String(payment.id || payment.paymentId)
+                        : null;
+                    // Pages are fetched back-to-back; de-dupe by payment key
+                    // in case a concurrent insert shifts a row across pages.
+                    if (key) {
+                        if (seen.has(key)) return;
+                        seen.add(key);
+                    }
+                    payments.push(payment);
+                });
+            }
+            const pagination = response.pagination || {};
+            const declaredTotalPages = Number(pagination.totalPages);
+            const derivedTotalPages = Number.isFinite(Number(pagination.total))
+                ? Math.ceil(Number(pagination.total) / pageSize)
+                : NaN;
+            totalPages = Number.isFinite(declaredTotalPages) && declaredTotalPages > 0
+                ? Math.floor(declaredTotalPages)
+                : (Number.isFinite(derivedTotalPages) && derivedTotalPages > 0 ? derivedTotalPages : page);
+            page += 1;
+        }
+
+        return payments;
     }
 
     async function loadPaymentHistory() {
@@ -79,31 +158,28 @@
             if (emptyState) emptyState.style.display = 'none';
             if (table) table.style.display = 'none';
 
-            const response = await APP.API.get('/payments');
+            // !success (HTTP 200) and thrown HTTP errors both land in catch.
+            allPayments = await fetchAllPayments();
 
-            if (response.success) {
-                allPayments = response.data || [];
-
-                if (allPayments.length === 0) {
-                    // Show empty state
-                    if (loadingState) loadingState.style.display = 'none';
-                    if (emptyState) {
-                        const label = emptyState.querySelector('.empty-state-label');
-                        if (label) label.textContent = 'No Payments Recorded';
-                        const hint = emptyState.querySelector('.empty-state-hint');
-                        if (hint) hint.textContent = 'You haven’t made any payments yet.';
-                        const cta = emptyState.querySelector('a.btn');
-                        if (cta) cta.style.display = '';
-                        emptyState.style.display = 'block';
-                    }
-                } else {
-                    // Show table with data
-                    renderPaymentsTable(allPayments);
-                    if (loadingState) loadingState.style.display = 'none';
-                    if (table) table.style.display = 'table';
+            if (allPayments.length === 0) {
+                // Show empty state
+                if (loadingState) loadingState.style.display = 'none';
+                if (emptyState) {
+                    const label = emptyState.querySelector('.empty-state-label');
+                    if (label) label.textContent = 'No Payments Recorded';
+                    const hint = emptyState.querySelector('.empty-state-hint');
+                    if (hint) hint.textContent = 'You haven’t made any payments yet.';
+                    const cta = emptyState.querySelector('a.btn');
+                    if (cta) cta.style.display = '';
+                    emptyState.style.display = 'block';
                 }
             } else {
-                throw new Error(response.error || 'Failed to load payments');
+                // Show table with data, honouring any filter chosen while
+                // loading was in flight (applyFilters renders allPayments
+                // when no filter is set).
+                applyFilters();
+                if (loadingState) loadingState.style.display = 'none';
+                if (table) table.style.display = 'table';
             }
         } catch (error) {
             console.error('Failed to load payment history:', error);
@@ -131,42 +207,63 @@
 
         payments.forEach(payment => {
             const row = document.createElement('tr');
-            
-            // Format date
-            const date = new Date(payment.paymentDate);
-            const dateStr = date.toLocaleDateString('en-IN', {
+            const pay = payment || {};
+
+            // Format date; an unparseable date renders '—', not "Invalid Date".
+            const date = new Date(pay.paymentDate);
+            const hasValidDate = !Number.isNaN(date.getTime());
+            const dateStr = hasValidDate ? date.toLocaleDateString('en-IN', {
                 day: '2-digit',
                 month: 'short',
                 year: 'numeric'
-            });
-            const timeStr = date.toLocaleTimeString('en-IN', {
+            }) : '—';
+            const timeStr = hasValidDate ? date.toLocaleTimeString('en-IN', {
                 hour: '2-digit',
                 minute: '2-digit'
-            });
+            }) : '';
 
-            // Status badge class
-            const statusClass = esc(`status-${payment.status}`);
+            // Status badge class: whitelist known statuses only, so a status
+            // value can never inject extra classes into the class attribute.
+            const knownStatuses = ['completed', 'pending', 'failed', 'refunded'];
+            const statusClass = knownStatuses.includes(pay.status) ? `status-${pay.status}` : '';
 
-            row.innerHTML = `
-                <td><strong>${esc(payment.paymentId)}</strong></td>
-                <td>
-                    <div>${esc(dateStr)}</div>
-                    <small style="color: var(--text-secondary);">${esc(timeStr)}</small>
-                </td>
-                <td>${esc(payment.category)}</td>
-                <td>${esc(payment.semester)}</td>
-                <td><strong>₹ ${Number(payment.amount || 0).toFixed(2)}</strong></td>
-                <td><span class="status-badge ${statusClass}">${esc(payment.status)}</span></td>
-                <td>
-                    <div class="action-buttons">
-                        <button class="btn-small btn-view" data-payment-id="${esc(payment.id)}">
+            // Doc id is the lookup key for details/receipt; paymentId is the
+            // same value on records created server-side and is the fallback
+            // if a record arrives without `id`. Without either, the buttons
+            // are disabled instead of dead.
+            const paymentKey = pay.id || pay.paymentId ? String(pay.id || pay.paymentId) : '';
+            const paymentLabel = esc(pay.paymentId || paymentKey);
+            const actionsHtml = paymentKey
+                ? `<div class="action-buttons">
+                        <button type="button" class="btn-small btn-view" data-payment-id="${esc(paymentKey)}" aria-label="View payment ${paymentLabel}">
                             View
                         </button>
-                        <button class="btn-small btn-download" data-payment-id="${esc(payment.id)}">
+                        <button type="button" class="btn-small btn-download" data-payment-id="${esc(paymentKey)}" aria-label="Download receipt for payment ${paymentLabel}">
                             Receipt
                         </button>
-                    </div>
+                    </div>`
+                : `<div class="action-buttons">
+                        <button type="button" class="btn-small btn-view" disabled aria-label="View payment unavailable">
+                            View
+                        </button>
+                        <button type="button" class="btn-small btn-download" disabled aria-label="Download receipt unavailable">
+                            Receipt
+                        </button>
+                    </div>`;
+
+            row.innerHTML = `
+                <td data-label="Payment ID"><strong>${esc(pay.paymentId)}</strong></td>
+                <td data-label="Date">
+                    <span class="payment-datetime">
+                        <span>${esc(dateStr)}</span>
+                        <small style="color: var(--text-secondary);">${esc(timeStr)}</small>
+                    </span>
                 </td>
+                <td data-label="Category">${esc(pay.category)}</td>
+                <td data-label="Semester">${esc(pay.semester)}</td>
+                <td data-label="Amount"><strong>₹ ${formatAmount(pay.amount)}</strong></td>
+                <td data-label="Status"><span class="status-badge${statusClass ? ` ${statusClass}` : ''}">${esc(pay.status)}</span></td>
+                <td data-label="Actions">${actionsHtml}</td>
             `;
 
             tbody.appendChild(row);
@@ -180,11 +277,11 @@
         let filtered = allPayments;
 
         if (statusFilter) {
-            filtered = filtered.filter(p => p.status === statusFilter);
+            filtered = filtered.filter(p => p && p.status === statusFilter);
         }
 
         if (categoryFilter) {
-            filtered = filtered.filter(p => p.category === categoryFilter);
+            filtered = filtered.filter(p => p && p.category === categoryFilter);
         }
 
         renderPaymentsTable(filtered);
@@ -222,42 +319,50 @@
     }
 
     function viewPayment(paymentId) {
+        if (!paymentId) {
+            notify('Payment details unavailable', 'error');
+            return;
+        }
+        // Deep-link shape: the details page reads the `id` query param
+        // (LinkEncoding preserves it in production) and uses it as the
+        // GET /payments/:paymentId lookup key.
         APP.navigateToDashboard(`/dashboard/student-payment-details.html?id=${encodeURIComponent(paymentId)}`);
     }
 
     async function downloadReceipt(paymentId) {
+        if (!paymentId) {
+            notify('Receipt unavailable', 'error');
+            return;
+        }
         try {
             notify('Downloading receipt...', 'info');
-            
-            // Get the access token
+
             const accessToken = APP.Storage.get('accessToken');
-            
-            // Create a download link
-            const url = `/api/payments/${encodeURIComponent(paymentId)}/receipt`;
-            
-            // Download using fetch
+            // APP.API_URL is '/api' in production but the split-dev API
+            // origin on localhost; a bare '/api/...' fetch would hit the
+            // static dev server there instead of the API.
+            const apiBase = String(APP.API_URL || '/api').replace(/\/+$/, '');
+            const url = `${apiBase}/payments/${encodeURIComponent(paymentId)}/receipt`;
+
             const response = await fetch(url, {
-                headers: {
-                    'Authorization': `Bearer ${accessToken}`
-                }
+                headers: accessToken ? { 'Authorization': `Bearer ${accessToken}` } : {}
             });
 
             if (!response.ok) {
                 throw new Error('Failed to download receipt');
             }
 
-            // Get the blob
             const blob = await response.blob();
-            
-            // Create download link
             const downloadUrl = window.URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = downloadUrl;
-            a.download = `receipt-${paymentId}.pdf`;
+            const safeId = String(paymentId).replace(/[^a-zA-Z0-9_-]/g, '') || 'payment';
+            a.download = `receipt-${safeId}.pdf`;
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);
-            window.URL.revokeObjectURL(downloadUrl);
+            // Revoke after the click has had time to start the download.
+            setTimeout(() => window.URL.revokeObjectURL(downloadUrl), 1000);
 
             notify('Receipt downloaded successfully', 'success');
         } catch (error) {
@@ -269,23 +374,18 @@
     // Use event delegation for button clicks instead of inline handlers
     document.addEventListener('click', function(e) {
         const target = e.target;
-        
-        // Handle view payment button
-        if (target.classList.contains('btn-view') || target.closest('.btn-view')) {
-            const btn = target.classList.contains('btn-view') ? target : target.closest('.btn-view');
-            const paymentId = btn.getAttribute('data-payment-id');
-            if (paymentId) {
-                viewPayment(paymentId);
-            }
+        if (!target || typeof target.closest !== 'function') return;
+
+        const viewBtn = target.closest('.btn-view');
+        if (viewBtn) {
+            const paymentId = viewBtn.getAttribute('data-payment-id');
+            if (paymentId) viewPayment(paymentId);
         }
-        
-        // Handle download receipt button
-        if (target.classList.contains('btn-download') || target.closest('.btn-download')) {
-            const btn = target.classList.contains('btn-download') ? target : target.closest('.btn-download');
-            const paymentId = btn.getAttribute('data-payment-id');
-            if (paymentId) {
-                downloadReceipt(paymentId);
-            }
+
+        const downloadBtn = target.closest('.btn-download');
+        if (downloadBtn) {
+            const paymentId = downloadBtn.getAttribute('data-payment-id');
+            if (paymentId) downloadReceipt(paymentId);
         }
     });
 

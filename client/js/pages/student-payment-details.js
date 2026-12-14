@@ -17,6 +17,8 @@
 
     const user = APP.Storage.get('user') || {};
     let currentPayment = null;
+    let currentPaymentId = null;
+    const KNOWN_STATUSES = ['completed', 'pending', 'failed', 'refunded'];
 
     function esc(str) {
         return String(str ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -56,22 +58,25 @@
     document.addEventListener('DOMContentLoaded', init);
 
     async function init() {
+        // Listeners first so the error-state Retry button works on a failed load.
+        setupEventListeners();
+
         // Get payment ID from URL (decoded /r/ query merged with location.search)
         const urlParams = getMergedUrlParams();
-        const paymentId = urlParams.get('id');
+        currentPaymentId = urlParams.get('id');
 
-        if (!paymentId) {
-            showError('Payment ID not provided');
+        if (!currentPaymentId) {
+            showError('Payment ID not provided', 'missing-id');
             return;
         }
 
-        await loadPaymentDetails(paymentId);
-        setupEventListeners();
+        await loadPaymentDetails(currentPaymentId);
     }
 
     function setupEventListeners() {
         const downloadBtn = document.getElementById('downloadReceipt');
         const printBtn = document.getElementById('printReceipt');
+        const retryBtn = document.getElementById('retryPaymentLoad');
 
         if (downloadBtn) {
             downloadBtn.addEventListener('click', downloadReceipt);
@@ -79,6 +84,12 @@
 
         if (printBtn) {
             printBtn.addEventListener('click', printReceipt);
+        }
+
+        if (retryBtn) {
+            retryBtn.addEventListener('click', () => {
+                if (currentPaymentId) loadPaymentDetails(currentPaymentId);
+            });
         }
     }
 
@@ -107,8 +118,38 @@
             }
         } catch (error) {
             console.error('Failed to load payment details:', error);
-            showError(error.message || 'Failed to load payment details');
+            // APP.API attaches the HTTP status to thrown errors: 404 is a
+            // genuinely missing payment, 403 is someone else's payment, and
+            // anything else (5xx, network) is a transient load failure that
+            // is worth a Retry. The server never returns 200 + success:false
+            // for this route, so a status-less error lands in load-error.
+            const status = error && error.status;
+            if (status === 404) {
+                showError(error.message || 'Payment not found', 'not-found');
+            } else if (status === 403) {
+                showError('You do not have access to this payment.', 'forbidden');
+            } else if (status === 401) {
+                showError('Your session has expired. Please sign in again.', 'load-error', false);
+            } else {
+                showError(error.message || 'Failed to load payment details', 'load-error');
+            }
         }
+    }
+
+    function normalizedStatus(payment) {
+        return String((payment && payment.status) || '').trim().toLowerCase();
+    }
+
+    function formatPaymentDateTime(value) {
+        const date = new Date(value);
+        if (!value || Number.isNaN(date.getTime())) return '--';
+        return date.toLocaleDateString('en-IN', {
+            day: '2-digit',
+            month: 'long',
+            year: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit'
+        });
     }
 
     function renderPaymentDetails(payment) {
@@ -116,49 +157,51 @@
         const statusIcon = document.getElementById('statusIcon');
         const statusTitle = document.getElementById('statusTitle');
         const statusSubtitle = document.getElementById('statusSubtitle');
+        const status = normalizedStatus(payment);
+        const isKnown = KNOWN_STATUSES.includes(status);
 
-        if (payment.status === 'completed') {
-            statusIcon.textContent = '✓';
-            statusIcon.style.background = 'rgba(34, 197, 94, 0.1)';
-            statusTitle.textContent = 'Payment Successful';
-            statusSubtitle.textContent = 'Your payment has been processed successfully';
-        } else if (payment.status === 'pending') {
-            statusIcon.textContent = '';
-            statusIcon.style.background = 'rgba(234, 179, 8, 0.1)';
-            statusTitle.textContent = 'Payment Pending';
-            statusSubtitle.textContent = 'Your payment is being processed';
-        } else if (payment.status === 'failed') {
-            statusIcon.textContent = '✗';
-            statusIcon.style.background = 'rgba(239, 68, 68, 0.1)';
-            statusTitle.textContent = 'Payment Failed';
-            statusSubtitle.textContent = 'There was an issue processing your payment';
-        } else if (payment.status === 'refunded') {
-            statusIcon.textContent = '';
-            statusIcon.style.background = 'rgba(168, 85, 247, 0.1)';
-            statusTitle.textContent = 'Payment Refunded';
-            statusSubtitle.textContent = 'This payment has been refunded';
+        // The tint comes from a themed CSS class, not an inline background:
+        // inline rgba() would bypass the light/dark token values.
+        if (statusIcon) {
+            statusIcon.className = `status-icon${isKnown ? ` status-icon-${status}` : ''}`;
+        }
+        if (status === 'completed') {
+            if (statusIcon) statusIcon.textContent = '✓';
+            if (statusTitle) statusTitle.textContent = 'Payment Successful';
+            if (statusSubtitle) statusSubtitle.textContent = 'Your payment has been processed successfully';
+        } else if (status === 'pending') {
+            if (statusIcon) statusIcon.textContent = '…';
+            if (statusTitle) statusTitle.textContent = 'Payment Pending';
+            if (statusSubtitle) statusSubtitle.textContent = 'Your payment is being processed';
+        } else if (status === 'failed') {
+            if (statusIcon) statusIcon.textContent = '✗';
+            if (statusTitle) statusTitle.textContent = 'Payment Failed';
+            if (statusSubtitle) statusSubtitle.textContent = 'There was an issue processing your payment';
+        } else if (status === 'refunded') {
+            if (statusIcon) statusIcon.textContent = '';
+            if (statusTitle) statusTitle.textContent = 'Payment Refunded';
+            if (statusSubtitle) statusSubtitle.textContent = 'This payment has been refunded';
+        } else {
+            // Unknown/missing status must not keep the static
+            // "Payment Successful" placeholder from the HTML.
+            if (statusIcon) statusIcon.textContent = '!';
+            if (statusTitle) statusTitle.textContent = 'Payment Details';
+            if (statusSubtitle) statusSubtitle.textContent = 'Here is the information for this payment';
         }
 
         // Payment Information
         setText('paymentId', payment.paymentId);
         setText('transactionId', payment.transactionId);
-        
-        // Format date
-        const date = new Date(payment.paymentDate);
-        const dateStr = date.toLocaleDateString('en-IN', {
-            day: '2-digit',
-            month: 'long',
-            year: 'numeric',
-            hour: '2-digit',
-            minute: '2-digit'
-        });
-        setText('paymentDate', dateStr);
 
-        // Status with badge
+        setText('paymentDate', formatPaymentDateTime(payment.paymentDate));
+
+        // Status with badge. The class is only ever a known status, so a
+        // stored status with spaces/markup cannot inject arbitrary classes;
+        // the (textContent-set) label shows the normalized value.
         const statusEl = document.getElementById('paymentStatus');
         if (statusEl) {
-            statusEl.textContent = payment.status;
-            statusEl.className = `status-badge status-${payment.status}`;
+            statusEl.textContent = status || '--';
+            statusEl.className = `status-badge${isKnown ? ` status-${status}` : ''}`;
         }
 
         // Student Information
@@ -171,64 +214,109 @@
         setText('category', payment.category);
         setText('paymentMethod', payment.paymentMethod);
         setText('description', payment.description || 'N/A');
-        setText('amount', `₹ ${Number(payment.amount || 0).toFixed(2)}`);
+        // A pending/failed/refunded figure is not money paid (the server
+        // PDF labels it "Amount" too); only completed payments say Paid.
+        setText('amountLabel', status === 'completed' ? 'Amount Paid' : 'Amount');
+        setText('amount', `₹ ${(Number(payment.amount) || 0).toFixed(2)}`);
+        // The actions download/print exactly what the server PDF contains,
+        // so their labels follow the same completed-vs-acknowledgement split.
+        const dlBtn = document.getElementById('downloadReceipt');
+        if (dlBtn) dlBtn.textContent = status === 'completed' ? 'Download Receipt' : 'Download Acknowledgement';
+        const prBtn = document.getElementById('printReceipt');
+        if (prBtn) prBtn.textContent = status === 'completed' ? 'Print Receipt' : 'Print Acknowledgement';
     }
 
-    function showError(message) {
+    // kind: 'not-found' | 'forbidden' | 'missing-id' | 'load-error'.
+    // Retry only helps a transient load failure; a missing/forbidden
+    // payment will still be missing/forbidden on a second attempt.
+    function showError(message, kind, showRetry) {
         const loadingState = document.getElementById('loadingState');
         const errorState = document.getElementById('errorState');
         const errorMessage = document.getElementById('errorMessage');
+        const errorTitle = document.getElementById('errorTitle');
+        const retryBtn = document.getElementById('retryPaymentLoad');
 
+        const titles = {
+            'not-found': 'Payment Not Found',
+            'forbidden': 'Access Denied',
+            'missing-id': 'No Payment Selected',
+            'load-error': 'Couldn’t Load Payment Details'
+        };
+        if (errorTitle) errorTitle.textContent = titles[kind] || titles['load-error'];
         if (loadingState) loadingState.style.display = 'none';
         if (errorState) errorState.style.display = 'block';
         if (errorMessage) errorMessage.textContent = message;
+        if (retryBtn) {
+            const retry = showRetry !== undefined ? showRetry : kind === 'load-error';
+            retryBtn.style.display = retry ? '' : 'none';
+        }
     }
 
     function setText(id, text) {
         const el = document.getElementById(id);
-        if (el) el.textContent = text;
+        // textContent = undefined renders the literal string "undefined";
+        // missing API/user fields should show the placeholder instead.
+        if (el) el.textContent = (text === undefined || text === null || text === '') ? '--' : text;
     }
 
     async function downloadReceipt() {
         if (!currentPayment) return;
 
+        // getRecord injects the doc `id` (== paymentId); fall back to the
+        // stored paymentId so a record without one cannot 404 as "undefined".
+        const receiptId = currentPayment.id || currentPayment.paymentId;
+        if (!receiptId) {
+            notify('Failed to download receipt', 'error');
+            return;
+        }
+
         try {
             notify('Downloading receipt...', 'info');
 
-            // Get the access token
+            // Get the access token (omit the header entirely when absent,
+            // mirroring downloadWithAuth in main.js, instead of "Bearer null")
             const accessToken = APP.Storage.get('accessToken');
 
-            // Create a download link
-            const url = `/api/payments/${encodeURIComponent(currentPayment.id)}/receipt`;
+            const apiBase = String((typeof APP !== 'undefined' && APP.API_URL) || '/api').replace(/\/+$/, '');
+            const url = `${apiBase}/payments/${encodeURIComponent(receiptId)}/receipt`;
 
-            // Download using fetch
             const response = await fetch(url, {
-                headers: {
-                    'Authorization': `Bearer ${accessToken}`
-                }
+                headers: accessToken ? { 'Authorization': `Bearer ${accessToken}` } : {}
             });
 
             if (!response.ok) {
-                throw new Error('Failed to download receipt');
+                // Surface the server's 403/404 instead of one generic failure.
+                let message = 'Failed to download receipt';
+                try {
+                    const data = await response.json();
+                    if (response.status === 403) message = 'You do not have access to this receipt';
+                    else if (response.status === 404) message = 'Receipt not found';
+                    else message = (data && (data.error || data.message)) || message;
+                } catch (_) { /* non-JSON error body: keep the generic message */ }
+                throw new Error(message);
             }
 
             // Get the blob
             const blob = await response.blob();
 
-            // Create download link
+            // Create download link. The filename is sanitised the same way
+            // the server sanitises its Content-Disposition filename.
+            const safeName = String(currentPayment.paymentId || receiptId).replace(/[^a-zA-Z0-9_-]/g, '') || 'payment';
             const downloadUrl = window.URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = downloadUrl;
-            a.download = `receipt-${currentPayment.paymentId}.pdf`;
+            a.download = `receipt-${safeName}.pdf`;
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);
-            window.URL.revokeObjectURL(downloadUrl);
+            // Revoking synchronously can cancel the download in some
+            // browsers; defer it like downloadWithAuth in main.js does.
+            setTimeout(() => window.URL.revokeObjectURL(downloadUrl), 1000);
 
             notify('Receipt downloaded successfully', 'success');
         } catch (error) {
             console.error('Download receipt error:', error);
-            notify('Failed to download receipt', 'error');
+            notify(error.message || 'Failed to download receipt', 'error');
         }
     }
 
@@ -243,15 +331,23 @@
         }
 
         const date = new Date(currentPayment.paymentDate);
-        const dateStr = date.toLocaleDateString('en-IN', {
+        const hasValidDate = Boolean(currentPayment.paymentDate) && !Number.isNaN(date.getTime());
+        const dateStr = hasValidDate ? date.toLocaleDateString('en-IN', {
             day: '2-digit',
             month: 'long',
             year: 'numeric'
-        });
-        const timeStr = date.toLocaleTimeString('en-IN', {
+        }) : '--';
+        const timeStr = hasValidDate ? date.toLocaleTimeString('en-IN', {
             hour: '2-digit',
             minute: '2-digit'
-        });
+        }) : '--';
+
+        // Mirror the server PDF: only a completed payment is a receipt;
+        // anything else is an acknowledgement of what was declared, and
+        // its figure is an amount, not money paid.
+        const isCompleted = normalizedStatus(currentPayment) === 'completed';
+        const receiptHeading = isCompleted ? 'Payment Receipt' : 'Payment Acknowledgement (pending confirmation)';
+        const amountLabel = isCompleted ? 'Amount Paid' : 'Amount';
 
         printWindow.document.write(`
             <!DOCTYPE html>
@@ -333,7 +429,7 @@
             <body>
                 <div class="header">
                     <h1>ITER COLLEGE</h1>
-                    <h2>Payment Receipt</h2>
+                    <h2>${esc(receiptHeading)}</h2>
                 </div>
 
                 <div class="section">
@@ -348,11 +444,11 @@
                     </div>
                     <div class="detail-row">
                         <label>Date:</label>
-                        <span>${dateStr}</span>
+                        <span>${esc(dateStr)}</span>
                     </div>
                     <div class="detail-row">
                         <label>Time:</label>
-                        <span>${timeStr}</span>
+                        <span>${esc(timeStr)}</span>
                     </div>
                 </div>
 
@@ -392,13 +488,13 @@
                     </div>
                     <div class="detail-row">
                         <label>Status:</label>
-                        <span style="text-transform: uppercase;">${esc(currentPayment.status)}</span>
+                        <span style="text-transform: uppercase;">${esc(normalizedStatus(currentPayment) || '--')}</span>
                     </div>
                 </div>
 
                 <div class="amount-box">
-                    <div class="label">Amount Paid</div>
-                    <div class="value">₹ ${Number(currentPayment.amount || 0).toFixed(2)}</div>
+                    <div class="label">${esc(amountLabel)}</div>
+                    <div class="value">₹ ${(Number(currentPayment.amount) || 0).toFixed(2)}</div>
                 </div>
 
                 <div class="footer">

@@ -630,9 +630,18 @@
 
         <section class="soa-meta-grid" id="soaMetaGrid"></section>
 
-        <section class="soa-loading" id="soaLoadingState">
+        <section class="soa-loading" id="soaLoadingState" role="status">
             <h2>Loading SOA data</h2>
             <p>Fetching your saved import status and imported student data.</p>
+        </section>
+
+        <section class="soa-empty" id="soaErrorState" role="alert" style="display: none;">
+            <h2>Could not load SOA data</h2>
+            <p id="soaErrorMessage">Something went wrong while loading your saved SOA data. Please try again.</p>
+            <div class="soa-empty-actions">
+                <button type="button" class="soa-btn" id="soaRetryBtn">Retry</button>
+                <a class="soa-btn-secondary" href="/connect-portal.html">Connect SOA Portal</a>
+            </div>
         </section>
 
         <section class="soa-empty" id="soaEmptyState" style="display: none;">
@@ -645,12 +654,12 @@
         </section>
 
         <section class="soa-tab-shell" id="soaContentShell" style="display: none;">
-            <div class="soa-tab-list" id="soaTabList"></div>
+            <div class="soa-tab-list" id="soaTabList" role="tablist" aria-label="SOA data sections"></div>
             <div class="soa-panel-stack" id="soaTabPanels"></div>
         </section>
     </main>
 
-    <button class="theme-toggle" id="themeToggle" title="Toggle theme">
+    <button class="theme-toggle" id="themeToggle" title="Toggle theme" aria-label="Toggle theme">
         <span class="theme-icon" aria-hidden="true"></span>
     </button>
 

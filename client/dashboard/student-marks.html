@@ -120,7 +120,7 @@
                 <span class="section-badge">Semester-wise Analysis</span>
             </div>
             <div class="chart-wrapper">
-                <canvas id="performanceChart" height="100"></canvas>
+                <canvas id="performanceChart" height="100" role="img" aria-label="Performance trend chart. SGPA by semester.">Performance trend chart: SGPA by semester, shown in the Semester History section below.</canvas>
             </div>
         </section>
 
@@ -132,17 +132,17 @@
                 </h2>
                 <span class="section-badge">Latest Results</span>
             </div>
-            <div class="table-responsive">
+            <div class="table-responsive" tabindex="0" aria-label="Current semester marks table. Scroll horizontally to view all columns.">
                 <table class="data-table modern-table">
                     <thead>
                         <tr>
-                            <th>Subject Code</th>
-                            <th>Subject Name</th>
-                            <th>Internal</th>
-                            <th>External</th>
-                            <th>Total</th>
-                            <th>Grade</th>
-                            <th>Credits</th>
+                            <th scope="col">Subject Code</th>
+                            <th scope="col">Subject Name</th>
+                            <th scope="col">Internal</th>
+                            <th scope="col">External</th>
+                            <th scope="col">Total</th>
+                            <th scope="col">Grade</th>
+                            <th scope="col">Credits</th>
                         </tr>
                     </thead>
                     <tbody id="marksTableBody">
@@ -163,7 +163,7 @@
                 </h2>
                 </div>
                 <div class="chart-wrapper" style="max-width: 400px; margin: 0 auto;">
-                    <canvas id="gradeDistChart" height="250"></canvas>
+                    <canvas id="gradeDistChart" height="250" role="img" aria-label="Grade distribution chart.">Grade distribution chart, shown in the Current Semester Marks table above.</canvas>
                 </div>
             </section>
 
@@ -231,12 +231,12 @@
                 <input type="number" id="targetCgpaInput" class="projection-input" step="0.1" min="0" max="10" inputmode="decimal" placeholder="8.5" />
                 <button type="submit" id="projectButton" class="projection-btn">Project</button>
             </form>
-            <div id="projectionResult" class="projection-result"></div>
+            <div id="projectionResult" class="projection-result" role="status" aria-live="polite"></div>
         </section>
     </main>
 
     <!-- Theme Toggle -->
-    <button class="theme-toggle" id="themeToggle" title="Toggle theme">
+    <button class="theme-toggle" id="themeToggle" title="Toggle theme" aria-label="Toggle theme">
         <span class="theme-icon" aria-hidden="true"></span>
     </button>
 
@@ -576,6 +576,17 @@
 
         .chart-wrapper canvas {
             max-width: 100%;
+        }
+
+        /* Marks table scrolls inside its wrapper on narrow screens instead
+           of squeezing seven columns (global th is nowrap). */
+        .table-responsive {
+            min-width: 0;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        .table-responsive table {
+            min-width: 620px;
         }
 
         .semester-timeline {

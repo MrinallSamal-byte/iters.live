@@ -125,7 +125,7 @@
                 </h2>
                 <div class="timetable-controls">
                     <button class="btn btn-sm btn-primary" onclick="downloadTimetable()">
-                        Download PDF
+                        Download snapshot
                     </button>
                     <button class="btn btn-sm btn-outline" onclick="downloadCalendarFile()">
                         Calendar (.ics)
@@ -136,19 +136,21 @@
                     <!-- ponytail: duplicate third export control (.ics ADD TO CALENDAR link) collapsed -->
                 </div>
             </div>
-            <div class="timetable-wrapper">
+            <p class="timetable-insights-line" id="timetableInsightsLine" hidden></p>
+            <div class="timetable-wrapper" tabindex="0" role="region" aria-label="Weekly timetable. Scroll horizontally to see all time slots.">
                 <table class="timetable-table" id="timetableTable">
+                    <caption>Weekly class timetable</caption>
                     <thead>
                         <tr>
-                            <th class="day-column">Day</th>
-                            <th>09:00-10:00</th>
-                            <th>10:00-11:00</th>
-                            <th>11:00-12:00</th>
-                            <th>12:00-13:00</th>
-                            <th class="break-column">13:00-14:00<br><small>Lunch</small></th>
-                            <th>14:00-15:00</th>
-                            <th>15:00-16:00</th>
-                            <th>16:00-17:00</th>
+                            <th scope="col" class="day-column">Day</th>
+                            <th scope="col">09:00-10:00</th>
+                            <th scope="col">10:00-11:00</th>
+                            <th scope="col">11:00-12:00</th>
+                            <th scope="col">12:00-13:00</th>
+                            <th scope="col" class="break-column">13:00-14:00<br><small>Lunch</small></th>
+                            <th scope="col">14:00-15:00</th>
+                            <th scope="col">15:00-16:00</th>
+                            <th scope="col">16:00-17:00</th>
                         </tr>
                     </thead>
                     <tbody id="timetableBody">
@@ -173,7 +175,7 @@
     </main>
 
     <!-- Theme Toggle -->
-    <button class="theme-toggle" id="themeToggle" title="Toggle theme">
+    <button class="theme-toggle" id="themeToggle" title="Toggle theme" aria-label="Toggle dark and light theme">
         <span class="theme-icon" aria-hidden="true"></span>
     </button>
 
@@ -186,6 +188,7 @@
     <script defer src="/js/live-updates.js"></script>
     <script defer src="/js/linkEncoding.js"></script>
     <script defer src="/js/offline-cache.js"></script>
+    <script defer src="/js/timetable-insights.js"></script>
     <script defer src="/js/pages/student-timetable.js"></script>
     <script defer src="/js/components/mobile-navigation.js"></script>
     <script defer src="/js/chatbot.js"></script>
@@ -301,7 +304,23 @@
             background: color-mix(in oklab, var(--color-ink) 8%, transparent);
         }
 
-        <!-- ponytail: red edge scoped to current-day-cell, the class student-timetable.js adds to today's column -->
+        .timetable-table th.today-column {
+            background: color-mix(in oklab, var(--color-ink) 8%, transparent);
+            color: var(--text-primary);
+        }
+
+        body.light-theme .timetable-table th.today-column {
+            background: color-mix(in oklab, var(--color-paper) 8%, transparent);
+        }
+
+        .timetable-insights-line {
+            margin: var(--space-md) 0 0;
+            font-size: 0.85rem;
+            color: var(--text-secondary);
+            overflow-wrap: anywhere;
+        }
+
+        /* ponytail: red edge scoped to current-day-cell, the class student-timetable.js adds to today's column */
         .class-cell {
             background: var(--glass-bg);
             cursor: pointer;

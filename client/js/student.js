@@ -79,6 +79,44 @@ function destroyExistingChart(canvasEl, chartInstance) {
     return null;
 }
 
+// Server stores event_date as a plain YYYY-MM-DD calendar date (IST campus
+// clock). `new Date('YYYY-MM-DD')` parses as UTC midnight and shifts the day
+// in negative-offset zones; null/invalid rendered as epoch/"Invalid Date".
+// Pure date-only strings are built from calendar components (mirrors the
+// student-events page); datetime strings keep native parsing.
+function dateOnlyOf(value) {
+    if (typeof value !== 'string') return null;
+    const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value.trim());
+    if (!match) return null;
+    const [, year, month, day] = match;
+    const probe = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
+    if (probe.getUTCFullYear() !== Number(year)
+        || probe.getUTCMonth() !== Number(month) - 1
+        || probe.getUTCDate() !== Number(day)) {
+        return null;
+    }
+    return `${year}-${month}-${day}`;
+}
+
+function formatDate(value, fallback) {
+    if (!value) return fallback;
+    if (typeof value === 'string') {
+        const text = value.trim();
+        if (!text) return fallback;
+        if (/^\d{4}-\d{2}-\d{2}$/.test(text)) {
+            const dateOnly = dateOnlyOf(text);
+            if (!dateOnly) return fallback;
+            const [year, month, day] = dateOnly.split('-').map(Number);
+            return new Date(year, month - 1, day).toLocaleDateString();
+        }
+        // Datetime with a non-real calendar day (e.g. 2026-02-30T...): native
+        // parsing would roll over into March instead of signalling invalid.
+        if (/^\d{4}-\d{2}-\d{2}/.test(text) && !dateOnlyOf(text)) return fallback;
+    }
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? fallback : date.toLocaleDateString();
+}
+
 async function loadAttendance() {
     try {
         if (!user.id) {
@@ -217,7 +255,7 @@ async function loadEvents() {
             list.innerHTML = '';
             res.data.slice(0, 5).forEach(ev => {
                 const li = document.createElement('li');
-                const eventDate = new Date(ev.event_date).toLocaleDateString();
+                const eventDate = formatDate(ev.event_date, 'Date TBA');
                 li.innerHTML = `<strong>${APP.sanitize(ev.title)}</strong> <span class="event-date">${eventDate}</span>`;
                 list.appendChild(li);
             });
@@ -233,7 +271,7 @@ async function loadEvents() {
             list.innerHTML = '';
             res.data.slice(0, 5).forEach(ev => {
                 const li = document.createElement('li');
-                const eventDate = new Date(ev.event_date).toLocaleDateString();
+                const eventDate = formatDate(ev.event_date, 'Date TBA');
                 li.innerHTML = `<strong>${APP.sanitize(ev.title)}</strong> <span class="event-date">${eventDate}</span>`;
                 list.appendChild(li);
             });
@@ -260,7 +298,7 @@ async function loadAssignments() {
             list.innerHTML = '';
             res.data.slice(0, 5).forEach(asg => {
                 const li = document.createElement('li');
-                const dueDate = new Date(asg.deadline).toLocaleDateString();
+                const dueDate = formatDate(asg.deadline, 'Date TBA');
                 const status = asg.submission_status || 'Not Submitted';
                 li.innerHTML = `<strong>${APP.sanitize(asg.title)}</strong> <span class="due-date">Due: ${dueDate}</span> <span class="status-${status.toLowerCase().replace(' ', '-')}">${status}</span>`;
                 list.appendChild(li);
@@ -276,7 +314,7 @@ async function loadAssignments() {
             list.innerHTML = '';
             res.data.slice(0, 5).forEach(asg => {
                 const li = document.createElement('li');
-                const dueDate = new Date(asg.deadline).toLocaleDateString();
+                const dueDate = formatDate(asg.deadline, 'Date TBA');
                 const status = asg.submission_status || 'Not Submitted';
                 li.innerHTML = `<strong>${APP.sanitize(asg.title)}</strong> <span class="due-date">Due: ${dueDate}</span> <span class="status-${status.toLowerCase().replace(' ', '-')}">${status}</span>`;
                 list.appendChild(li);

@@ -106,7 +106,7 @@
                 </div>
                 <div class="info-item">
                     <span class="info-label">Program</span>
-                    <span class="info-value" id="program">B.Tech</span>
+                    <span class="info-value" id="program">Loading…</span>
                 </div>
                 <div class="info-item">
                     <span class="info-label">Branch</span>
@@ -118,9 +118,41 @@
                 </div>
                 <div class="info-item">
                     <span class="info-label">Academic Year</span>
-                    <span class="info-value" id="academicYear">2024-25</span>
+                    <span class="info-value" id="academicYear">Loading…</span>
                 </div>
             </div>
+        </section>
+
+        <!-- Official Admit Card (upload issued for this student; shown only
+             when the official endpoint returns a card for the current user) -->
+        <section class="dashboard-section glass-card hover-lift" id="officialAdmitCardSection" hidden>
+            <div class="section-header-formal">
+                <h2 class="section-title-formal">
+                    Official admit card
+                </h2>
+            </div>
+            <div class="info-grid">
+                <div class="info-item">
+                    <span class="info-label">Exam</span>
+                    <span class="info-value" id="officialExamName">--</span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">Exam Code</span>
+                    <span class="info-value" id="officialExamCode">--</span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">Exam Date</span>
+                    <span class="info-value" id="officialExamDate">--</span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">File</span>
+                    <span class="info-value" id="officialFileName">--</span>
+                </div>
+            </div>
+            <button type="button" class="btn btn-primary btn-large official-download-btn" id="officialDownloadBtn" disabled>
+                Download official admit card
+            </button>
+            <p class="admit-status">This is the official admit-card file on record for your account.</p>
         </section>
 
         <!-- Exam Selection -->
@@ -133,34 +165,29 @@
             <div class="exam-form">
                 <div class="form-group">
                     <label for="registrationCode" class="form-label">Registration Code *</label>
-                    <select id="registrationCode" class="form-select">
+                    <select id="registrationCode" class="form-select" disabled>
                         <option value="">Select Registration Code</option>
-                        <option value="REG2025-01">REG2025-01 - Spring Semester 2025</option>
-                        <option value="REG2025-02">REG2025-02 - Fall Semester 2025</option>
                     </select>
                 </div>
                 
                 <div class="form-group">
                     <label for="examDescription" class="form-label">Exam Description *</label>
-                    <select id="examDescription" class="form-select">
+                    <select id="examDescription" class="form-select" disabled>
                         <option value="">Select Exam Description</option>
-                        <option value="Mid Semester 2025">Mid Semester Examination 2025</option>
-                        <option value="End Semester 2025">End Semester Examination 2025</option>
                     </select>
                 </div>
                 
                 <div class="form-group">
                     <label for="examCode" class="form-label">Exam Code *</label>
-                    <select id="examCode" class="form-select">
+                    <select id="examCode" class="form-select" disabled>
                         <option value="">Select Exam Code</option>
-                        <option value="EXAM-2025-MID">Exam-2025-mid</option>
-                        <option value="EXAM-2025-END">Exam-2025-end</option>
                     </select>
                 </div>
                 
-                <button class="btn btn-primary btn-large" id="downloadBtn">
-                    Download Admit Card
+                <button type="button" class="btn btn-primary btn-large" id="downloadBtn" disabled>
+                    Loading admit card…
                 </button>
+                <p class="admit-status" id="admitCardStatus" role="status">Loading your admit card…</p>
             </div>
         </section>
 
@@ -173,21 +200,21 @@
             </div>
             <div class="notes-container">
                 <div class="note-item">
-                    <div class="note-icon">+</div>
+                    <div class="note-icon" aria-hidden="true">+</div>
                     <div class="note-content">
                         <h4>Note 1</h4>
                         <p>Please contact the University Office in case of any dispute or mismatch in data.</p>
                     </div>
                 </div>
                 <div class="note-item">
-                    <div class="note-icon">+</div>
+                    <div class="note-icon" aria-hidden="true">+</div>
                     <div class="note-content">
                         <h4>Note 2</h4>
                         <p>This is a computer-generated report. No signature is required.</p>
                     </div>
                 </div>
                 <div class="note-item">
-                    <div class="note-icon">+</div>
+                    <div class="note-icon" aria-hidden="true">+</div>
                     <div class="note-content">
                         <h4>Note 3</h4>
                         <p>Carry a printed copy of the admit card along with a valid photo ID to the examination hall.</p>
@@ -198,7 +225,7 @@
     </main>
 
     <!-- Theme Toggle -->
-    <button class="theme-toggle" id="themeToggle" title="Toggle theme">
+    <button type="button" class="theme-toggle" id="themeToggle" title="Toggle theme" aria-label="Toggle dark and light theme">
         <span class="theme-icon" aria-hidden="true"></span>
     </button>
 
@@ -309,6 +336,23 @@
             border-color: var(--primary);
             box-shadow: none;
         }
+
+        .form-select:focus-visible {
+            outline: 2px solid var(--color-focus, var(--primary));
+            outline-offset: 1px;
+        }
+
+        .admit-status {
+            margin: 0;
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+        }
+
+        /* Hidden until an official card is found; guard against any
+           display-setting rule on .dashboard-section defeating [hidden]. */
+        #officialAdmitCardSection[hidden] {
+            display: none !important;
+        }
         
         .btn-large {
             padding: var(--space-md) 2rem;
@@ -417,7 +461,8 @@
         }
 
         @media (max-width: 480px) {
-            .exam-form .btn-large {
+            .exam-form .btn-large,
+            .official-download-btn {
                 width: 100%;
             }
 
@@ -428,6 +473,46 @@
 
             .info-item {
                 padding: 1.1rem;
+            }
+        }
+
+        /* Print: force a light sheet in both themes. In dark theme
+           --color-ink is near-white, so text printed on white paper
+           (backgrounds suppressed) would otherwise be unreadable. */
+        @media print {
+            body,
+            body.light-theme {
+                --color-paper: #fff;
+                --color-paper-2: #fff;
+                --color-paper-3: #fff;
+                --color-ink: #111;
+                --color-ink-2: #333;
+                --color-rule: #999;
+                color-scheme: light;
+                background: #fff;
+            }
+
+            .theme-toggle,
+            .universal-sidebar,
+            #universalSidebar,
+            .sidebar-overlay,
+            #sidebarOverlay,
+            .mobile-sidebar-toggle,
+            .chatbot-container,
+            .chatbot-toggle {
+                display: none !important;
+            }
+
+            .dashboard-main,
+            .universal-sidebar.collapsed ~ .dashboard-main {
+                margin-left: 0 !important;
+                padding-top: 0 !important;
+            }
+
+            .info-item,
+            .note-item,
+            #officialAdmitCardSection {
+                break-inside: avoid;
             }
         }
     </style>

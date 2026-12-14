@@ -147,12 +147,12 @@
                 </h2>
             </div>
 
-            <div class="table-container">
-                <div id="loadingState" class="loading-state">
+            <div class="table-container" tabindex="0" role="region" aria-label="Payment transactions">
+                <div id="loadingState" class="loading-state" role="status" aria-live="polite">
                     <div class="loading-text">Loading payment history…</div>
                 </div>
 
-                <div id="emptyState" class="empty-state" style="display: none;">
+                <div id="emptyState" class="empty-state" role="status" aria-live="polite" style="display: none;">
                     <div class="empty-state-label">No Payments Recorded</div>
                     <p class="empty-state-hint">You haven’t made any payments yet.</p>
                     <a href="/dashboard/student-payment-make.html" class="btn btn-primary">Make Your First Payment</a>
@@ -161,13 +161,13 @@
                 <table id="paymentsTable" class="data-table" style="display: none;">
                     <thead>
                         <tr>
-                            <th>Payment ID</th>
-                            <th>Date</th>
-                            <th>Category</th>
-                            <th>Semester</th>
-                            <th>Amount</th>
-                            <th>Status</th>
-                            <th>Actions</th>
+                            <th scope="col">Payment ID</th>
+                            <th scope="col">Date</th>
+                            <th scope="col">Category</th>
+                            <th scope="col">Semester</th>
+                            <th scope="col">Amount</th>
+                            <th scope="col">Status</th>
+                            <th scope="col">Actions</th>
                         </tr>
                     </thead>
                     <tbody id="paymentsTableBody">
@@ -179,7 +179,7 @@
     </main>
 
     <!-- Theme Toggle -->
-    <button class="theme-toggle" id="themeToggle" title="Toggle theme">
+    <button type="button" class="theme-toggle" id="themeToggle" title="Toggle theme" aria-label="Toggle dark and light theme">
         <span class="theme-icon" aria-hidden="true"></span>
     </button>
 
@@ -276,6 +276,17 @@
             outline: none;
             border-color: var(--r-accent);
             box-shadow: none;
+        }
+
+        .filter-select:focus-visible,
+        .btn-small:focus-visible {
+            outline: 2px solid var(--color-focus);
+            outline-offset: 2px;
+        }
+
+        .payment-datetime {
+            display: flex;
+            flex-direction: column;
         }
 
         .table-container {
@@ -497,9 +508,9 @@
             overflow-x: clip;
         }
 
-        /* Transactions table scrolls inside its wrapper on small screens
-           (rows carry no data-labels, so stacked cards are not possible
-           without touching JS files outside ownership scope). */
+        /* Transactions table scrolls inside its wrapper on small screens.
+           Rows rendered by student-payment-history.js carry data-labels, so
+           each row stacks as a labelled card at <=768px (block below). */
         .table-container {
             -webkit-overflow-scrolling: touch;
             scrollbar-width: thin;
@@ -576,6 +587,69 @@
 
             .filters-container {
                 padding: 0.8rem;
+            }
+        }
+
+        /* Table -> labelled cards on small screens. JS sets an inline
+           display on the table, hence !important on the table itself;
+           thead is hidden visually and each cell shows its data-label. */
+        @media (max-width: 768px) {
+            .data-table {
+                display: block !important;
+                width: 100%;
+            }
+
+            .data-table thead {
+                display: none;
+            }
+
+            .data-table tbody,
+            .data-table tbody tr {
+                display: block;
+            }
+
+            .data-table tbody tr {
+                border: 1px solid var(--r-line-strong);
+                margin-bottom: var(--space-md);
+                padding: var(--space-xs) 0;
+            }
+
+            .data-table td {
+                display: flex;
+                justify-content: space-between;
+                align-items: flex-start;
+                gap: var(--space-md);
+                padding: 0.65rem var(--space-md);
+                border-bottom: 1px dotted var(--r-line);
+                text-align: right;
+            }
+
+            .data-table td:last-child {
+                border-bottom: none;
+            }
+
+            .data-table td[data-label]::before {
+                content: attr(data-label);
+                flex: 0 0 auto;
+                padding-top: 0.2rem;
+                color: var(--r-text-3);
+                font-size: 0.62rem;
+                font-weight: 600;
+                text-align: left;
+            }
+
+            .payment-datetime {
+                text-align: right;
+            }
+
+            /* Filtered-empty message row (no data-label) stays a centred block. */
+            #paymentsTableBody td[colspan] {
+                display: block;
+                text-align: center;
+            }
+
+            .action-buttons {
+                justify-content: flex-end;
             }
         }
     </style>

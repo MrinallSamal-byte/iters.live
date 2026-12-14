@@ -140,7 +140,7 @@
     </main>
 
     <!-- Theme Toggle -->
-    <button class="theme-toggle" id="themeToggle" title="Toggle theme">
+    <button type="button" class="theme-toggle" id="themeToggle" title="Toggle theme" aria-label="Toggle theme">
         <span class="theme-icon" aria-hidden="true"></span>
     </button>
 
@@ -363,6 +363,19 @@
             border-color: var(--r-line-strong);
             color: var(--r-text-2);
             cursor: default;
+        }
+
+        .join-btn:disabled {
+            cursor: wait;
+        }
+
+        .join-btn.joined:disabled {
+            cursor: default;
+        }
+
+        .leave-btn:disabled {
+            opacity: 0.65;
+            cursor: wait;
         }
 
         .empty-state {

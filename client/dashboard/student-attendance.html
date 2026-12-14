@@ -132,18 +132,18 @@
                 <table class="data-table modern-table bunk-table">
                     <thead>
                         <tr>
-                            <th>Subject</th>
-                            <th>Attended</th>
-                            <th>%</th>
-                            <th>Can miss</th>
-                            <th>Needs</th>
+                            <th scope="col">Subject</th>
+                            <th scope="col">Attended</th>
+                            <th scope="col">%</th>
+                            <th scope="col">Can miss</th>
+                            <th scope="col">Needs</th>
                         </tr>
                     </thead>
                     <tbody id="bunkTableBody"></tbody>
                 </table>
             </div>
             <div class="chart-wrapper" style="max-width: 500px; margin: 2rem auto;">
-                <canvas id="attendanceChart" height="300"></canvas>
+                <canvas id="attendanceChart" height="300" role="img" aria-label="Attendance distribution chart">Attendance distribution: present versus absent classes. Exact counts are in the Overall Attendance stats and the Subject-wise Attendance table.</canvas>
             </div>
         </section>
 
@@ -158,12 +158,12 @@
                 <table class="data-table modern-table">
                     <thead>
                         <tr>
-                            <th>Subject Code</th>
-                            <th>Subject Name</th>
-                            <th>Present</th>
-                            <th>Total Classes</th>
-                            <th>Percentage</th>
-                            <th>Status</th>
+                            <th scope="col">Subject Code</th>
+                            <th scope="col">Subject Name</th>
+                            <th scope="col">Present</th>
+                            <th scope="col">Total Classes</th>
+                            <th scope="col">Percentage</th>
+                            <th scope="col">Status</th>
                         </tr>
                     </thead>
                     <tbody id="attendanceTableBody">
@@ -202,7 +202,7 @@
     </main>
 
     <!-- Theme Toggle -->
-    <button class="theme-toggle" id="themeToggle" title="Toggle theme">
+    <button type="button" class="theme-toggle" id="themeToggle" title="Toggle theme" aria-label="Toggle dark and light theme">
         <span class="theme-icon" aria-hidden="true"></span>
     </button>
 
@@ -299,7 +299,7 @@
         
         .insights-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
             gap: var(--space-lg);
             margin-top: var(--space-lg);
         }
@@ -401,8 +401,12 @@
         }
 
         .bunk-threshold-select:focus {
-            outline: none;
             border-color: var(--primary);
+        }
+
+        .bunk-threshold-select:focus-visible {
+            outline: 2px solid var(--color-focus);
+            outline-offset: 2px;
         }
 
         .bunk-breakdown-toggle {

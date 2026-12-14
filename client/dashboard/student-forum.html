@@ -125,27 +125,27 @@
                 </h2>
             </div>
             <div class="category-grid">
-                <button class="category-btn active" data-category="all">
+                <button class="category-btn active" data-category="all" aria-pressed="true">
                     <span class="category-name">All Topics</span>
                     <span class="category-count" id="countAll">--</span>
                 </button>
-                <button class="category-btn" data-category="academic">
+                <button class="category-btn" data-category="academic" aria-pressed="false">
                     <span class="category-name">Academic</span>
                     <span class="category-count" id="countAcademic">--</span>
                 </button>
-                <button class="category-btn" data-category="technical">
+                <button class="category-btn" data-category="technical" aria-pressed="false">
                     <span class="category-name">Technical</span>
                     <span class="category-count" id="countTechnical">--</span>
                 </button>
-                <button class="category-btn" data-category="placement">
+                <button class="category-btn" data-category="placement" aria-pressed="false">
                     <span class="category-name">Placement</span>
                     <span class="category-count" id="countPlacement">--</span>
                 </button>
-                <button class="category-btn" data-category="campus">
+                <button class="category-btn" data-category="campus" aria-pressed="false">
                     <span class="category-name">Campus Life</span>
                     <span class="category-count" id="countCampus">--</span>
                 </button>
-                <button class="category-btn" data-category="general">
+                <button class="category-btn" data-category="general" aria-pressed="false">
                     <span class="category-name">General</span>
                     <span class="category-count" id="countGeneral">--</span>
                 </button>
@@ -174,12 +174,12 @@
             </div>
             <div class="filter-tags">
                 <span class="tag-label">Popular Tags:</span>
-                <button class="filter-tag" data-tag="python">Python</button>
-                <button class="filter-tag" data-tag="java">Java</button>
-                <button class="filter-tag" data-tag="dsa">Dsa</button>
-                <button class="filter-tag" data-tag="dbms">Dbms</button>
-                <button class="filter-tag" data-tag="placement">Placement</button>
-                <button class="filter-tag" data-tag="exam">Exams</button>
+                <button class="filter-tag" data-tag="python" aria-pressed="false">Python</button>
+                <button class="filter-tag" data-tag="java" aria-pressed="false">Java</button>
+                <button class="filter-tag" data-tag="dsa" aria-pressed="false">Dsa</button>
+                <button class="filter-tag" data-tag="dbms" aria-pressed="false">Dbms</button>
+                <button class="filter-tag" data-tag="placement" aria-pressed="false">Placement</button>
+                <button class="filter-tag" data-tag="exam" aria-pressed="false">Exams</button>
             </div>
         </section>
 
@@ -194,6 +194,12 @@
         <!-- Pagination -->
         <div class="pagination" id="pagination">
             <!-- Pagination controls -->
+        </div>
+
+        <!-- Load more server pages (student-forum.js shows/hides as needed) -->
+        <div id="questionsLoadMore" class="questions-load-more" hidden>
+            <button type="button" id="loadMoreQuestionsBtn" class="btn btn-secondary" onclick="loadMoreQuestions()">Load more questions</button>
+            <p id="loadMoreStatus" class="load-more-status" role="status"></p>
         </div>
 
         <!-- Top Contributors -->
@@ -211,23 +217,23 @@
     </main>
 
     <!-- New Question Modal -->
-    <div id="newQuestionModal" class="modal" style="display: none;">
+    <div id="newQuestionModal" class="modal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="newQuestionModalTitle">
         <div class="modal-content glass-card">
             <div class="modal-header">
-                <h3>Ask a Question</h3>
-                <button class="modal-close" onclick="closeNewQuestionModal()">✕</button>
+                <h3 id="newQuestionModalTitle">Ask a Question</h3>
+                <button type="button" class="modal-close" aria-label="Close ask a question dialog" onclick="closeNewQuestionModal()">✕</button>
             </div>
             <div class="modal-body">
                 <form id="newQuestionForm">
                     <div class="form-group">
-                        <label class="form-label">
+                        <label class="form-label" for="questionTitle">
                             Question Title
                         </label>
-                        <input type="text" id="questionTitle" class="form-input" aria-label="Question title"
+                        <input type="text" id="questionTitle" class="form-input" aria-label="Question title" maxlength="200"
                                                     placeholder="What's your question? Be specific and clear..." required>
                     </div>
                     <div class="form-group">
-                        <label class="form-label">
+                        <label class="form-label" for="questionCategory">
                             Category
                         </label>
                         <select id="questionCategory" class="form-select" aria-label="Question category" required>
@@ -240,15 +246,15 @@
                         </select>
                     </div>
                     <div class="form-group">
-                        <label class="form-label">
+                        <label class="form-label" for="questionDescription">
                             Description
                         </label>
-                        <textarea id="questionDescription" class="form-textarea" rows="6" aria-label="Question description"
+                        <textarea id="questionDescription" class="form-textarea" rows="6" aria-label="Question description" maxlength="10000"
                             placeholder="Provide more details about your question. Include any relevant context, what you've tried, or specific issues you're facing..."
                             required></textarea>
                     </div>
                     <div class="form-group">
-                        <label class="form-label">
+                        <label class="form-label" for="questionTags">
                             Tags (comma separated)
                         </label>
                         <input type="text" id="questionTags" class="form-input" aria-label="Tags, comma separated"
@@ -268,11 +274,11 @@
     </div>
 
     <!-- Question Detail Modal -->
-    <div id="questionDetailModal" class="modal" style="display: none;">
+    <div id="questionDetailModal" class="modal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="modalQuestionTitle">
         <div class="modal-content glass-card modal-large">
             <div class="modal-header">
                 <h3 id="modalQuestionTitle">Question Title</h3>
-                <button class="modal-close" onclick="closeQuestionDetailModal()">✕</button>
+                <button type="button" class="modal-close" aria-label="Close question details" onclick="closeQuestionDetailModal()">✕</button>
             </div>
             <div class="modal-body" id="questionDetailBody">
                 <!-- Question details will be loaded here -->
@@ -281,7 +287,7 @@
     </div>
 
     <!-- Theme Toggle -->
-    <button class="theme-toggle" id="themeToggle" title="Toggle theme">
+    <button class="theme-toggle" id="themeToggle" title="Toggle theme" aria-label="Toggle theme">
         <span class="theme-icon" aria-hidden="true"></span>
     </button>
 
@@ -507,6 +513,17 @@
             line-height: 1.4;
         }
 
+        .question-title-btn {
+            background: transparent;
+            border: 0;
+            padding: 0;
+            font: inherit;
+            color: inherit;
+            text-align: left;
+            cursor: pointer;
+            overflow-wrap: anywhere;
+        }
+
         .question-status {
             display: flex;
             align-items: center;
@@ -641,6 +658,31 @@
         .page-btn:disabled {
             opacity: 0.4;
             cursor: not-allowed;
+        }
+
+        /* Load-more footer (server pages beyond the locally loaded set) */
+        .questions-load-more {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: var(--space-xs);
+            margin-bottom: 2rem;
+        }
+
+        .questions-load-more[hidden] {
+            display: none;
+        }
+
+        .load-more-status {
+            margin: 0;
+            color: var(--r-text-3);
+            font-family: var(--font-body);
+            font-size: 0.72rem;
+            text-align: center;
+        }
+
+        .load-more-status:empty {
+            display: none;
         }
 
         /* Contributors Grid */
@@ -805,6 +847,15 @@
             border-color: var(--r-accent);
         }
 
+        .search-input:focus-visible,
+        .filter-select:focus-visible,
+        .form-input:focus-visible,
+        .form-select:focus-visible,
+        .form-textarea:focus-visible {
+            outline: 2px solid var(--color-focus);
+            outline-offset: 2px;
+        }
+
         .form-textarea {
             resize: vertical;
             font-family: inherit;
@@ -894,6 +945,17 @@
         .vote-btn:hover {
             border-color: var(--r-accent);
             color: var(--color-accent-text);
+        }
+
+        .vote-btn[aria-pressed="true"] {
+            background: var(--r-accent-wash);
+            border-color: var(--r-accent);
+            color: var(--color-accent-text);
+        }
+
+        .vote-btn:disabled {
+            opacity: 0.55;
+            cursor: wait;
         }
 
         /* Responsive */
@@ -1045,6 +1107,10 @@
                 display: inline-flex;
                 align-items: center;
                 justify-content: center;
+            }
+
+            #loadMoreQuestionsBtn {
+                min-height: 44px;
             }
 
             .vote-btn {

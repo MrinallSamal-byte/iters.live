@@ -21,6 +21,8 @@
   // Auto-refresh interval (120 seconds - balances freshness with performance)
   const AUTO_REFRESH_INTERVAL = 120000;
   let autoRefreshTimer = null;
+  let lastChartsRefreshAt = Date.now();
+  let cacheBadgeShown = false;
   const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   let deadlineFailures = 0;
   let deadlineRetryLink = null;
@@ -50,23 +52,29 @@
     if (batch) batch.failed = true;
   }
 
+  // Scope session-cache keys to this user: sessionStorage survives in-tab
+  // navigation, so an unscoped key could serve the previous account's data.
+  function scopedCacheKey(key) {
+    return `dashboard_${user && user.id ? user.id : 'anon'}_${key}`;
+  }
+
   const dataCache = {
     get(key) {
       try {
-        const cached = sessionStorage.getItem(`dashboard_${key}`);
+        const cached = sessionStorage.getItem(scopedCacheKey(key));
         if (cached) {
           const { data, timestamp } = JSON.parse(cached);
           if (Date.now() - timestamp < CACHE_TTL) {
             return data;
           }
-          sessionStorage.removeItem(`dashboard_${key}`);
+          sessionStorage.removeItem(scopedCacheKey(key));
         }
       } catch (_) {}
       return null;
     },
     set(key, data) {
       try {
-        sessionStorage.setItem(`dashboard_${key}`, JSON.stringify({
+        sessionStorage.setItem(scopedCacheKey(key), JSON.stringify({
           data,
           timestamp: Date.now()
         }));
@@ -74,7 +82,7 @@
     },
     clear(key) {
       try {
-        sessionStorage.removeItem(`dashboard_${key}`);
+        sessionStorage.removeItem(scopedCacheKey(key));
       } catch (_) {}
     }
   };
@@ -93,8 +101,18 @@
     const pendingBox = document.getElementById('pendingAssignments')?.closest('.stat-box');
     if (pendingBox) {
       pendingBox.style.cursor = 'pointer';
+      // The clickable stat-box is a div: make it keyboard-operable too.
+      pendingBox.setAttribute('tabindex', '0');
+      pendingBox.setAttribute('role', 'button');
+      pendingBox.setAttribute('aria-label', 'View pending assignments');
       pendingBox.addEventListener('click', () => {
         APP.navigateToDashboard('/dashboard/student-assignments.html');
+      });
+      pendingBox.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          APP.navigateToDashboard('/dashboard/student-assignments.html');
+        }
       });
     }
 
@@ -131,7 +149,6 @@
         await refreshChartsData();
       }
     }, AUTO_REFRESH_INTERVAL);
-    console.log('Dashboard auto-refresh started (every 120 seconds)');
   }
 
   /**
@@ -152,8 +169,13 @@
       // Pause refresh when page is hidden
       stopAutoRefresh();
     } else {
-      // Resume refresh when page is visible
+      // Resume refresh when page is visible. If the page was hidden longer
+      // than one interval, refresh now instead of serving stale charts
+      // for up to another 120s.
       startAutoRefresh();
+      if (Date.now() - lastChartsRefreshAt >= AUTO_REFRESH_INTERVAL) {
+        refreshChartsData();
+      }
     }
   }
 
@@ -225,6 +247,7 @@
       getAttendance(true, batch), // Force fresh data
       getMarks(true, batch)
     ]);
+    lastChartsRefreshAt = Date.now();
 
     if (!isCurrentLoadBatch(batch)) return;
     setStat('overallAttendance', attendance.percent != null ? attendance.percent + '%' : '--', { soaStat: true, loadFailed: batch.failed });
@@ -317,8 +340,13 @@
 
   async function showCachedBadge() {
     const hero = document.querySelector('.page-hero .hero-content-inline > div');
-    if (!hero || document.getElementById('dashboardCacheBadge')) return;
+    // Set the flag before awaiting: concurrent callers (attendance + marks
+    // + timetable fallbacks) could otherwise all pass the DOM check and
+    // append duplicate badges with the same id.
+    if (!hero || cacheBadgeShown || document.getElementById('dashboardCacheBadge')) return;
+    cacheBadgeShown = true;
     const stamp = await offlineCacheStamp('attendance');
+    if (document.getElementById('dashboardCacheBadge')) return;
     const badge = document.createElement('div');
     badge.id = 'dashboardCacheBadge';
     badge.className = 'cache-badge';
@@ -506,13 +534,30 @@
 
     try {
       const r = await APP.API.get('/events');
-      const result = { count: Array.isArray(r.data) ? r.data.length : null };
+      const result = { count: Array.isArray(r.data) ? countUpcomingEvents(r.data) : null };
       dataCache.set('events', result);
       return result;
     } catch (_) {
       noteLoadFailure(batch);
       return { count: null };
     }
+  }
+
+  // GET /events returns every active event (past ones included, newest
+  // first), but the stat reads "Events / Coming up soon" — count only
+  // events dated today or later, at day granularity (event_date may be
+  // date-only). Undated/unparseable events cannot be claimed upcoming.
+  function countUpcomingEvents(events) {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    return events.filter((ev) => {
+      const raw = ev?.event_date || ev?.date;
+      if (!raw) return false;
+      const d = new Date(raw);
+      if (Number.isNaN(d.getTime())) return false;
+      d.setHours(0, 0, 0, 0);
+      return d >= today;
+    }).length;
   }
 
   // Store chart instances to destroy before re-creating
@@ -537,7 +582,8 @@
 
   function renderAttendanceChart(present, absent) {
     const el = document.getElementById('attendanceChart');
-    if (!el || typeof Chart === 'undefined') return;
+    if (!el) return;
+    if (typeof Chart === 'undefined') { markChartEmpty('attendanceChart', true); return; }
     lastAttendance = { present, absent };
     clearChartEmpty('attendanceChart');
     
@@ -600,7 +646,8 @@
 
   function renderPerformanceChart(summary) {
     const el = document.getElementById('performanceChart');
-    if (!el || typeof Chart === 'undefined') return;
+    if (!el) return;
+    if (typeof Chart === 'undefined') { markChartEmpty('performanceChart', true); return; }
     clearChartEmpty('performanceChart');
 
     // Destroy existing chart if it exists
@@ -688,9 +735,13 @@
     });
 
     if (performanceChartInstance) {
-      // Use proper Chart.js data update - splice and push for proper reactivity
+      // Use proper Chart.js data update - splice and push for proper reactivity.
+      // Labels must be synced too: subjects can change between refreshes,
+      // and updating only the data would keep the old subject names.
       performanceChartInstance.data.datasets[0].data.splice(0, performanceChartInstance.data.datasets[0].data.length);
       data.forEach(val => performanceChartInstance.data.datasets[0].data.push(val));
+      const labels = summary.map(s => s.subject || 'Unknown');
+      performanceChartInstance.data.labels.splice(0, performanceChartInstance.data.labels.length, ...labels);
       performanceChartInstance.update('none'); // Update without animation for smooth refresh
     } else {
       renderPerformanceChart(summary);
@@ -702,10 +753,11 @@
     if (!container) return;
 
     let serverData = null;
+    let timetableFetchFailed = false;
     try {
       const r = await APP.API.get('/soa/me');
       serverData = r?.data || null;
-    } catch (_) { }
+    } catch (_) { timetableFetchFailed = true; }
 
     if (!serverData) {
       const cachedSnapshot = await offlineCacheGet('timetable');
@@ -722,7 +774,17 @@
     const model = serverData ? buildTimetableModel(serverData) : null;
     if (!model) {
       updateStripNextClass(null);
-      container.innerHTML = `
+      // A failed fetch is not the same as "no timetable imported": show a
+      // load-error state instead of telling the user to import (again).
+      container.innerHTML = timetableFetchFailed ? `
+        <div class="schedule-item">
+          <div>
+            <strong>Timetable unavailable</strong>
+            <p style="color: var(--text-secondary); font-size: 0.9rem; margin: 0.25rem 0 0 0;">We couldn't load your timetable right now. Check your connection and refresh the page.</p>
+          </div>
+          <div style="color: var(--text-secondary);">—</div>
+        </div>
+      ` : `
         <div class="schedule-item">
           <div>
             <strong>NO TIMETABLE YET</strong>
@@ -738,7 +800,7 @@
     const day = istDayName();
     const entries = extractTodayEntries(model, day);
     const nowMinutes = istMinutesOfDay();
-    const activeEntry = entries.find((entry) => entry.startTime != null && entry.endTime != null && nowMinutes >= entry.startTime && nowMinutes <= entry.endTime);
+    const activeEntry = entries.find((entry) => entry.startTime != null && entry.endTime != null && nowMinutes >= entry.startTime && nowMinutes < entry.endTime);
     const nextEntry = activeEntry ? null : entries.find((entry) => entry.startTime != null && entry.startTime > nowMinutes);
     updateStripNextClass(activeEntry ? Object.assign({}, activeEntry, { isNow: true }) : nextEntry);
 
@@ -759,7 +821,7 @@
   }
 
   function renderScheduleItem(entry, nowMinutes) {
-    const isNow = entry.startTime != null && entry.endTime != null && nowMinutes >= entry.startTime && nowMinutes <= entry.endTime;
+    const isNow = entry.startTime != null && entry.endTime != null && nowMinutes >= entry.startTime && nowMinutes < entry.endTime;
     return `
       <div class="schedule-item"${isNow ? ' style="border-left: 2px solid var(--primary);"' : ''}>
         <div>
@@ -820,37 +882,81 @@
     };
   }
 
-  function extractTodayEntries(model, today) {
-    const normalizeLabel = (value) => String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
-    const headerDayIndex = model.headers.findIndex((header) => normalizeLabel(header) === normalizeLabel(today));
-    let cells = [];
-
-    if (headerDayIndex !== -1) {
-      cells = model.rows.map((row) => row[headerDayIndex]);
-    } else {
-      const rowForToday = model.rows.find((row) => normalizeLabel(row[0]) === normalizeLabel(today));
-      if (rowForToday) {
-        cells = rowForToday.slice(1).map((cell, index) => [cell, model.headers[index + 1]]).map(pair => pair.join(' \u2014 '));
-      }
+  // Mirrors the fixed student-timetable.js counting/extraction semantics
+  // (duplicated here for this page's data flow; keep the two in sync):
+  // column-oriented models count only first-occurrence canonical day
+  // columns, row-oriented models count only slice(1) cells of real day
+  // rows, so day/time labels are never counted as classes. Dashboard
+  // renders only today's entries below; the weekly count shares these
+  // orientation rules and the same cell parser.
+  function extractAllEntries(model) {
+    const dayHeaderIndexes = model.headers
+      .map((header, index) => ({ header, index }))
+      .filter(({ header, index }) => canonicalDayName(header) !== null
+        && findDayIndex(model.headers, header) === index);
+    if (dayHeaderIndexes.length) {
+      return dayHeaderIndexes.flatMap(({ index }) => model.rows
+        .map((row) => parseTimetableCell(row[index]))
+        .filter(Boolean));
     }
 
-    return cells.map(parseTimetableCell).filter(Boolean);
+    const rowOriented = model.rows.filter((row) => canonicalDayName(row[0]) !== null);
+    if (rowOriented.length) {
+      return rowOriented
+        .flatMap((row) => row.slice(1).map((cell) => parseTimetableCell(cell)))
+        .filter(Boolean);
+    }
+
+    return model.rows
+      .flatMap((row) => row.map((cell) => parseTimetableCell(cell)))
+      .filter(Boolean);
   }
 
-  function parseTimetableCell(text) {
+  function extractTodayEntries(model, today) {
+    const headerDayIndex = findDayIndex(model.headers, today);
+    if (headerDayIndex !== -1) {
+      // Column-oriented rows carry the slot in column 0 (when that
+      // column is not itself a day column); pass it as the time hint
+      // so entries get times instead of timeless slots.
+      const hasLabelColumn = canonicalDayName(model.headers[0]) === null;
+      return model.rows
+        .map((row) => parseTimetableCell(row[headerDayIndex], hasLabelColumn ? timeRangeHint(row[0]) : undefined))
+        .filter(Boolean);
+    }
+
+    const canonicalToday = canonicalDayName(today) || today;
+    const rowForToday = model.rows.find((row) => canonicalDayName(row[0]) === canonicalToday);
+    if (!rowForToday) {
+      return [];
+    }
+
+    return rowForToday
+      .slice(1)
+      .map((cell, index) => parseTimetableCell(cell, model.headers[index + 1]))
+      .filter(Boolean);
+  }
+
+  function parseTimetableCell(text, labelHint) {
     const rawText = String(text || '').replace(/\s+/g, ' ').trim();
     if (!hasText(rawText) || /^(-|break|lunch|free)$/i.test(rawText)) {
       return null;
     }
 
-    const timeMatch = rawText.match(/(\d{1,2}:\d{2}\s*(?:AM|PM)?)\s*(?:to|-)\s*(\d{1,2}:\d{2}\s*(?:AM|PM)?)/i);
+    const timeRangePattern = /(\d{1,2}:\d{2}\s*(?:AM|PM)?)\s*(?:to|-)\s*(\d{1,2}:\d{2}\s*(?:AM|PM)?)/i;
+    const timeMatch = rawText.match(timeRangePattern)
+      || (labelHint ? String(labelHint).match(timeRangePattern) : null);
     const subjectCodeMatch = rawText.match(/\b[A-Z]{2,}\d{3,}[A-Z]?\b/);
     const roomMatch = rawText.match(/\b[A-Z]-\d+(?:\/[A-Z ]+)?\b|\bCLASS ROOM\b|\bLAB\b/i);
-    const timeLabel = timeMatch ? `${timeMatch[1]} - ${timeMatch[2]}` : null;
+    const timeLabel = timeMatch ? `${timeMatch[1]} - ${timeMatch[2]}` : (labelHint || null);
     const startTime = timeMatch ? parseTodayTime(timeMatch[1]) : null;
     const endTime = timeMatch ? parseTodayTime(timeMatch[2]) : null;
     const withoutTime = timeMatch ? rawText.replace(timeMatch[0], '').trim() : rawText;
     const subject = subjectCodeMatch ? subjectCodeMatch[0] : withoutTime.slice(0, 80);
+    // A cell holding only a time range (e.g. a slot label swept up by a
+    // column count) has no class in it; don't count/show it as one.
+    if (!subject) {
+      return null;
+    }
 
     return {
       rawText,
@@ -859,6 +965,7 @@
       endTime,
       endLabel: timeMatch ? timeMatch[2].trim() : null,
       subject,
+      subjectCode: subjectCodeMatch ? subjectCodeMatch[0] : null,
       details: roomMatch ? `${withoutTime} | ${roomMatch[0]}` : withoutTime
     };
   }
@@ -871,6 +978,13 @@
     const minutes = Number(match[2]);
     const meridian = (match[3] || '').toUpperCase();
 
+    if (minutes > 59) return null;
+    if (meridian) {
+      if (hours < 1 || hours > 12) return null;
+    } else if (hours > 23 && !(hours === 24 && minutes === 0)) {
+      return null;
+    }
+
     if (meridian === 'PM' && hours < 12) {
       hours += 12;
     } else if (meridian === 'AM' && hours === 12) {
@@ -878,6 +992,42 @@
     }
 
     return hours * 60 + minutes;
+  }
+
+  // Full day name for a label ('Monday', 'Mon.', '"monday"'), or null.
+  // Mirrors the abbreviation handling in student-timetable.js /
+  // timetable-insights.js; portal headers/first columns are not always
+  // spelled out in full.
+  const DAY_ABBREVIATIONS = {
+    sun: 'Sunday', mon: 'Monday', tue: 'Tuesday', tues: 'Tuesday',
+    wed: 'Wednesday', thu: 'Thursday', thur: 'Thursday', thurs: 'Thursday',
+    fri: 'Friday', sat: 'Saturday'
+  };
+
+  function canonicalDayName(value) {
+    const key = normalizeLabel(value);
+    if (!key) return null;
+    const full = DAY_NAMES.find((day) => normalizeLabel(day) === key);
+    if (full) return full;
+    return DAY_ABBREVIATIONS[key] || null;
+  }
+
+  function findDayIndex(headers, dayName) {
+    const targetDay = canonicalDayName(dayName);
+    return headers.findIndex((header) => (targetDay
+      ? canonicalDayName(header) === targetDay
+      : normalizeLabel(header) === normalizeLabel(dayName)));
+  }
+
+  function timeRangeHint(value) {
+    const text = String(value || '').trim();
+    return /\d{1,2}:\d{2}/.test(text) ? text : undefined;
+  }
+
+  function normalizeLabel(value) {
+    return String(value || '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '');
   }
 
   function hasText(value) {
@@ -924,18 +1074,24 @@
     cell.className = 'today-cell';
     cell.innerHTML = '<span class="today-label">BUNK BUDGET</span><span class="today-value" id="stripBunkBudget">--</span><span class="today-sub" id="stripBunkBudgetSub"></span>';
     strip.appendChild(cell);
+    let canMissValues = [];
     try {
       const r = await APP.API.get('/attendance/bunk-plan?threshold=75');
-      const canMissValues = (Array.isArray(r?.subjects) ? r.subjects : [])
+      canMissValues = (Array.isArray(r?.subjects) ? r.subjects : [])
         .map((s) => Number(s.canMiss))
         .filter((v) => Number.isFinite(v));
-      const el = document.getElementById('stripBunkBudget');
-      if (el && canMissValues.length) {
-        el.textContent = `${Math.min(...canMissValues)} classes`;
-        const subEl = document.getElementById('stripBunkBudgetSub');
-        if (subEl) subEl.textContent = 'at 75% target';
-      }
-    } catch (_) { }
+    } catch (_) { canMissValues = []; }
+    const el = document.getElementById('stripBunkBudget');
+    if (el && canMissValues.length) {
+      el.textContent = `${Math.min(...canMissValues)} classes`;
+      const subEl = document.getElementById('stripBunkBudgetSub');
+      if (subEl) subEl.textContent = 'at 75% target';
+    } else if (el) {
+      // Failure/empty must not leave a perpetual loading-looking '--'.
+      el.classList.add('stat-muted');
+      const subEl = document.getElementById('stripBunkBudgetSub');
+      if (subEl) subEl.textContent = 'No bunk data yet';
+    }
   }
 
   async function loadNextDeadline() {
@@ -945,7 +1101,11 @@
       clearDeadlineRetry();
       const items = Array.isArray(r?.items) ? r.items : [];
       const now = Date.now();
-      const next = items.find(item => item && item.dueAt && new Date(item.dueAt).getTime() > now);
+      // Agenda is dueAt-sorted and includes a 12h grace window of overdue
+      // items; the strip and list only claim future deadlines.
+      const futureItems = items.filter(item => item && item.dueAt && new Date(item.dueAt).getTime() > now);
+      renderDeadlinesList(futureItems);
+      const next = futureItems[0];
       if (!next) {
         setDeadlineState('NONE', false);
         return;
@@ -957,6 +1117,7 @@
       }
     } catch (_) {
       deadlineFailures += 1;
+      renderDeadlinesList([], true);
       const dueEl = document.getElementById('stripDeadlineDue');
       if (dueEl && !dueEl.textContent) {
         dueEl.textContent = '';
@@ -964,6 +1125,48 @@
       setDeadlineState(deadlineFailures >= 2 ? 'UNAVAILABLE' : '--', true);
       attachDeadlineRetry();
     }
+  }
+
+  // #deadlinesList previously kept its static "No upcoming deadlines"
+  // empty state forever, contradicting the strip when /agenda had items.
+  // Render from the same agenda response; all dynamic text is sanitized.
+  function renderDeadlinesList(items, loadFailed = false) {
+    const container = document.getElementById('deadlinesList');
+    if (!container) return;
+    if (loadFailed) {
+      container.innerHTML = `
+        <div class="empty-state">
+          <div class="empty-state-label">Deadlines unavailable</div>
+          <p class="empty-state-hint">We couldn't load your deadlines right now. Use Retry above or refresh the page.</p>
+        </div>
+      `;
+      return;
+    }
+    if (!items.length) {
+      container.innerHTML = `
+        <div class="empty-state">
+          <div class="empty-state-label">No upcoming deadlines</div>
+          <p class="empty-state-hint">Assignments and events with due dates will show up here.</p>
+        </div>
+      `;
+      return;
+    }
+    container.innerHTML = items.slice(0, 5).map((item) => {
+      const due = new Date(item.dueAt);
+      const dueLabel = Number.isNaN(due.getTime())
+        ? ''
+        : due.toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+      const meta = `${APP.sanitize(item.type || 'Deadline')}${Number.isNaN(due.getTime()) ? '' : ` \u00b7 ${APP.sanitize(formatDueIn(due.getTime()))}`}${dueLabel ? ` \u00b7 ${APP.sanitize(dueLabel)}` : ''}`;
+      return `
+        <div class="schedule-item">
+          <div>
+            <strong>${APP.sanitize(item.title || 'Untitled')}</strong>
+            <p style="color: var(--text-secondary); font-size: 0.85rem; margin: 0.25rem 0 0 0;">${meta}</p>
+          </div>
+          <div style="color: var(--text-secondary);">—</div>
+        </div>
+      `;
+    }).join('');
   }
 
   function setDeadlineState(text, muted) {
@@ -1079,7 +1282,7 @@
         <div class="soa-banner-shell">
           <div class="soa-banner-copy">
             <h3>Connect your SOA portal</h3>
-            <p>Import your official SOA attendance, marks, and personal information into ITERasn hub.</p>
+            <p>We couldn't check your SOA portal connection right now. You can still open the connect page to import your official SOA attendance, marks, and personal information into ITERasn hub.</p>
           </div>
           <div class="soa-banner-actions">
             <a class="soa-banner-btn" href="/connect-portal.html">Connect SOA Portal</a>

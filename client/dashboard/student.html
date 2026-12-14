@@ -92,7 +92,7 @@
             </div>
         </section>
 
-        <section class="dashboard-section glass-card hover-lift scroll-reveal soa-portal-banner" id="soaPortalBanner">
+        <section class="dashboard-section glass-card hover-lift scroll-reveal soa-portal-banner" id="soaPortalBanner" aria-live="polite">
             <div class="loading-text">Checking SOA portal connection…</div>
         </section>
 
@@ -150,7 +150,7 @@
                     <span class="section-badge">Current Semester</span>
                 </div>
                 <div class="chart-wrapper">
-                    <canvas id="attendanceChart" height="250"></canvas>
+                    <canvas id="attendanceChart" height="250" role="img" aria-label="Attendance overview chart showing classes present versus absent this semester">Attendance chart: present versus absent classes for the current semester.</canvas>
                 </div>
             </section>
 
@@ -163,7 +163,7 @@
                     <span class="section-badge">Progress Tracking</span>
                 </div>
                 <div class="chart-wrapper">
-                    <canvas id="performanceChart" height="250"></canvas>
+                    <canvas id="performanceChart" height="250" role="img" aria-label="Academic performance chart showing average percentage per subject">Performance chart: average percentage marks per subject.</canvas>
                 </div>
             </section>
         </div>
@@ -176,15 +176,18 @@
                     </h2>
                 <span class="section-badge">Active Classes</span>
             </div>
-            <div id="todaySchedule" class="schedule-grid">
+            <div id="todaySchedule" class="schedule-grid" aria-live="polite">
                 <div class="loading-text">Loading schedule…</div>
             </div>
         </section>
 
         <!-- Grid Layout: Announcements & Upcoming Deadlines -->
         <div class="dashboard-grid">
-            <!-- Announcements -->
-            <section class="dashboard-section glass-card hover-lift scroll-reveal">
+            <!-- Announcements: hidden until a student-readable announcements
+                 endpoint exists (GET /admin/announcements is admin-only);
+                 showing the static empty state here claimed "none yet"
+                 even when announcements existed. -->
+            <section class="dashboard-section glass-card hover-lift scroll-reveal" hidden>
                 <div class="section-header-formal">
                     <h2 class="section-title-formal">
                         Announcements
@@ -205,7 +208,7 @@
                         Upcoming Deadlines
                     </h2>
                 </div>
-                <div id="deadlinesList" class="deadlines-list">
+                <div id="deadlinesList" class="deadlines-list" aria-live="polite">
                     <div class="empty-state">
                         <div class="empty-state-label">No upcoming deadlines</div>
                         <p class="empty-state-hint">Assignments and events with due dates will show up here.</p>
@@ -214,8 +217,10 @@
             </section>
         </div>
 
-        <!-- Recent Activity -->
-        <section class="dashboard-section glass-card hover-lift scroll-reveal">
+        <!-- Recent Activity: hidden in markup too (renderRecentActivity()
+             hides it in JS); keeps the "Loading…" placeholder from flashing
+             before the deferred script runs. -->
+        <section class="dashboard-section glass-card hover-lift scroll-reveal" hidden>
             <div class="section-header-formal">
                     <h2 class="section-title-formal">
                         Recent Activity
@@ -236,73 +241,73 @@
             <div class="quick-links-grid">
                 <a href="/dashboard/student-attendance.html" class="quick-link">
                     <div class="quick-link-content">
-                        <h4>View Attendance</h4>
+                        <h3>View Attendance</h3>
                         <p>Check your attendance records</p>
                     </div>
                 </a>
                 <a href="/dashboard/student-marks.html" class="quick-link">
                     <div class="quick-link-content">
-                        <h4>View Marks</h4>
+                        <h3>View Marks</h3>
                         <p>Check your academic scores</p>
                     </div>
                 </a>
                 <a href="/dashboard/student-personal-info.html" class="quick-link">
                     <div class="quick-link-content">
-                        <h4>SOA Data</h4>
+                        <h3>SOA Data</h3>
                         <p>Open imported personal info, contact info, and results</p>
                     </div>
                 </a>
                 <a href="/connect-portal.html" class="quick-link">
                     <div class="quick-link-content">
-                        <h4>Connect SOA Portal</h4>
+                        <h3>Connect SOA Portal</h3>
                         <p>Import the latest data from the official SOA portal</p>
                     </div>
                 </a>
                 <a href="/dashboard/student-timetable.html" class="quick-link">
                     <div class="quick-link-content">
-                        <h4>Timetable</h4>
+                        <h3>Timetable</h3>
                         <p>View your class schedule</p>
                     </div>
                 </a>
                 <a href="/dashboard/student-notes.html" class="quick-link">
                     <div class="quick-link-content">
-                        <h4>Study Notes</h4>
+                        <h3>Study Notes</h3>
                         <p>Access learning materials</p>
                     </div>
                 </a>
                 <a href="/dashboard/student-admit-card.html" class="quick-link">
                     <div class="quick-link-content">
-                        <h4>Admit Card</h4>
+                        <h3>Admit Card</h3>
                         <p>Download exam hall ticket</p>
                     </div>
                 </a>
                 <a href="/dashboard/student-events.html" class="quick-link">
                     <div class="quick-link-content">
-                        <h4>Events</h4>
+                        <h3>Events</h3>
                         <p>Upcoming campus events</p>
                     </div>
                 </a>
                 <a href="/dashboard/student-notes.html?type=pyqs" class="quick-link">
                     <div class="quick-link-content">
-                        <h4>PYQ Papers</h4>
+                        <h3>PYQ Papers</h3>
                         <p>Previous year questions</p>
                     </div>
                 </a>
                 <a href="/dashboard/student-forum.html" class="quick-link">
                     <div class="quick-link-content">
-                        <h4>Student Forum</h4>
+                        <h3>Student Forum</h3>
                         <p>Ask & discuss with peers</p>
                     </div>
                 </a>
                 <a href="/dashboard/student-payment-make.html" class="quick-link">
                     <div class="quick-link-content">
-                        <h4>Make Payment</h4>
+                        <h3>Make Payment</h3>
                         <p>Pay fees & other charges</p>
                     </div>
                 </a>
                 <a href="/dashboard/student-payment-history.html" class="quick-link">
                     <div class="quick-link-content">
-                        <h4>Payment History</h4>
+                        <h3>Payment History</h3>
                         <p>View transaction records</p>
                     </div>
                 </a>
@@ -311,7 +316,7 @@
     </main>
 
     <!-- Theme Toggle -->
-    <button class="theme-toggle" id="themeToggle" title="Toggle theme">
+    <button type="button" class="theme-toggle" id="themeToggle" title="Toggle theme" aria-label="Toggle dark and light theme">
         <span class="theme-icon" aria-hidden="true"></span>
     </button>
 
@@ -382,6 +387,13 @@
             justify-content: space-between;
             align-items: center;
             transition: color var(--dur-micro) var(--ease-out), background-color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out), opacity var(--dur-micro) var(--ease-out);
+        }
+
+        /* Long subject/room text must wrap inside the flex row on narrow
+           screens instead of pushing the time column off-card */
+        .schedule-item > div:first-child {
+            min-width: 0;
+            overflow-wrap: anywhere;
         }
 
         .quick-links-grid {
@@ -475,7 +487,7 @@
             color: var(--text-secondary);
         }
 
-        .quick-link-content h4 {
+        .quick-link-content h3 {
             color: var(--text-primary);
             margin-bottom: var(--space-2xs);
             font-size: 1rem;
@@ -522,7 +534,9 @@
 
         .today-strip {
             display: grid;
-            grid-template-columns: repeat(3, 1fr);
+            /* auto-fit so the JS-added 4th (bunk budget) cell joins the row
+               instead of orphaning on a second row at 3 columns */
+            grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
             background: var(--r-panel-inset);
             border: 1px solid var(--r-line);
             border-radius: var(--r-radius);
@@ -590,7 +604,10 @@
         }
 
         .stat-connect-link {
-            display: inline-block;
+            display: inline-flex;
+            align-items: center;
+            min-height: 44px;
+            padding: 0.35rem 0.5rem;
             margin-top: 0.4rem;
             font-family: var(--font-body);
             font-size: 0.66rem;

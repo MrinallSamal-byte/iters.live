@@ -122,7 +122,7 @@
         }
 
         .feature-card:focus-visible {
-            outline: 2px solid var(--r-accent);
+            outline: 2px solid var(--color-focus);
             outline-offset: 2px;
         }
 
@@ -136,7 +136,6 @@
             margin-bottom: var(--space-md);
         }
 
-        .feature-card h3,
         .feature-card-title {
             display: block;
             font-family: var(--font-body);
@@ -148,7 +147,6 @@
             margin-bottom: var(--space-xs);
         }
 
-        .feature-card p,
         .feature-card-text {
             display: block;
             color: var(--r-text-2);
@@ -194,6 +192,14 @@
             font-weight: 700;
             text-transform: none;
             letter-spacing: normal;
+        }
+
+        /* Small sub-labels inside the prediction panel: h3 for heading
+           order (under the panel h2), sized like the old h4 labels. */
+        .prediction-card h3.prediction-subhead {
+            font-size: 0.64rem;
+            font-weight: 600;
+            color: var(--r-text-2);
         }
 
         .prediction-card h4,
@@ -396,7 +402,7 @@
             left: 0;
             width: 100%;
             height: 100%;
-            background: color-mix(in oklab, var(--color-paper) 75%, transparent);
+            background: var(--color-scrim);
             z-index: 9999;
             align-items: center;
             justify-content: center;
@@ -554,7 +560,7 @@
         }
 
         .ai-prefs :focus-visible {
-            outline: 2px solid var(--r-accent);
+            outline: 2px solid var(--color-focus);
             outline-offset: 2px;
         }
 
@@ -580,6 +586,14 @@
             margin-bottom: var(--space-md);
         }
 
+        /* Generated "Overall Strategy" label: h3 (under the panel h2),
+           sized like the old h4 label. */
+        .strategy-block h3 {
+            font-size: 0.64rem;
+            font-weight: 600;
+            color: var(--r-text-2);
+        }
+
         /* Study tools (Phase 3): notes summarizer, flashcards, practice Q&A, attendance.
            Panel/heading/responsive padding come from .study-plan-section above. */
         .study-tools-section textarea,
@@ -603,7 +617,7 @@
 
         .study-tools-section :focus-visible,
         .modal-content :focus-visible {
-            outline: 2px solid var(--r-accent);
+            outline: 2px solid var(--color-focus);
             outline-offset: 2px;
         }
 
@@ -947,7 +961,7 @@
         <!-- Navigation will be injected here -->
         <div id="nav-placeholder"></div>
 
-        <main class="dashboard-main" aria-label="Student Ai Assistant main content" id="main-content">
+        <main class="dashboard-main" aria-label="Student AI Assistant" id="main-content">
             <div class="ai-container">
                 <!-- Header -->
                 <div class="ai-header">
@@ -983,8 +997,8 @@
                 </div>
 
                 <!-- Prediction Results -->
-                <div id="predictionResults" class="prediction-card" style="display: none;">
-                    <h2>Performance Prediction</h2>
+                <section id="predictionResults" class="prediction-card" style="display: none;" aria-labelledby="predictionHeading">
+                    <h2 id="predictionHeading">Performance Prediction</h2>
                     <div id="predictionLoading" class="loading" style="display: none;" aria-live="polite">Analyzing your performance data</div>
                     <div id="predictionBody" aria-live="polite">
                     <div class="prediction-header">
@@ -993,14 +1007,14 @@
                             <div class="prediction-grade" id="predictedGrade">Grade: --</div>
                         </div>
                         <div>
-                            <h4>Category: <span id="predictionCategory">--</span></h4>
+                            <h3 class="prediction-subhead">Category: <span id="predictionCategory">--</span></h3>
                             <span id="riskBadge" class="risk-badge">--</span>
                         </div>
                     </div>
                     <p class="prediction-disclaimer">Estimate only — not an official prediction. This is based on your study hours and portal records; please check official results on the portal.</p>
 
                     <div>
-                        <h4>Confidence Level</h4>
+                        <h3 class="prediction-subhead">Confidence Level</h3>
                         <div class="confidence-bar">
                             <div class="confidence-fill" id="confidenceFill" style="width: 0%" role="progressbar" aria-label="Confidence level" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
                         </div>
@@ -1008,24 +1022,24 @@
                     </div>
 
                     <div>
-                        <h4>Contributing Factors</h4>
+                        <h3 class="prediction-subhead">Contributing Factors</h3>
                         <div class="factor-grid" id="factorGrid"></div>
                     </div>
 
                     <div>
-                        <h4>Recommendations</h4>
+                        <h3 class="prediction-subhead">Recommendations</h3>
                         <ul class="recommendations-list" id="predictionRecommendations"></ul>
                     </div>
 
                     <div>
-                        <h4>Improvement Potential: <span id="improvementPotential">--</span> points</h4>
+                        <h3 class="prediction-subhead">Improvement Potential: <span id="improvementPotential">--</span> points</h3>
                     </div>
                     </div>
-                </div>
+                </section>
 
                 <!-- Tutor Recommendations -->
-                <div id="tutorResults" class="recommendations-card" style="display: none;">
-                    <h2>Study Recommendations</h2>
+                <section id="tutorResults" class="recommendations-card" style="display: none;" aria-labelledby="tutorHeading">
+                    <h2 id="tutorHeading">Study Recommendations</h2>
                     <div class="ai-prefs">
                         <div>
                             <label for="tutorGoalSelect">Your goal</label>
@@ -1050,11 +1064,11 @@
                     </div>
                     <div id="tutorStatus" class="ai-panel-status" hidden></div>
                     <div id="tutorContent" aria-live="polite"></div>
-                </div>
+                </section>
 
                 <!-- Study Plan -->
-                <div id="studyPlanResults" class="study-plan-section" style="display: none;">
-                    <h2>Smart Study Plan</h2>
+                <section id="studyPlanResults" class="study-plan-section" style="display: none;" aria-labelledby="studyPlanHeading">
+                    <h2 id="studyPlanHeading">Smart Study Plan</h2>
                     <div class="ai-prefs">
                         <div>
                             <label for="studyPlanHoursInput">Study hours per day (0–24)</label>
@@ -1073,7 +1087,7 @@
                     </div>
                     <div id="studyPlanStatus" class="ai-panel-status" hidden></div>
                     <div id="studyPlanContent" aria-live="polite"></div>
-                </div>
+                </section>
 
                 <!-- Study Tools (Phase 3) -->
                 <section id="studyToolsSection" class="study-plan-section study-tools-section" aria-labelledby="studyToolsHeading">
@@ -1117,16 +1131,16 @@
         <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="studyHoursTitle" aria-describedby="studyHoursDesc">
             <div class="modal-header">
                 <h3 id="studyHoursTitle">Performance Prediction</h3>
-                <p id="studyHoursDesc">Help us predict your performance by providing some information</p>
+                <p id="studyHoursDesc">Enter your average daily study hours to generate a performance estimate.</p>
             </div>
             <div class="modal-body">
                 <label for="studyHoursInput">How many hours do you study per day on average?</label>
-                <input type="number" id="studyHoursInput" min="0" max="24" step="0.5" value="4" placeholder="Enter hours (e.g., 4)">
+                <input type="number" id="studyHoursInput" min="0" max="24" step="0.5" value="4" inputmode="decimal" aria-describedby="studyHoursError" placeholder="Enter hours (e.g., 4)">
                 <p id="studyHoursError" class="error-line" role="alert" hidden></p>
             </div>
             <div class="modal-footer">
-                <button class="btn-secondary" onclick="closeStudyHoursModal()">Cancel</button>
-                <button class="btn-primary" onclick="submitStudyHours()">Generate Prediction</button>
+                <button type="button" class="btn-secondary" onclick="closeStudyHoursModal()">Cancel</button>
+                <button type="button" class="btn-primary" onclick="submitStudyHours()">Generate Prediction</button>
             </div>
         </div>
     </div>
@@ -1142,7 +1156,6 @@
     <script defer src="/js/universal-sidebar.js"></script>
     <script defer src="/js/study-tools.js"></script>
     <script defer src="/js/flashcard-generator.js"></script>
-    <script defer src="/js/timetable-insights.js"></script>
     <script>
         let currentUser = null;
 
@@ -1159,12 +1172,11 @@
         // after the user has already moved on to a newer tool.
         let aiLatestTool = null;
         let studyHoursReturnFocus = null;
-        // Last successful/attempted inputs + whether a good result already
-        // exists, so a failed re-run keeps the previous result on screen
-        // and Retry re-invokes the same tool.
+        // Last attempted prediction hours + whether a good result already
+        // exists for each tool, so a failed re-run keeps the previous
+        // result on screen and Retry re-invokes the same tool (reading its
+        // current preference inputs).
         let lastPredictionHours = null;
-        let lastTutorPrefs = null;
-        let lastStudyPlanPrefs = null;
         let hasPredictionResult = false;
         let hasTutorResult = false;
         let hasStudyPlanResult = false;
@@ -1671,7 +1683,6 @@
             resultsDiv.style.display = 'block';
             // The user's real goal/learning-style choices from the panel.
             const prefs = getTutorPrefs();
-            lastTutorPrefs = prefs;
             // Loading/error lives in #tutorStatus so a previous successful
             // result in #tutorContent stays visible until a new one lands.
             setAiPanelStatus(statusEl, hasTutorResult
@@ -1785,7 +1796,6 @@
                 if (hoursEl && typeof hoursEl.focus === 'function') hoursEl.focus();
                 return;
             }
-            lastStudyPlanPrefs = prefs;
             setAiPanelStatus(statusEl, hasStudyPlanResult
                 ? 'Updating your personalized study plan'
                 : 'Creating your personalized study plan');
@@ -1821,7 +1831,7 @@
             // Overall Strategy
             if (plan.overallStrategy) {
                 html += `<div class="strategy-block">
-                    <h4>Overall Strategy</h4>
+                    <h3>Overall Strategy</h3>
                     <p>${escHtml(plan.overallStrategy)}</p>
                 </div>`;
             }

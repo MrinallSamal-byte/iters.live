@@ -88,14 +88,15 @@
         </section>
 
         <!-- Loading State -->
-        <div id="loadingState" class="loading-state">
+        <div id="loadingState" class="loading-state" role="status" aria-live="polite">
             <div class="loading-text">Loading payment details…</div>
         </div>
 
         <!-- Error State -->
-        <div id="errorState" class="error-state" style="display: none;">
-            <h3>Payment Not Found</h3>
+        <div id="errorState" class="error-state" style="display: none;" role="alert">
+            <h3 id="errorTitle">Payment Not Found</h3>
             <p id="errorMessage">Unable to load payment details.</p>
+            <button type="button" class="btn btn-secondary error-retry" id="retryPaymentLoad" style="display: none;">Retry</button>
             <a href="/dashboard/student-payment-history.html" class="btn btn-primary">Go to Payment History</a>
         </div>
 
@@ -104,7 +105,7 @@
             <!-- Payment Status Card -->
             <section class="dashboard-section glass-card hover-lift scroll-reveal">
                 <div class="payment-status-header">
-                    <div class="status-icon" id="statusIcon">✓</div>
+                    <div class="status-icon" id="statusIcon" aria-hidden="true">✓</div>
                     <div>
                         <h2 id="statusTitle">Payment Successful</h2>
                         <p id="statusSubtitle">Your payment has been processed successfully</p>
@@ -121,19 +122,19 @@
                 </div>
                 <div class="details-grid">
                     <div class="detail-item">
-                        <label>Payment ID</label>
+                        <span class="detail-label">Payment ID</span>
                         <span id="paymentId">--</span>
                     </div>
                     <div class="detail-item">
-                        <label>Transaction ID</label>
+                        <span class="detail-label">Transaction ID</span>
                         <span id="transactionId">--</span>
                     </div>
                     <div class="detail-item">
-                        <label>Payment Date</label>
+                        <span class="detail-label">Payment Date</span>
                         <span id="paymentDate">--</span>
                     </div>
                     <div class="detail-item">
-                        <label>Status</label>
+                        <span class="detail-label">Status</span>
                         <span id="paymentStatus" class="status-badge">--</span>
                     </div>
                 </div>
@@ -148,15 +149,15 @@
                 </div>
                 <div class="details-grid">
                     <div class="detail-item">
-                        <label>Name</label>
+                        <span class="detail-label">Name</span>
                         <span id="studentName">--</span>
                     </div>
                     <div class="detail-item">
-                        <label>Registration Number</label>
+                        <span class="detail-label">Registration Number</span>
                         <span id="studentRegNo">--</span>
                     </div>
                     <div class="detail-item">
-                        <label>Email</label>
+                        <span class="detail-label">Email</span>
                         <span id="studentEmail">--</span>
                     </div>
                 </div>
@@ -171,23 +172,23 @@
                 </div>
                 <div class="details-grid">
                     <div class="detail-item">
-                        <label>Semester</label>
+                        <span class="detail-label">Semester</span>
                         <span id="semester">--</span>
                     </div>
                     <div class="detail-item">
-                        <label>Category</label>
+                        <span class="detail-label">Category</span>
                         <span id="category">--</span>
                     </div>
                     <div class="detail-item">
-                        <label>Payment Method</label>
+                        <span class="detail-label">Payment Method</span>
                         <span id="paymentMethod">--</span>
                     </div>
                     <div class="detail-item full-width">
-                        <label>Description</label>
+                        <span class="detail-label">Description</span>
                         <span id="description">--</span>
                     </div>
                     <div class="detail-item amount-item">
-                        <label>Amount Paid</label>
+                        <span class="detail-label" id="amountLabel">Amount Paid</span>
                         <span id="amount" class="amount-value">₹ --</span>
                     </div>
                 </div>
@@ -196,10 +197,10 @@
             <!-- Actions -->
             <section class="dashboard-section glass-card hover-lift scroll-reveal">
                 <div class="actions-container">
-                    <button class="btn btn-primary" id="downloadReceipt">
+                    <button type="button" class="btn btn-primary" id="downloadReceipt">
                         Download Receipt
                     </button>
-                    <button class="btn btn-secondary" id="printReceipt">
+                    <button type="button" class="btn btn-secondary" id="printReceipt">
                         Print Receipt
                     </button>
                 </div>
@@ -208,7 +209,7 @@
     </main>
 
     <!-- Theme Toggle -->
-    <button class="theme-toggle" id="themeToggle" title="Toggle theme">
+    <button type="button" class="theme-toggle" id="themeToggle" title="Toggle theme" aria-label="Toggle theme">
         <span class="theme-icon" aria-hidden="true"></span>
     </button>
 
@@ -302,6 +303,32 @@
             flex-shrink: 0;
         }
 
+        /* Status tints resolve through the themed tokens (dark + light)
+           instead of JS-set inline rgba() backgrounds. */
+        .status-icon.status-icon-completed {
+            background: color-mix(in oklab, var(--r-ok) 14%, transparent);
+            color: var(--r-ok);
+        }
+
+        .status-icon.status-icon-pending {
+            background: color-mix(in oklab, var(--r-warn) 14%, transparent);
+            color: var(--r-warn);
+        }
+
+        .status-icon.status-icon-failed {
+            background: color-mix(in oklab, var(--color-error) 14%, transparent);
+            color: var(--color-error);
+        }
+
+        .status-icon.status-icon-refunded {
+            background: color-mix(in oklab, var(--r-text-3) 14%, transparent);
+            color: var(--r-text-3);
+        }
+
+        .error-retry {
+            margin-bottom: var(--space-md);
+        }
+
         .payment-status-header h2 {
             margin: 0;
             color: var(--r-text);
@@ -346,7 +373,7 @@
             text-align: center;
         }
 
-        .detail-item label {
+        .detail-item .detail-label {
             font-family: var(--font-body);
             font-size: 0.62rem;
             font-weight: 500;

@@ -26,6 +26,75 @@
         else console.log(`[${type}] ${message}`);
     }
 
+    // Strict amount parsing mirrors the server: the route validator uses
+    // isFloat and the controller uses Number(), so "100abc" is rejected
+    // there. parseFloat("100abc") would silently become 100 here, so the
+    // raw text must be a plain decimal (optional exponent) before Number().
+    function parseAmountStrict(raw) {
+        const text = String(raw ?? '').trim();
+        if (!/^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(text)) return NaN;
+        return Number(text);
+    }
+
+    const MAX_AMOUNT = 10000000; // server controller cap: 1,00,00,000
+
+    function setFieldError(fieldId, message) {
+        const input = document.getElementById(fieldId);
+        const errorEl = document.getElementById(`${fieldId}-error`);
+        if (errorEl) {
+            errorEl.textContent = message;
+            errorEl.hidden = false;
+        }
+        if (input) input.setAttribute('aria-invalid', 'true');
+    }
+
+    function clearFieldError(fieldId) {
+        const input = document.getElementById(fieldId);
+        const errorEl = document.getElementById(`${fieldId}-error`);
+        if (errorEl) {
+            errorEl.textContent = '';
+            errorEl.hidden = true;
+        }
+        if (input) input.removeAttribute('aria-invalid');
+    }
+
+    function clearAllFieldErrors() {
+        ['amount', 'semester', 'category', 'paymentMethod', 'description'].forEach(clearFieldError);
+    }
+
+    // APP.API throws Error{status,data} for non-2xx. Route-validator 400s
+    // carry data.errors[] with no data.error, so error.message alone would
+    // only say "Request failed"; surface the per-field messages instead.
+    // A 409 duplicate keeps the server's intent but spells out the next step.
+    function errorMessageFor(error) {
+        const status = error?.status;
+        const data = error?.data;
+        if (status === 409 || data?.code === 'DUPLICATE_PAYMENT') {
+            return 'An identical payment was just recorded. Check your payment history before submitting it again. If this was intentional, wait a minute and try again.';
+        }
+        if (status === 400 && Array.isArray(data?.errors) && data.errors.length) {
+            const fieldMap = {
+                amount: 'amount',
+                semester: 'semester',
+                category: 'category',
+                paymentMethod: 'paymentMethod',
+                description: 'description'
+            };
+            let firstField = null;
+            data.errors.forEach((item) => {
+                const field = fieldMap[item?.path] || fieldMap[item?.param];
+                if (field) {
+                    setFieldError(field, String(item?.msg || 'Invalid value.'));
+                    if (!firstField) firstField = field;
+                }
+            });
+            if (firstField) document.getElementById(firstField)?.focus();
+            const messages = [...new Set(data.errors.map((item) => String(item?.msg || '')).filter(Boolean))];
+            return messages.length ? messages.join(' ') : 'Please check the highlighted fields and try again.';
+        }
+        return data?.error || error?.message || 'Failed to process payment. Please try again.';
+    }
+
     document.addEventListener('DOMContentLoaded', init);
 
     function init() {
@@ -39,8 +108,17 @@
 
         // Update summary when amount changes
         if (amountInput) {
-            amountInput.addEventListener('input', updatePaymentSummary);
+            amountInput.addEventListener('input', () => {
+                clearFieldError('amount');
+                updatePaymentSummary();
+            });
         }
+
+        // Clear a field's error as soon as the student corrects it.
+        ['semester', 'category', 'paymentMethod'].forEach((fieldId) => {
+            document.getElementById(fieldId)?.addEventListener('change', () => clearFieldError(fieldId));
+        });
+        document.getElementById('description')?.addEventListener('input', () => clearFieldError('description'));
 
         // Handle form submission
         if (form) {
@@ -55,7 +133,8 @@
 
         if (!amountInput || !summaryAmount || !summaryTotal) return;
 
-        const amount = parseFloat(amountInput.value) || 0;
+        const parsed = parseAmountStrict(amountInput.value);
+        const amount = Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
         const processingFee = 0; // No processing fee for now
         const total = amount + processingFee;
 
@@ -64,6 +143,7 @@
     }
 
     let paymentInFlight = false;
+    let paymentRedirectTimer = null;
 
     async function handleSubmit(e) {
         e.preventDefault();
@@ -72,44 +152,80 @@
 
         const form = e.target;
         const submitBtn = document.getElementById('submitPayment');
+        const cancelBtn = document.getElementById('cancelPayment');
         const btnText = submitBtn.querySelector('.btn-text');
         const btnLoading = submitBtn.querySelector('.btn-loading');
 
-        // Get form data
+        clearAllFieldErrors();
+
+        // Get form data. Semester stays the select's string value
+        // ("Semester 5"): the server stores that string verbatim.
+        const rawAmount = document.getElementById('amount').value;
+        const amount = parseAmountStrict(rawAmount);
         const formData = {
-            amount: parseFloat(document.getElementById('amount').value),
+            amount,
             semester: document.getElementById('semester').value,
             category: document.getElementById('category').value,
             paymentMethod: document.getElementById('paymentMethod').value,
             description: document.getElementById('description').value
         };
 
-        // Validation
-        if (!formData.amount || formData.amount <= 0) {
-            notify('Please enter a valid amount', 'error');
-            return;
+        // Validation, per field, before any request. The minimum matches
+        // the input's existing min="1"; the maximum/finite rules match the
+        // server controller (positive, <= 1,00,00,000).
+        let firstInvalidField = null;
+        let firstInvalidMessage = '';
+        const recordInvalid = (fieldId, message) => {
+            setFieldError(fieldId, message);
+            if (!firstInvalidField) {
+                firstInvalidField = fieldId;
+                firstInvalidMessage = message;
+            }
+        };
+
+        if (String(rawAmount ?? '').trim() === '') {
+            recordInvalid('amount', 'Enter the payment amount.');
+        } else if (!Number.isFinite(amount)) {
+            recordInvalid('amount', 'Enter a valid amount using numbers only.');
+        } else if (amount < 1) {
+            recordInvalid('amount', 'Enter an amount of at least ₹1.');
+        } else if (amount > MAX_AMOUNT) {
+            recordInvalid('amount', 'Amount cannot exceed ₹1,00,00,000.');
+        }
+        if (!formData.semester) recordInvalid('semester', 'Select a semester.');
+        if (!formData.category) recordInvalid('category', 'Select a payment category.');
+        if (!formData.paymentMethod) recordInvalid('paymentMethod', 'Select a payment method.');
+        if (formData.description && formData.description.length > 500) {
+            recordInvalid('description', 'Description must be 500 characters or fewer.');
         }
 
-        if (!formData.semester || !formData.category || !formData.paymentMethod) {
-            notify('Please fill in all required fields', 'error');
+        if (firstInvalidField) {
+            notify(firstInvalidMessage, 'error');
+            document.getElementById(firstInvalidField)?.focus();
             return;
         }
 
         // Show loading state
         submitBtn.disabled = true;
+        submitBtn.setAttribute('aria-busy', 'true');
+        if (cancelBtn) cancelBtn.disabled = true;
         btnText.style.display = 'none';
         btnLoading.style.display = 'inline-flex';
 
         // Lock the form only after validation passes so a validation failure
         // doesn't leave paymentInFlight stuck true (which would silently
-        // block every later submit).
+        // block every later submit). There is no await between the guard at
+        // the top and this assignment, so double-clicks/Enter repeats
+        // cannot both start a request.
         paymentInFlight = true;
+        let paymentSucceeded = false;
 
         try {
             // Create payment
             const response = await APP.API.post('/payments', formData);
 
             if (response.success) {
+                paymentSucceeded = true;
                 // There is no payment gateway: a student's payment is stored as 'pending'
                 // until the college office reconciles it. Saying it was "processed"
                 // told students their fees were paid when they were not.
@@ -121,24 +237,40 @@
 
                 // Reset form
                 form.reset();
+                clearAllFieldErrors();
                 updatePaymentSummary();
 
                 // Redirect to payment history after a delay
-                setTimeout(() => {
+                paymentRedirectTimer = setTimeout(() => {
+                    paymentRedirectTimer = null;
                     APP.navigateToDashboard('/dashboard/student-payment-history.html');
                 }, 3000);
             } else {
-                throw new Error(response.error || 'Payment failed');
+                const error = new Error(response.error || 'Payment failed');
+                error.data = response;
+                throw error;
             }
         } catch (error) {
             console.error('Payment error:', error);
-            notify(error.message || 'Failed to process payment. Please try again.', 'error');
+            notify(errorMessageFor(error), 'error');
         } finally {
-            // Hide loading state
-            paymentInFlight = false;
-            submitBtn.disabled = false;
-            btnText.style.display = 'inline';
-            btnLoading.style.display = 'none';
+            if (paymentSucceeded) {
+                // Stay locked until the receipt dialog's action or the
+                // auto-redirect leaves this page; otherwise the student
+                // could re-submit the just-recorded payment in the gap.
+                // The server's 409 duplicate guard is the backstop.
+                submitBtn.disabled = true;
+                submitBtn.setAttribute('aria-busy', 'true');
+                if (cancelBtn) cancelBtn.disabled = true;
+            } else {
+                // Hide loading state
+                paymentInFlight = false;
+                submitBtn.disabled = false;
+                submitBtn.setAttribute('aria-busy', 'false');
+                if (cancelBtn) cancelBtn.disabled = false;
+                btnText.style.display = 'inline';
+                btnLoading.style.display = 'none';
+            }
         }
     }
 
@@ -161,7 +293,7 @@
         `;
 
         overlay.innerHTML = `
-            <div style="
+            <div role="dialog" aria-modal="true" aria-labelledby="paymentSuccessTitle" aria-describedby="paymentSuccessDesc" style="
                 background: var(--bg-primary);
                 border: 1px solid #333;
                 border-radius: 2px;
@@ -170,7 +302,7 @@
                 text-align: center;
                 animation: slideUp 0.3s ease;
             ">
-                <div style="
+                <div aria-hidden="true" style="
                     width: 80px;
                     height: 80px;
                     background: rgba(34, 197, 94, 0.1);
@@ -181,8 +313,8 @@
                     font-size: 3rem;
                     margin: 0 auto 1.5rem;
                 ">✓</div>
-                <h2 style="color: var(--text-primary); margin-bottom: 1rem;">${confirmed ? 'Payment Successful!' : 'Payment Recorded'}</h2>
-                <p style="color: var(--text-secondary); margin-bottom: 2rem;">${confirmed
+                <h2 id="paymentSuccessTitle" tabindex="-1" style="color: var(--text-primary); margin-bottom: 1rem;">${confirmed ? 'Payment Successful!' : 'Payment Recorded'}</h2>
+                <p id="paymentSuccessDesc" style="color: var(--text-secondary); margin-bottom: 2rem;">${confirmed
         ? 'Your payment has been processed successfully.'
         : 'Your payment has been recorded and is pending confirmation by the college office. It is not marked as paid until then.'}</p>
                 <div style="
@@ -208,6 +340,18 @@
                 <p style="color: var(--text-secondary); font-size: 0.875rem;">
                     Redirecting to payment history...
                 </p>
+                <button type="button" id="paymentSuccessHistoryBtn" style="
+                    font-family: var(--font-body);
+                    margin-top: 1rem;
+                    padding: 0.7rem 1.4rem;
+                    min-height: 44px;
+                    background: var(--r-accent);
+                    color: var(--color-accent-ink);
+                    border: 1px solid var(--r-accent);
+                    border-radius: var(--r-radius);
+                    cursor: pointer;
+                    font-size: 0.9rem;
+                ">View payment history</button>
             </div>
         `;
 
@@ -227,11 +371,33 @@
         `;
         document.head.appendChild(style);
 
-        // Remove overlay on click
-        overlay.addEventListener('click', () => {
-            overlay.remove();
-            style.remove();
+        // The receipt stays until the student leaves for payment history
+        // (button, backdrop, Escape, or the 3s auto-redirect). Clicking the
+        // receipt text to select/copy the IDs must not dismiss it, which the
+        // previous any-click handler did. Escape/backdrop go to the same
+        // destination as the auto-redirect instead of stranding the locked,
+        // reset form underneath.
+        const goToHistory = () => {
+            if (paymentRedirectTimer) {
+                clearTimeout(paymentRedirectTimer);
+                paymentRedirectTimer = null;
+            }
+            APP.navigateToDashboard('/dashboard/student-payment-history.html');
+        };
+        overlay.querySelector('#paymentSuccessHistoryBtn')?.addEventListener('click', goToHistory);
+        overlay.addEventListener('click', (event) => {
+            if (event.target === overlay) goToHistory();
         });
+        overlay.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape') goToHistory();
+            // Single-action dialog: keep Tab from slipping behind the modal
+            // to the (locked) form underneath.
+            if (event.key === 'Tab') {
+                event.preventDefault();
+                overlay.querySelector('#paymentSuccessHistoryBtn')?.focus();
+            }
+        });
+        overlay.querySelector('#paymentSuccessTitle')?.focus();
     }
 
 })();

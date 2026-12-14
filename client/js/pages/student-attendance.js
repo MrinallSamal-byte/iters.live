@@ -16,7 +16,15 @@
 
     const user = APP.Storage.get('user') || {};
     let attendanceChart = null;
+    let lastChartData = null;
     let lastBunkSummary = null;
+    let bunkRequestSeq = 0;
+
+    // main.js dispatches this after toggling body.light-theme; the chart
+    // legend colour is baked at creation, so re-render from the last data.
+    window.addEventListener('app:themechange', () => {
+        if (lastChartData) renderAttendanceChart(lastChartData.present, lastChartData.absent);
+    });
 
     document.addEventListener('DOMContentLoaded', async () => {
         if (typeof NavLoader !== 'undefined') {
@@ -159,6 +167,10 @@
 
         setBunkBudgetLine(null);
         lastBunkSummary = null;
+        bunkRequestSeq += 1;
+        lastChartData = null;
+        const chartCanvas = document.getElementById('attendanceChart');
+        if (chartCanvas) chartCanvas.setAttribute('aria-label', 'Attendance distribution: no data available');
 
         const bunkBody = document.getElementById('bunkTableBody');
         if (bunkBody) {
@@ -187,8 +199,9 @@
 
         const overallPercentage = totalClasses > 0 ? Math.round((totalPresent / totalClasses) * 100) : 0;
         const absentClasses = Math.max(totalClasses - totalPresent, 0);
+        const hasClasses = totalClasses > 0;
 
-        setText('overallAttendance', `${overallPercentage}%`);
+        setText('overallAttendance', hasClasses ? `${overallPercentage}%` : '--');
         setText('totalClasses', String(totalClasses));
         setText('presentClasses', String(totalPresent));
         setText('absentClasses', String(absentClasses));
@@ -205,16 +218,35 @@
 
         setText(
             'lowAttendanceWarning',
-            lowAttendance.length
-                ? `${lowAttendance.length} subject(s) are below 75% attendance.`
-                : 'All imported subjects currently meet the 75% attendance target.'
+            !hasClasses
+                ? 'No classes have been held yet, so there is no attendance to assess.'
+                : lowAttendance.length
+                    ? `${lowAttendance.length} subject(s) are below 75% attendance.`
+                    : 'All imported subjects currently meet the 75% attendance target.'
         );
-        setText('weeklyAttendance', `Latest imported overall attendance: ${overallPercentage}%`);
+        setText('weeklyAttendance', hasClasses ? `Latest imported overall attendance: ${overallPercentage}%` : 'No classes have been held yet.');
     }
 
     function renderAttendanceChart(totalPresent, absentClasses) {
         const canvas = document.getElementById('attendanceChart');
-        if (!canvas || typeof Chart === 'undefined') return;
+        if (!canvas) return;
+
+        // Text alternative for the canvas, updated with the data so screen
+        // readers (and no-Chart.js fallbacks) still convey present/absent.
+        canvas.setAttribute('aria-label', (totalPresent + absentClasses) > 0
+            ? `Attendance distribution: ${totalPresent} classes present, ${absentClasses} classes absent`
+            : 'Attendance distribution: no classes held yet');
+
+        if ((totalPresent + absentClasses) === 0) {
+            lastChartData = null;
+            if (attendanceChart) {
+                attendanceChart.destroy();
+                attendanceChart = null;
+            }
+            return;
+        }
+        lastChartData = { present: totalPresent, absent: absentClasses };
+        if (typeof Chart === 'undefined') return;
 
         if (attendanceChart) {
             attendanceChart.destroy();
@@ -248,6 +280,7 @@
 
     async function renderBunkBudget(summary, threshold = 75) {
         lastBunkSummary = Array.isArray(summary) ? summary : null;
+        const requestSeq = ++bunkRequestSeq;
         let rows = null;
 
         try {
@@ -256,6 +289,9 @@
                 rows = response.subjects.map((subject) => normalizeBunkRow(subject, Number(response.threshold) || threshold));
             }
         } catch (_) { }
+
+        // A slower earlier request must not overwrite a newer threshold.
+        if (requestSeq !== bunkRequestSeq) return;
 
         if (!rows || !rows.length) {
             rows = computeBunkRowsFromSummary(summary, threshold);
@@ -272,6 +308,15 @@
     // exact boundaries (e.g. 0/10 at 99.9% needs 9990, not 9991). The
     // server's 1e-9-class tolerance on the deficit is retained.
     const BUNK_EPSILON_SCALE = 1000000000n;
+    const BUNK_MAX_NUMBER_BIGINT = BigInt(Number.MAX_VALUE);
+
+    // Mirror the server planner: derived counts must never become Infinity
+    // (reachable only at subnormal targets, but the clamp costs nothing).
+    function bunkBigIntToFiniteNumber(value) {
+        if (value > BUNK_MAX_NUMBER_BIGINT) return Number.MAX_VALUE;
+        if (value < -BUNK_MAX_NUMBER_BIGINT) return -Number.MAX_VALUE;
+        return Number(value);
+    }
 
     function bunkGcd(a, b) {
         let x = a < 0n ? -a : a;
@@ -341,7 +386,7 @@
                     const numerator = ratio.ratioDen - (deficitNum * BUNK_EPSILON_SCALE);
                     return {
                         below: false,
-                        canMiss: Number(numerator / (ratio.ratioNum * BUNK_EPSILON_SCALE)),
+                        canMiss: bunkBigIntToFiniteNumber(numerator / (ratio.ratioNum * BUNK_EPSILON_SCALE)),
                         recoverNeeded: 0
                     };
                 }
@@ -352,7 +397,7 @@
                 const numerator = (deficitNum * BUNK_EPSILON_SCALE) - ratio.ratioDen;
                 const denominator = (ratio.ratioDen - ratio.ratioNum) * BUNK_EPSILON_SCALE;
                 const needed = (numerator + denominator - 1n) / denominator;
-                return { below: true, canMiss: 0, recoverNeeded: Number(needed < 1n ? 1n : needed) };
+                return { below: true, canMiss: 0, recoverNeeded: bunkBigIntToFiniteNumber(needed < 1n ? 1n : needed) };
             }
         }
         // Best-effort path for inputs the planner rejects (fractional
@@ -387,7 +432,7 @@
         const percentage = subject.percentage != null
             ? Number(subject.percentage)
             : (total > 0 ? (attended / total) * 100 : 0);
-        const canMissRaw = Number(subject.canMiss);
+        const canMissRaw = subject.canMiss == null ? NaN : Number(subject.canMiss);
         return {
             subject: subject.subject || subject.subject_code || 'Unknown',
             attended,
@@ -427,18 +472,24 @@
     }
 
     function bunkOverallLine(rows, threshold) {
+        const list = Array.isArray(rows) ? rows : [];
+        // No classes held anywhere: there is no bunk budget to report.
+        // (Held=0 rows carry recoverNeeded 1 in planner semantics; letting
+        // that drive the overall line falsely reported "below target".)
+        if (list.length && list.every((row) => !(row.total > 0))) {
+            return { threshold, below: false, unrecoverable: false, canMiss: null, recover: 0 };
+        }
         let minCanMiss = Infinity;
         let maxRecover = 0;
         let unrecoverable = false;
-        (Array.isArray(rows) ? rows : []).forEach((row) => {
-            if (row.canMiss != null) minCanMiss = Math.min(minCanMiss, row.canMiss);
+        list.forEach((row) => {
+            if (row.canMiss != null && row.total > 0) minCanMiss = Math.min(minCanMiss, row.canMiss);
             if (row.recoverNeeded == null) {
                 // Unrecoverable (100% miss): flag it, never coerce null
                 // to "attend 1 more".
                 if (row.below) unrecoverable = true;
-            } else {
-                maxRecover = Math.max(maxRecover, row.recoverNeeded);
-                if (row.below) maxRecover = Math.max(maxRecover, 1);
+            } else if (row.below) {
+                maxRecover = Math.max(maxRecover, row.recoverNeeded, 1);
             }
         });
         return {
@@ -497,8 +548,11 @@
             const percentage = subject.percentage != null
                 ? Number(subject.percentage)
                 : (totalCount > 0 ? Number(((presentCount / totalCount) * 100).toFixed(2)) : 0);
-            const status = percentage >= 75 ? 'Good' : percentage >= 65 ? 'Warning' : 'Critical';
-            const statusClass = percentage >= 75 ? 'status-good' : percentage >= 65 ? 'status-warning' : 'status-critical';
+            const hasClasses = totalCount > 0;
+            const status = !hasClasses ? 'No classes' : percentage >= 75 ? 'Good' : percentage >= 65 ? 'Warning' : 'Critical';
+            // status-success/-danger are the shared badge classes (app.css);
+            // status-good/-critical were never defined anywhere.
+            const statusClass = !hasClasses ? '' : percentage >= 75 ? 'status-success' : percentage >= 65 ? 'status-warning' : 'status-danger';
 
             return `
                 <tr>
@@ -506,8 +560,8 @@
                     <td>${escapeHtml(subject.subject || 'Unknown')}</td>
                     <td>${presentCount}</td>
                     <td>${totalCount}</td>
-                    <td><strong>${percentage.toFixed(2)}%</strong></td>
-                    <td><span class="badge ${statusClass}">${status}</span></td>
+                    <td><strong>${hasClasses ? `${percentage.toFixed(2)}%` : '--'}</strong></td>
+                    <td><span class="badge${statusClass ? ` ${statusClass}` : ''}">${status}</span></td>
                 </tr>
             `;
         }).join('');
@@ -529,7 +583,7 @@
             summary.forEach((s) => rows.push([s.subject_code || '', s.subject || '', Number(s.present_count || 0), Number(s.total_classes || 0), (Number(s.present_count || 0) / Math.max(Number(s.total_classes || 0), 1) * 100).toFixed(2)]));
             const safeCsv = (v) => {
                 const s = String(v ?? '');
-                const neutralized = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+                const neutralized = /^\s*[=+\-@]/.test(s) ? `'${s}` : s;
                 return `"${neutralized.replace(/"/g, '""')}"`;
             };
             const csv = rows.map((row) => row.map(safeCsv).join(',')).join('\n');
@@ -551,6 +605,13 @@
     }
 
     function escapeHtml(value) {
-        return APP.sanitize ? APP.sanitize(String(value || '')) : String(value || '');
+        if (APP.sanitize) return APP.sanitize(String(value || ''));
+        // Never fall back to raw text in an innerHTML template.
+        return String(value || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
     }
 })();

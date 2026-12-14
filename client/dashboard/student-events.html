@@ -117,14 +117,14 @@
                     Filter Events
                 </h2>
             </div>
-            <div class="event-filters">
-                <button class="filter-chip active" data-category="all">All Events</button>
-                <button class="filter-chip" data-category="technical">Technical</button>
-                <button class="filter-chip" data-category="cultural">Cultural</button>
-                <button class="filter-chip" data-category="sports">Sports</button>
-                <button class="filter-chip" data-category="workshop">Workshop</button>
-                <button class="filter-chip" data-category="seminar">Seminar</button>
-                <button class="filter-chip" data-category="competition">Competition</button>
+            <div class="event-filters" role="group" aria-label="Filter events by category">
+                <button type="button" class="filter-chip active" data-category="all" aria-pressed="true">All Events</button>
+                <button type="button" class="filter-chip" data-category="technical" aria-pressed="false">Technical</button>
+                <button type="button" class="filter-chip" data-category="cultural" aria-pressed="false">Cultural</button>
+                <button type="button" class="filter-chip" data-category="sports" aria-pressed="false">Sports</button>
+                <button type="button" class="filter-chip" data-category="workshop" aria-pressed="false">Workshop</button>
+                <button type="button" class="filter-chip" data-category="seminar" aria-pressed="false">Seminar</button>
+                <button type="button" class="filter-chip" data-category="competition" aria-pressed="false">Competition</button>
             </div>
         </section>
 
@@ -137,16 +137,15 @@
                 <span class="section-badge">Browse &amp; Register</span>
             </div>
             <div class="events-grid" id="eventsGrid">
-                <!-- CUT CORNER: student-events.js re-injects .empty-state-icon with an emoji on empty results (file not in ownership scope) -->
                 <div class="empty-state">
-                    <div class="loading-text">Loading events…</div>
+                    <div class="loading-text" role="status">Loading events…</div>
                 </div>
             </div>
         </section>
     </main>
 
     <!-- Theme Toggle -->
-    <button class="theme-toggle" id="themeToggle" title="Toggle theme">
+    <button type="button" class="theme-toggle" id="themeToggle" title="Toggle theme" aria-label="Toggle theme">
         <span class="theme-icon" aria-hidden="true"></span>
     </button>
 
@@ -232,7 +231,6 @@
             border-radius: 2px;
             overflow: clip;
             transition: border-color 160ms ease;
-            cursor: pointer;
         }
 
         .event-card:hover {
@@ -274,6 +272,7 @@
         }
 
         .event-title {
+            font-family: var(--font-body);
             font-size: 1.15rem;
             font-weight: 700;
             text-transform: none;
@@ -352,7 +351,12 @@
             background: transparent;
             border-color: var(--r-line-strong);
             color: var(--r-text-2);
-            cursor: default;
+            cursor: pointer;
+        }
+
+        .register-btn:disabled {
+            opacity: 0.55;
+            cursor: not-allowed;
         }
 
         .empty-state {

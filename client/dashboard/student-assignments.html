@@ -95,7 +95,7 @@
                     Upcoming Deadlines
                 </h2>
             </div>
-            <div class="deadlines-list" id="deadlinesList">
+            <div class="deadlines-list" id="deadlinesList" aria-live="polite">
                 <div class="loading-text">Loading deadlines…</div>
             </div>
         </section>
@@ -108,14 +108,14 @@
                 </h2>
                 <span class="section-badge" id="assignmentCountBadge">Loading…</span>
             </div>
-            <div class="assignments-grid" id="assignmentsList">
+            <div class="assignments-grid" id="assignmentsList" aria-live="polite">
                 <div class="loading-text">Loading assignments…</div>
             </div>
         </section>
     </main>
 
     <!-- Theme Toggle -->
-    <button class="theme-toggle" id="themeToggle" title="Toggle theme">
+    <button type="button" class="theme-toggle" id="themeToggle" title="Toggle theme" aria-label="Toggle dark and light theme">
         <span class="theme-icon" aria-hidden="true"></span>
     </button>
 
@@ -356,6 +356,16 @@
             color: var(--color-accent-text);
         }
 
+        .status-pill.error {
+            border-color: var(--color-error);
+            color: var(--color-error);
+        }
+
+        .status-pill.pending {
+            border-color: var(--color-warn);
+            color: var(--color-warn);
+        }
+
         .assignment-meta {
             display: flex;
             gap: 0.9rem;
@@ -405,6 +415,11 @@
 
             .deadline-due {
                 display: none;
+            }
+
+            /* 16px stops iOS Safari auto-zooming on textarea focus */
+            #submissionText {
+                font-size: 16px;
             }
         }
 
@@ -464,27 +479,36 @@
             <div class="modal-body" style="padding-top:1rem;">
                 <div id="subAssignmentMeta" style="margin-bottom: 0.75rem; color: var(--text-secondary); font-size: 0.9rem;"></div>
                 <div id="subAssignmentDesc" style="margin-bottom: 1.25rem; line-height: 1.5; color: var(--text-primary); white-space: pre-wrap;"></div>
-                
+
+                <div id="subAttachmentSection" style="display:none; margin-bottom: 1rem;">
+                    <button type="button" id="subAttachmentBtn" class="btn btn-sm btn-outline">Download Assignment Attachment</button>
+                </div>
+
                 <div id="subGradedSection" style="display:none; padding: 1rem; margin-bottom: 1rem; background: rgba(34,197,94,0.1); border: 1px solid rgba(34,197,94,0.3); border-radius: 4px;">
                     <h4 style="color: var(--success, #22c55e); margin: 0 0 0.5rem 0;">Graded</h4>
                     <p id="subGradedMarks" style="font-size: 1.1rem; font-weight: 600; margin: 0;"></p>
                     <p id="subGradedFeedback" style="color: var(--text-secondary); margin: 0.25rem 0 0 0;"></p>
                 </div>
 
-                <div id="subPreviousSection" style="display:none; padding: 1rem; margin-bottom: 1rem; background: var(--bg-surface, rgba(255,255,255,0.05)); border: 1px solid var(--r-line, rgba(255,255,255,0.1)); border-radius: 4px;">
+                <div id="subPreviousSection" style="display:none; padding: 1rem; margin-bottom: 1rem; background: var(--color-paper-3); border: 1px solid var(--r-line, rgba(255,255,255,0.1)); border-radius: 4px;">
                     <h4 style="margin: 0 0 0.5rem 0; font-size: 0.95rem;">Your Submitted Answer</h4>
                     <pre id="subPreviousText" style="white-space: pre-wrap; word-break: break-word; font-family: inherit; margin: 0;"></pre>
                     <p id="subPreviousStatus" style="font-size: 0.8rem; color: var(--text-secondary); margin-top: 0.5rem;"></p>
                 </div>
 
-                <div id="subClosedNotice" style="display:none; padding: 0.75rem; margin-bottom: 1rem; background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.3); border-radius: 4px; color: var(--danger, #ef4444); font-size: 0.9rem;">
+                <div id="subClosedNotice" style="display:none; padding: 0.75rem; margin-bottom: 1rem; background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.3); border-radius: 4px; color: var(--color-error); font-size: 0.9rem;">
                     The deadline for this assignment has passed and late submissions are not accepted.
                 </div>
 
                 <form id="assignmentSubmitForm" onsubmit="handleAssignmentSubmit(event)">
                     <div class="form-group" id="subInputGroup">
                         <label for="submissionText" class="form-label" style="display:block; margin-bottom:0.5rem;">Your Solution / Answer / Link</label>
-                        <textarea id="submissionText" class="form-input" rows="5" placeholder="Enter your written answer, code snippet, or share link..." style="width:100%; box-sizing:border-box;" required></textarea>
+                        <textarea id="submissionText" class="form-input" rows="5" placeholder="Enter your written answer, code snippet, or share link..." style="width:100%; box-sizing:border-box;"></textarea>
+                    </div>
+                    <div class="form-group" id="subFileGroup">
+                        <label for="submissionFile" class="form-label" style="display:block; margin-bottom:0.5rem;">Attach a file (optional)</label>
+                        <input type="file" id="submissionFile" class="form-input" style="width:100%; box-sizing:border-box;" accept=".pdf,.doc,.docx,.ppt,.pptx,.jpg,.jpeg,.png,.txt,.zip" aria-describedby="submissionFileHint">
+                        <p id="submissionFileHint" style="margin:0.35rem 0 0; color:var(--text-secondary); font-size:0.8rem;">PDF, DOC, DOCX, PPT, PPTX, JPG, PNG, TXT or ZIP, up to 10 MB. You can submit text, a file, or both.</p>
                     </div>
                     <div class="form-actions" style="margin-top: 1.25rem; display: flex; justify-content: flex-end; gap: 0.75rem;">
                         <button type="button" class="btn btn-secondary" onclick="closeSubmissionModal()">Close</button>

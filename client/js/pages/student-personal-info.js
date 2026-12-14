@@ -57,9 +57,14 @@
 
     let currentConnection = null;
     let currentData = null;
+    let loadFailed = false;
+    let loadErrorMessage = '';
 
     const loadingState = document.getElementById('soaLoadingState');
     const emptyState = document.getElementById('soaEmptyState');
+    const errorState = document.getElementById('soaErrorState');
+    const errorMessage = document.getElementById('soaErrorMessage');
+    const retryBtn = document.getElementById('soaRetryBtn');
     const contentShell = document.getElementById('soaContentShell');
     const statusBadges = document.getElementById('soaStatusBadges');
     const heroCopy = document.getElementById('soaHeroCopy');
@@ -76,18 +81,35 @@
 
     async function init() {
         disconnectBtn?.addEventListener('click', disconnectPortal);
+        retryBtn?.addEventListener('click', retryLoad);
+        tabList?.addEventListener('keydown', handleTabListKeydown);
         await loadPortalData();
+    }
+
+    async function retryLoad() {
+        if (retryBtn) retryBtn.disabled = true;
+        hideElement(errorState);
+        showElement(loadingState);
+        try {
+            await loadPortalData();
+        } finally {
+            if (retryBtn) retryBtn.disabled = false;
+        }
     }
 
     async function loadPortalData() {
         let requestFailed = false;
+        loadFailed = false;
+        loadErrorMessage = '';
 
         try {
             const response = await APP.API.get('/soa/me');
             currentConnection = response.connection || null;
             currentData = response.data || null;
-        } catch (_) {
+        } catch (error) {
             requestFailed = true;
+            loadFailed = true;
+            loadErrorMessage = error && error.message ? String(error.message) : '';
             currentConnection = null;
             currentData = null;
         }
@@ -117,14 +139,41 @@
         hideElement(loadingState);
 
         if (!hasMeaningfulData(currentData)) {
-            showEmptyState();
+            // A failed request is not the same as "never imported": when the
+            // server call failed and no local fallback had data, show the
+            // error state (with Retry) instead of claiming not-connected.
+            if (loadFailed) {
+                showErrorState();
+            } else {
+                showEmptyState();
+            }
             return;
         }
 
         hideElement(emptyState);
+        hideElement(errorState);
         showElement(contentShell);
         renderOverview();
         renderTabs();
+    }
+
+    function showErrorState() {
+        statusBadges.innerHTML = '<span class="soa-pill cached">Connection error</span>';
+        heroCopy.textContent = 'We could not load your saved SOA data right now. Check your connection and try again.';
+        if (errorMessage) {
+            errorMessage.textContent = loadErrorMessage
+                ? `Something went wrong while loading your saved SOA data: ${loadErrorMessage}`
+                : 'Something went wrong while loading your saved SOA data. Please try again.';
+        }
+        avatar.textContent = '!';
+        studentName.textContent = 'Could not load SOA data';
+        studentMeta.textContent = 'Your saved import may still be available; this is a loading failure, not a missing import.';
+        metaGrid.innerHTML = '';
+        hideElement(contentShell);
+        hideElement(emptyState);
+        showElement(errorState);
+        toggleVisibility(disconnectBtn, false);
+        toggleVisibility(disconnectNote, false);
     }
 
     function showEmptyState() {
@@ -147,6 +196,7 @@
             : 'No saved SOA profile is available for this account yet.';
         metaGrid.innerHTML = '';
         hideElement(contentShell);
+        hideElement(errorState);
         showElement(emptyState);
         toggleVisibility(disconnectBtn, hadFailedImport);
         toggleVisibility(disconnectNote, hadFailedImport);
@@ -157,7 +207,7 @@
         const displayName = profile.studentName || 'Student';
         const branch = profile.branch || profile.program || profile.department || 'SOA student';
         const semester = profile.semester ? `Semester ${profile.semester}` : 'Semester not available';
-        const photoUrl = profile.photoUrl || null;
+        const photoUrl = safePhotoUrl(profile.photoUrl || null);
         const dataSource = currentConnection?.dataSource || currentData.dataSource || 'saved_import';
 
         studentName.textContent = displayName;
@@ -167,10 +217,21 @@
             currentConnection?.lastSynced ? `Last synced ${formatDateTime(currentConnection.lastSynced)}` : null
         ].filter(Boolean).join(' • ');
 
+        const initial = displayName.charAt(0).toUpperCase() || 'S';
         if (photoUrl) {
-            avatar.innerHTML = `<img src="${escapeHtml(photoUrl)}" alt="${escapeHtml(displayName)}">`;
+            // Build the <img> via DOM so a portal-supplied URL/name can never
+            // break out of an attribute; fall back to the initial on error
+            // (e.g. an expired SOA-portal photo URL) instead of a broken icon.
+            const img = document.createElement('img');
+            img.alt = displayName;
+            img.addEventListener('error', () => {
+                avatar.textContent = initial;
+            }, { once: true });
+            avatar.textContent = '';
+            avatar.appendChild(img);
+            img.src = photoUrl;
         } else {
-            avatar.textContent = displayName.charAt(0).toUpperCase();
+            avatar.textContent = initial;
         }
 
         statusBadges.innerHTML = buildStatusBadges(dataSource);
@@ -280,13 +341,13 @@
         ].concat(extraTabs);
 
         tabList.innerHTML = tabs.map((tab, index) => `
-            <button type="button" class="soa-tab-btn ${index === 0 ? 'active' : ''}" data-tab="${escapeHtml(tab.id)}">
+            <button type="button" class="soa-tab-btn ${index === 0 ? 'active' : ''}" data-tab="${escapeHtml(tab.id)}" id="tab-${escapeHtml(tab.id)}" role="tab" aria-selected="${index === 0 ? 'true' : 'false'}" aria-controls="panel-${escapeHtml(tab.id)}" tabindex="${index === 0 ? '0' : '-1'}">
                 ${escapeHtml(tab.label)}
             </button>
         `).join('');
 
         tabPanels.innerHTML = tabs.map((tab, index) => `
-            <div class="soa-tab-panel ${index === 0 ? 'active' : ''}" id="panel-${escapeHtml(tab.id)}">
+            <div class="soa-tab-panel ${index === 0 ? 'active' : ''}" id="panel-${escapeHtml(tab.id)}" role="tabpanel" aria-labelledby="tab-${escapeHtml(tab.id)}" tabindex="0">
                 ${tab.content}
             </div>
         `).join('');
@@ -296,14 +357,35 @@
         });
     }
 
-    function activateTab(tabId) {
+    function activateTab(tabId, focusButton = false) {
         document.querySelectorAll('.soa-tab-btn').forEach((button) => {
-            button.classList.toggle('active', button.dataset.tab === tabId);
+            const isActive = button.dataset.tab === tabId;
+            button.classList.toggle('active', isActive);
+            button.setAttribute('aria-selected', isActive ? 'true' : 'false');
+            button.tabIndex = isActive ? 0 : -1;
+            if (isActive && focusButton) button.focus();
         });
 
         document.querySelectorAll('.soa-tab-panel').forEach((panel) => {
             panel.classList.toggle('active', panel.id === `panel-${tabId}`);
         });
+    }
+
+    function handleTabListKeydown(event) {
+        if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
+        const buttons = Array.from(tabList.querySelectorAll('.soa-tab-btn'));
+        if (!buttons.length) return;
+
+        const currentIndex = buttons.findIndex((button) => button.classList.contains('active'));
+        let nextIndex = currentIndex < 0 ? 0 : currentIndex;
+        if (event.key === 'ArrowRight') nextIndex = (currentIndex + 1) % buttons.length;
+        else if (event.key === 'ArrowLeft') nextIndex = (currentIndex - 1 + buttons.length) % buttons.length;
+        else if (event.key === 'Home') nextIndex = 0;
+        else if (event.key === 'End') nextIndex = buttons.length - 1;
+
+        event.preventDefault();
+        const next = buttons[nextIndex];
+        if (next) activateTab(next.dataset.tab, true);
     }
 
     function renderFieldSection(sectionKey, title, copy, mapping, source) {
@@ -642,6 +724,7 @@
             return;
         }
 
+        if (disconnectBtn) disconnectBtn.disabled = true;
         try {
             const response = await APP.API.post('/soa/disconnect', {});
             currentConnection = response.connection || currentConnection;
@@ -660,6 +743,8 @@
             if (typeof Toast !== 'undefined') {
                 Toast.error(error.message || 'Failed to disconnect SOA portal.');
             }
+        } finally {
+            if (disconnectBtn) disconnectBtn.disabled = false;
         }
     }
 
@@ -905,7 +990,31 @@
     }
 
     function escapeHtml(value) {
-        return APP.sanitize ? APP.sanitize(String(value || '')) : String(value || '');
+        const text = value === null || value === undefined ? '' : String(value);
+        if (APP.sanitize) return APP.sanitize(text);
+        // Fallback must still escape: never emit a raw portal/server string
+        // into innerHTML when the shared sanitizer is unavailable.
+        return text
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    // Portal photo URLs come from scraped <img src> values (absolute SOA
+    // URLs or relative paths). Allow http(s), protocol-relative (pinned to
+    // https), relative paths, and raster data: URIs; reject every other
+    // scheme (javascript:, data:text/html, file:, ...) so the value is safe
+    // to assign to <img src> even if a portal value is attacker-controlled.
+    function safePhotoUrl(value) {
+        const trimmed = String(value || '').trim();
+        if (!trimmed) return null;
+        if (/^data:image\/(png|jpe?g|gif|webp)[;,]/i.test(trimmed)) return trimmed;
+        if (/^https:\/\//i.test(trimmed) || /^http:\/\//i.test(trimmed)) return trimmed;
+        if (trimmed.startsWith('//')) return `https:${trimmed}`;
+        if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed)) return null;
+        return trimmed;
     }
 
     function hideElement(element) {
