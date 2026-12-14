@@ -8,6 +8,8 @@ const {
 } = require('../services/firebase-data.service');
 const { isFirebaseAdminReady } = require('../database/firebase');
 const { emitToUser } = require('../socket/socket');
+const { hasValidFileSignature } = require('../config/multer');
+const { getUploadsBaseDir } = require('../utils/uploads-dir.util');
 
 function canAccessAdmitCard(requester, studentId) {
   return requester.role === 'admin' || requester.role === 'teacher' || String(requester.id) === String(studentId);
@@ -165,7 +167,14 @@ async function downloadAdmitCard(req, res) {
       }).catch(() => {});
     }
 
-    return res.download(fileInfo.filePath, fileInfo.fileName);
+    // Admit cards carry PII: never let a browser sniff the bytes as HTML and
+    // never reuse an unsanitised stored name in the disposition header.
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:");
+    res.setHeader('Cache-Control', 'private, no-store');
+    const safeName = path.basename(String(fileInfo.fileName || 'admitcard').replace(/\\/g, '/'))
+      .replace(/[\u0000-\u001f\u007f"\\/]/g, '_') || 'admitcard';
+    return res.download(fileInfo.filePath, safeName);
   } catch (error) {
     console.error('Download admit card error:', error);
     return res.status(500).json({
@@ -195,8 +204,9 @@ async function uploadAdmitCard(req, res) {
       });
     }
 
-    const studentId = String(req.body.student_id || req.body.registration_number || '').trim();
-    if (!studentId) {
+    const rawStudentId = String(req.body.student_id || '').trim();
+    const rawRegistrationNumber = String(req.body.registration_number || '').trim();
+    if (!rawStudentId && !rawRegistrationNumber) {
       await fs.unlink(req.file.path).catch(() => {});
       return res.status(400).json({
         success: false,
@@ -209,6 +219,35 @@ async function uploadAdmitCard(req, res) {
       return res.status(503).json({
         success: false,
         error: 'Admit card uploads require database configuration'
+      });
+    }
+
+    // The target must be a real user record: student_id is a users-doc id,
+    // while registration_number is resolved through the user lookup instead
+    // of being stored verbatim as a student id (which no download could find).
+    let student = rawStudentId ? await getRecord('users', rawStudentId).catch(() => null) : null;
+    if (!student) {
+      const lookupKey = rawStudentId || rawRegistrationNumber;
+      const matches = await listRecords('users', {
+        filters: [{ field: 'registration_number', value: lookupKey }]
+      }).catch(() => []);
+      student = matches[0] || null;
+    }
+    const studentId = student ? String(student.id || rawStudentId || rawRegistrationNumber) : '';
+    if (!student || !studentId) {
+      await fs.unlink(req.file.path).catch(() => {});
+      return res.status(404).json({
+        success: false,
+        error: 'Student not found'
+      });
+    }
+
+    // Magic-byte check (see config/multer): declared type must match bytes.
+    if (!(await hasValidFileSignature(req.file.path, req.file.mimetype))) {
+      await fs.unlink(req.file.path).catch(() => {});
+      return res.status(400).json({
+        success: false,
+        error: 'File content does not match its declared type'
       });
     }
 
@@ -240,6 +279,15 @@ async function uploadAdmitCard(req, res) {
       admitCardId,
       fileName: req.file.filename
     });
+
+    // Replacing an admit card must not orphan the previous file on disk.
+    if (existing?.file_path && existing.file_path !== req.file.path) {
+      const admitCardsDir = path.resolve(getUploadsBaseDir(), 'admitcards');
+      const previousPath = path.resolve(String(existing.file_path));
+      if (previousPath.startsWith(admitCardsDir + path.sep)) {
+        await fs.unlink(previousPath).catch(() => {});
+      }
+    }
 
     return res.status(201).json({
       success: true,

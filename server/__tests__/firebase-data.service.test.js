@@ -195,4 +195,83 @@ describe('firebase-data.service', () => {
       expect(firebase.__read('users', 'U1')).toBeUndefined();
     });
   });
+
+  describe('RTDB mirror credential redaction', () => {
+    test('primary record keeps password_hash (login depends on it) while the mirror strips credentials at any depth', async () => {
+      const mirrorWrites = [];
+      // The service captures realtimeDb/isRealtimeDbReady at module load, so
+      // the mirror-ready fake must be in place before it is required.
+      // resetModules (not isolateModules) because the service is already
+      // loaded at the top of this file: isolation would hand back the cached
+      // instance bound to the RTDB-unready fake.
+      jest.resetModules();
+      jest.doMock('../database/firebase', () => {
+        const fake = require('../test-utils/fake-firebase').createFirebaseMock();
+        return {
+          ...fake,
+          isRealtimeDbReady: true,
+          realtimeDb: {
+            ref: (refPath) => ({
+              set: async (value) => { mirrorWrites.push({ path: refPath, value }); },
+              remove: async () => undefined,
+              once: async () => ({ exists: () => false, val: () => null })
+            })
+          }
+        };
+      });
+      const isolatedFirebase = require('../database/firebase');
+      const isolatedData = require('../services/firebase-data.service');
+      jest.dontMock('../database/firebase');
+      expect(isolatedFirebase.isRealtimeDbReady).toBe(true);
+
+      try {
+        await isolatedData.createRecord('users', {
+          name: 'Asha',
+          password: 'PRIMARY-PW',
+          password_hash: 'PRIMARY-HASH',
+          sessions_revoked_at: '2026-01-01T00:00:00.000Z',
+          profile: { name: 'Asha', password_hash: 'NESTED-HASH', Password: 'NESTED-PW' },
+          portalData: {
+            profile: { registrationNumber: 'U1', refresh_token: 'RT-SECRET' },
+            credentials: { username: 'U1', password: 'CREDS-SECRET' }
+          },
+          history: [{ note: 'keep-me', refreshToken: 'ARRAY-RT' }]
+        }, { id: 'U1' });
+
+        // Mirror writes are fire-and-forget; let the queued write run.
+        await new Promise((resolve) => setImmediate(resolve));
+        await new Promise((resolve) => setImmediate(resolve));
+
+        // Primary Firestore record is untouched by mirror redaction.
+        const stored = isolatedFirebase.__read('users', 'U1');
+        expect(stored.password).toBe('PRIMARY-PW');
+        expect(stored.password_hash).toBe('PRIMARY-HASH');
+        expect(stored.profile.password_hash).toBe('NESTED-HASH');
+
+        expect(mirrorWrites).toHaveLength(1);
+        expect(mirrorWrites[0].path).toBe('app_data/users/U1');
+        const mirrored = mirrorWrites[0].value;
+        const serialized = JSON.stringify(mirrored);
+        for (const secret of [
+          'PRIMARY-PW', 'PRIMARY-HASH', 'NESTED-HASH', 'NESTED-PW',
+          'RT-SECRET', 'CREDS-SECRET', 'ARRAY-RT', '2026-01-01T00:00:00.000Z'
+        ]) {
+          expect(serialized).not.toContain(secret);
+        }
+        expect(mirrored.name).toBe('Asha');
+        expect(mirrored.profile).toEqual({ name: 'Asha' });
+        expect(mirrored.portalData.profile).toEqual({ registrationNumber: 'U1' });
+        expect(mirrored.portalData.credentials).toBeUndefined();
+        expect(mirrored.history).toEqual([{ note: 'keep-me' }]);
+
+        // Primary reads are not redacted either: login verifies the stored hash.
+        const record = await isolatedData.getRecord('users', 'U1');
+        expect(record.password_hash).toBe('PRIMARY-HASH');
+        expect(record.profile.password_hash).toBe('NESTED-HASH');
+      } finally {
+        jest.dontMock('../database/firebase');
+        jest.resetModules();
+      }
+    });
+  });
 });

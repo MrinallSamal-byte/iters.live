@@ -409,6 +409,65 @@ describe('improve: payments and profile audit fixes', () => {
       expect(res.body.data.password).toBeUndefined();
       expect(res.body.data.password_hash).toBeUndefined();
     });
+
+    test('getCurrentUser strips credentials at any depth and case variant, keeping nested non-credentials', async () => {
+      const res = mockRes();
+      await profileController.getCurrentUser({
+        user: {
+          id: 'TCH1', role: 'teacher', name: 'Dr Teacher',
+          Password: 'CAPS-SECRET', password_hash: 'TOP-HASH',
+          profile: { registrationNumber: 'TCH1', password_hash: 'NESTED-HASH', name: 'Dr Teacher' },
+          portalData: {
+            profile: { registrationNumber: 'TCH1', refresh_token: 'RT-SECRET' },
+            credentials: { username: 'TCH1', password: 'CREDS-SECRET' }
+          },
+          history: [{ note: 'keep-me', password: 'ARRAY-SECRET' }]
+        }
+      }, res);
+
+      expect(res.statusCode).toBe(200);
+      const serialized = JSON.stringify(res.body.data);
+      for (const secret of ['CAPS-SECRET', 'TOP-HASH', 'NESTED-HASH', 'RT-SECRET', 'CREDS-SECRET', 'ARRAY-SECRET']) {
+        expect(serialized).not.toContain(secret);
+      }
+      expect(res.body.data.Password).toBeUndefined();
+      expect(res.body.data.profile.registrationNumber).toBe('TCH1');
+      expect(res.body.data.profile.name).toBe('Dr Teacher');
+      expect(res.body.data.portalData.profile).toEqual({ registrationNumber: 'TCH1' });
+      expect(res.body.data.portalData.credentials).toBeUndefined();
+      expect(res.body.data.history).toEqual([{ note: 'keep-me' }]);
+      expect(res.body.data.name).toBe('Dr Teacher');
+    });
+
+    test('updateProfile response strips nested credentials from the fresh DB read, stored primary keeps its hash', async () => {
+      firebase.__seed('users', 'STU1', {
+        ...USERS.student,
+        password: 'PRIMARY-HASH-KEEP',
+        password_hash: 'LEGACY-HASH-KEEP',
+        profile: { name: 'Asha Student', password_hash: 'NESTED-HASH-KEEP' },
+        portalData: { profile: { registrationNumber: 'STU1', refreshToken: 'RT-KEEP-OUT' } }
+      });
+      const res = mockRes();
+      await profileController.updateProfile(
+        { user: { id: 'STU1' }, body: { phone: '9999999999' } }, res
+      );
+
+      expect(res.statusCode).toBe(200);
+      const serialized = JSON.stringify(res.body.data);
+      for (const secret of ['PRIMARY-HASH-KEEP', 'LEGACY-HASH-KEEP', 'NESTED-HASH-KEEP', 'RT-KEEP-OUT']) {
+        expect(serialized).not.toContain(secret);
+      }
+      expect(res.body.data.phone_number).toBe('9999999999');
+      expect(res.body.data.profile).toEqual({ name: 'Asha Student' });
+
+      // Redaction shapes only the response copy: the stored record still
+      // carries its hashes (login verifies against them).
+      const stored = firebase.__read('users', 'STU1');
+      expect(stored.password).toBe('PRIMARY-HASH-KEEP');
+      expect(stored.password_hash).toBe('LEGACY-HASH-KEEP');
+      expect(stored.profile.password_hash).toBe('NESTED-HASH-KEEP');
+      expect(stored.portalData.profile.refreshToken).toBe('RT-KEEP-OUT');
+    });
   });
 
   describe('profile photo upload', () => {

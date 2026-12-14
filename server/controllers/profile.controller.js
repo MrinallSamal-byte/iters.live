@@ -8,6 +8,8 @@ const { getRecord, updateRecord } = require('../services/firebase-data.service')
 const path = require('path');
 const fs = require('fs').promises;
 const { getPortalSnapshotForUser } = require('../services/soa-data.service');
+const { getUploadsBaseDir } = require('../utils/uploads-dir.util');
+const { redactCredentials } = require('../utils/app-session');
 
 function asRegNumberString(value) {
     if (typeof value === 'string' && value.trim()) return value.trim();
@@ -81,10 +83,11 @@ const getCurrentUser = async (req, res) => {
         const user = req.user;
         let portalSnapshot = null;
 
-        // Remove sensitive data (auth already strips these, but never rely on it)
+        // Shallow copy only; credential stripping happens on the way out
+        // (see redactCredentials below) so nested snapshot fields added
+        // after this point are covered too. Auth already strips these, but
+        // never rely on it.
         const safeUser = { ...user };
-        delete safeUser.password;
-        delete safeUser.password_hash;
 
         // If student, fetch admit card (mock implementation for now as we migrate)
         if (user.role === 'student') {
@@ -104,9 +107,12 @@ const getCurrentUser = async (req, res) => {
             }
         }
 
+        // Deep strip: req.user may carry nested profile/portalData credential
+        // keys, and the portal snapshot status/profile added above come from
+        // the SOA tier, not from the (already-stripped) auth layer.
         res.json({
             success: true,
-            data: safeUser
+            data: redactCredentials(safeUser)
         });
 
     } catch (error) {
@@ -237,16 +243,17 @@ const updateProfile = async (req, res) => {
             await updateRecord('users', userId, updateData);
         }
 
-        // Return updated user
-        const updatedUser = await getRecord('users', userId);
-        if (!updatedUser) {
+        // Return updated user. redactCredentials copies (the stored record
+        // keeps its password_hash for login) and strips credential keys at
+        // any depth/case variant on this fresh DB read.
+        const fetchedUser = await getRecord('users', userId);
+        if (!fetchedUser) {
             return res.status(404).json({
                 success: false,
                 error: 'User not found'
             });
         }
-        delete updatedUser.password;
-        delete updatedUser.password_hash;
+        const updatedUser = redactCredentials(fetchedUser);
         updatedUser.id = updatedUser.id || userId;
 
         res.json({
@@ -302,6 +309,27 @@ async function hasValidImageSignature(filePath, ext) {
     }
 }
 
+// Delete a previously stored avatar file (only ever inside avatars/, only
+// for the canonical /static/uploads/avatars/<name> URLs this app writes).
+// External/default URLs are left untouched.
+async function unlinkStoredAvatar(pictureUrl) {
+    if (typeof pictureUrl !== 'string') return;
+    const match = pictureUrl.match(/^\/(?:static\/uploads|uploads)\/avatars\/([^/]+)$/);
+    if (!match) return;
+    let name;
+    try {
+        name = decodeURIComponent(match[1]);
+    } catch (_) {
+        return;
+    }
+    name = path.posix.basename(name.replace(/\\/g, '/'));
+    if (!name || name === '.' || name === '..') return;
+    const avatarsDir = path.resolve(getUploadsBaseDir(), 'avatars');
+    const target = path.resolve(avatarsDir, name);
+    if (path.dirname(target) !== avatarsDir) return;
+    await fs.unlink(target).catch(() => {});
+}
+
 /**
  * POST /api/profile/photo
  * Upload profile photo
@@ -353,10 +381,16 @@ const uploadPhoto = async (req, res) => {
         const publicUrl = `/static/uploads/avatars/${safeFilename}`;
 
         // Update user profile_pic via data service
+        const previousPicture = existingUser.profile_picture;
         await updateRecord('users', userId, {
             profile_picture: publicUrl,
             updated_at: new Date()
         });
+
+        // Replacing the photo must not orphan the previous file on disk.
+        if (previousPicture && previousPicture !== publicUrl) {
+            await unlinkStoredAvatar(previousPicture);
+        }
 
         // Log activity (optional, skipping for now to simplify migration)
 
@@ -409,10 +443,15 @@ const deletePhoto = async (req, res) => {
             });
         }
 
+        const previousPicture = existingUser.profile_picture;
         await updateRecord('users', userId, {
             profile_picture: defaultPic,
             updated_at: new Date()
         });
+
+        if (previousPicture && previousPicture !== defaultPic) {
+            await unlinkStoredAvatar(previousPicture);
+        }
 
         res.json({
             success: true,

@@ -28,6 +28,7 @@ const {
   getDemoPortalData
 } = require('../services/soa-data.service');
 const { getRecord } = require('../services/firebase-data.service');
+const { redactCredentials } = require('../utils/app-session');
 
 // TEMPORARILY DISABLED — DO NOT REMOVE
 // Import feature flags to check if portal features are enabled
@@ -435,13 +436,14 @@ async function handleMaxAttemptsReached(regNumber, userId, res) {
         success: true,
         status: STATUS_BACKUP_LOADED,
         message: 'Login failed 3 times. Loaded your previously saved data from backup.',
-        data: {
+        // Raw backup spread: deep-redact credentials before echoing.
+        data: redactCredentials({
           ...driveBackup,
           isVerified: false,
           portalConnected: false,
           dataSource: 'google_drive_backup',
           warning: 'Displaying cached data after failed login attempts.'
-        }
+        })
       });
     }
   } catch (e) {
@@ -503,7 +505,12 @@ function formatPortalData(data, isVerified, portalConnected, dataSource) {
   const profile = normalized?.profile || {};
   const hostel = [profile.hostelName, profile.roomNumber].filter(Boolean).join(', ') || null;
 
-  return {
+  // The profile/marks/attendance sections above are allowlist-built, but
+  // timetable/courses/results/notifications/backlogs/internal_assessments/
+  // fees/raw_api_data are echoed verbatim from scraper, backup or snapshot
+  // payloads. Deep-redact credential keys (any depth/case variant) from the
+  // assembled response; non-credential fields pass through field-identical.
+  return redactCredentials({
     mode: dataSource?.includes('demo') ? 'demo' : undefined,
     profile: {
       name: profile.studentName || data?.profile?.name || DUMMY_DATA.profile?.name,
@@ -547,7 +554,7 @@ function formatPortalData(data, isVerified, portalConnected, dataSource) {
     isVerified,
     portalConnected,
     dataSource: dataSource || normalized?.dataSource || null
-  };
+  });
 }
 
 /**
@@ -1180,12 +1187,13 @@ const recoverPortalData = async (req, res) => {
             success: true,
             status: STATUS_BACKUP_LOADED,
             message: 'Data recovered from Google Drive backup',
-            data: {
+            // Raw backup spread: deep-redact credentials before echoing.
+            data: redactCredentials({
               ...driveData,
               isVerified: false,
               portalConnected: false,
               dataSource: 'google_drive'
-            }
+            })
           });
         }
       }

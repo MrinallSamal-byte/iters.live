@@ -20,16 +20,20 @@ const { tokenFor, USERS } = require('../test-utils/fixtures');
 
 function multipart(fields, file) {
   const boundary = '----iterboundary';
-  const parts = Object.entries(fields).map(([name, value]) => (
-    `--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`
+  const chunks = Object.entries(fields).map(([name, value]) => Buffer.from(
+    `--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`, 'utf8'
   ));
-  parts.push(
+  chunks.push(Buffer.from(
     `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${file.name}"\r\n`
-    + `Content-Type: ${file.type}\r\n\r\n${file.content}\r\n`
-  );
-  parts.push(`--${boundary}--\r\n`);
+    + `Content-Type: ${file.type}\r\n\r\n`, 'utf8'
+  ));
+  // File content may be a Buffer (real magic-byte signatures for binary
+  // formats — uploads are signature-checked server-side since the security
+  // deep pass) or a plain string for text fixtures.
+  chunks.push(Buffer.isBuffer(file.content) ? file.content : Buffer.from(String(file.content), 'utf8'));
+  chunks.push(Buffer.from(`\r\n--${boundary}--\r\n`, 'utf8'));
   return {
-    rawBody: Buffer.from(parts.join('')),
+    rawBody: Buffer.concat(chunks),
     headers: { 'Content-Type': `multipart/form-data; boundary=${boundary}` }
   };
 }
@@ -102,19 +106,22 @@ describe('uploads and student notes', () => {
 
   // Every MIME the upload filter allows must map to its real extension.
   // ppt/pptx/txt/zip used to fall through to ".bin" in getExtensionFromMime.
+  // Real magic-byte signatures per format (server signature-checks uploads).
+  const OLE = Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
+  const PK = Buffer.from([0x50, 0x4b, 0x03, 0x04]);
   test.each([
-    ['application/pdf', 'notes.pdf', '.pdf'],
-    ['application/msword', 'notes.doc', '.doc'],
-    ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'notes.docx', '.docx'],
-    ['application/vnd.ms-powerpoint', 'slides.ppt', '.ppt'],
-    ['application/vnd.openxmlformats-officedocument.presentationml.presentation', 'slides.pptx', '.pptx'],
-    ['image/jpeg', 'photo.jpg', '.jpg'],
-    ['image/jpg', 'photo.jpg', '.jpg'],
-    ['image/png', 'photo.png', '.png'],
-    ['text/plain', 'readme.txt', '.txt'],
-    ['application/zip', 'archive.zip', '.zip']
-  ])('uploading %s stores the file as %s, not .bin', async (mime, name, ext) => {
-    const res = await upload(tokens.teacher, {}, { name, type: mime, content: 'tiny-content' });
+    ['application/pdf', 'notes.pdf', '.pdf', Buffer.from('%PDF-1.4 tiny')],
+    ['application/msword', 'notes.doc', '.doc', Buffer.concat([OLE, Buffer.from('tiny')])],
+    ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'notes.docx', '.docx', Buffer.concat([PK, Buffer.from('tiny')])],
+    ['application/vnd.ms-powerpoint', 'slides.ppt', '.ppt', Buffer.concat([OLE, Buffer.from('tiny')])],
+    ['application/vnd.openxmlformats-officedocument.presentationml.presentation', 'slides.pptx', '.pptx', Buffer.concat([PK, Buffer.from('tiny')])],
+    ['image/jpeg', 'photo.jpg', '.jpg', Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10])],
+    ['image/jpg', 'photo.jpg', '.jpg', Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10])],
+    ['image/png', 'photo.png', '.png', Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])],
+    ['text/plain', 'readme.txt', '.txt', Buffer.from('tiny-content')],
+    ['application/zip', 'archive.zip', '.zip', Buffer.concat([PK, Buffer.from('tiny')])]
+  ])('uploading %s stores the file as %s, not .bin', async (mime, name, ext, content) => {
+    const res = await upload(tokens.teacher, {}, { name, type: mime, content });
 
     expect(res.status).toBe(201);
     const stored = firebase.__all('files');

@@ -46,6 +46,103 @@ const storage = multer.diskStorage({
     }
 });
 
+const DEFAULT_MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
+
+// MAX_FILE_SIZE is in bytes (see .env.example/render.yaml). Only a plain
+// positive integer is honoured: "10MB" or "10485760bytes" must not silently
+// become a 10-byte limit via parseInt.
+function getMaxFileSize(defaultSize = DEFAULT_MAX_FILE_SIZE) {
+    const raw = process.env.MAX_FILE_SIZE;
+    if (typeof raw === 'string' && /^\d+$/.test(raw.trim())) {
+        const parsed = Number(raw.trim());
+        if (Number.isSafeInteger(parsed) && parsed > 0) return parsed;
+    }
+    return defaultSize;
+}
+
+// Magic-byte verification: multer's fileFilter only sees the client-declared
+// MIME type, so an HTML/script payload declared as application/pdf would be
+// stored under a trusted extension. Verify the leading bytes actually match
+// the declared type (the stored extension is derived from that same type).
+async function hasValidFileSignature(filePath, mimeType) {
+    const ext = getExtensionFromMime(mimeType);
+    if (!ext) return false;
+    let handle;
+    try {
+        handle = await fs.promises.open(filePath, 'r');
+        const head = Buffer.alloc(8192);
+        const { bytesRead } = await handle.read(head, 0, head.length, 0);
+        if (bytesRead < 4) return false;
+        switch (ext) {
+            case '.jpg':
+            case '.jpeg':
+                return head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff;
+            case '.png':
+                return bytesRead >= 8
+                    && head[0] === 0x89 && head[1] === 0x50 && head[2] === 0x4e && head[3] === 0x47
+                    && head[4] === 0x0d && head[5] === 0x0a && head[6] === 0x1a && head[7] === 0x0a;
+            case '.gif': {
+                const sig = head.subarray(0, 6).toString('ascii');
+                return sig === 'GIF87a' || sig === 'GIF89a';
+            }
+            case '.webp':
+                return bytesRead >= 12
+                    && head.subarray(0, 4).toString('ascii') === 'RIFF'
+                    && head.subarray(8, 12).toString('ascii') === 'WEBP';
+            case '.pdf':
+                // PDF readers tolerate junk before the header; accept %PDF- within the first 1024 bytes.
+                return head.subarray(0, Math.min(bytesRead, 1024)).includes('%PDF-');
+            case '.doc':
+            case '.xls':
+            case '.ppt':
+                // OLE compound file signature.
+                return head[0] === 0xd0 && head[1] === 0xcf && head[2] === 0x11 && head[3] === 0xe0
+                    && head[4] === 0xa1 && head[5] === 0xb1 && head[6] === 0x1a && head[7] === 0xe1;
+            case '.docx':
+            case '.xlsx':
+            case '.pptx':
+            case '.zip':
+                // ZIP local-file, empty-archive, or spanned signatures (OOXML are ZIP containers).
+                return head[0] === 0x50 && head[1] === 0x4b
+                    && ((head[2] === 0x03 && head[3] === 0x04)
+                        || (head[2] === 0x05 && head[3] === 0x06)
+                        || (head[2] === 0x07 && head[3] === 0x08));
+            case '.txt':
+                // Plain text has no signature; reject NUL bytes (binary payload) in the head.
+                return bytesRead > 0 && !head.subarray(0, bytesRead).includes(0);
+            default:
+                return false;
+        }
+    } catch (_) {
+        return false;
+    } finally {
+        if (handle) await handle.close().catch(() => {});
+    }
+}
+
+function uploadedFilePaths(req) {
+    const paths = [];
+    if (req && req.file && req.file.path) paths.push(req.file.path);
+    if (req && req.files) {
+        if (Array.isArray(req.files)) {
+            req.files.forEach((file) => { if (file && file.path) paths.push(file.path); });
+        } else {
+            Object.values(req.files).forEach((files) => {
+                (Array.isArray(files) ? files : [files]).forEach((file) => {
+                    if (file && file.path) paths.push(file.path);
+                });
+            });
+        }
+    }
+    return paths;
+}
+
+// Remove any file multer already wrote to disk (used on error paths so a
+// rejected/failed upload never leaves an orphaned temp file behind).
+async function cleanupUploadedFiles(req) {
+    await Promise.all(uploadedFilePaths(req).map((filePath) => fs.promises.unlink(filePath).catch(() => {})));
+}
+
 // File filter for images
 const imageFilter = (req, file, cb) => {
     const allowedMimes = [
@@ -97,7 +194,7 @@ const documentUpload = multer({
     storage: storage,
     fileFilter: documentFilter,
     limits: {
-        fileSize: 10 * 1024 * 1024, // 10MB
+        fileSize: getMaxFileSize(), // 10MB by default (MAX_FILE_SIZE env, bytes)
         files: 1
     }
 });
@@ -113,7 +210,11 @@ const multipleUpload = multer({
 });
 
 // Error handler middleware
+// Multer may already have written the (partial) file to disk when it raises;
+// remove it before responding so rejected uploads leave no orphan behind.
+// The no-file path stays synchronous; cleanup is awaited only when a file exists.
 const handleMulterError = (err, req, res, next) => {
+    const respond = () => {
     if (err instanceof multer.MulterError) {
         if (err.code === 'LIMIT_FILE_SIZE') {
             return res.status(400).json({
@@ -154,13 +255,23 @@ const handleMulterError = (err, req, res, next) => {
             error: 'File upload failed.'
         });
     }
-    
+
     next();
+    };
+    if (err && uploadedFilePaths(req).length > 0) {
+        cleanupUploadedFiles(req).then(respond, respond);
+        return;
+    }
+    respond();
 };
 
 module.exports = {
     avatarUpload,
     documentUpload,
     multipleUpload,
-    handleMulterError
+    handleMulterError,
+    getMaxFileSize,
+    hasValidFileSignature,
+    cleanupUploadedFiles,
+    uploadedFilePaths
 };

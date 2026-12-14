@@ -20,6 +20,7 @@ const {
 const notificationService = require('../services/notification.service');
 const { recordAudit } = require('../services/audit.service');
 const { publishFileAsNote } = require('../services/file-notes.service');
+const { hasValidFileSignature, getMaxFileSize, cleanupUploadedFiles } = require('../config/multer');
 
 // Configure multer storage
 const storage = multer.diskStorage({
@@ -70,9 +71,45 @@ const upload = multer({
   storage,
   fileFilter,
   limits: {
-    fileSize: parseInt(process.env.MAX_FILE_SIZE) || 10 * 1024 * 1024 // 10MB default
+    fileSize: getMaxFileSize() // 10MB default (MAX_FILE_SIZE env, bytes)
   }
 });
+
+// Multer errors (oversize, rejected type) can leave a written file behind and
+// would otherwise surface as a 500; clean up and report limit errors as 400.
+const cleanupUploadError = async (err, req, res, next) => {
+  await cleanupUploadedFiles(req).catch(() => {});
+  if (err instanceof multer.MulterError && typeof err.code === 'string' && err.code.startsWith('LIMIT_')) {
+    err.statusCode = 400;
+  }
+  next(err);
+};
+
+// The client-supplied name is display data only: strip any path separators
+// and control characters (incl. CR/LF and NUL) before it is stored, returned,
+// or ever reused in a download header.
+function sanitizeOriginalName(name) {
+  const base = path.basename(String(name || '').replace(/\\/g, '/'));
+  const cleaned = base.replace(/[\u0000-\u001f\u007f]/g, '_').trim().slice(0, 255);
+  return cleaned || 'file';
+}
+
+// Download name: stem from the original name, but the extension always comes
+// from the stored (server-generated) name, so "evil.html" stored as .pdf is
+// served as evil.pdf with a PDF content type instead of executing as HTML.
+function safeDownloadFilename(file) {
+  const storedExt = path.extname(String(file.stored_name || file.file_path || '')).toLowerCase();
+  const ext = /^\.[a-z0-9]{1,10}$/.test(storedExt)
+    ? storedExt
+    : (getExtensionFromMime(file.mime_type) || '.bin');
+  let stem = path.basename(String(file.original_name || 'file').replace(/\\/g, '/'));
+  stem = stem.replace(/[\u0000-\u001f\u007f"\\/]/g, '_');
+  while (/\.[a-z0-9]{1,10}$/i.test(stem)) {
+    stem = stem.replace(/\.[a-z0-9]{1,10}$/i, '');
+  }
+  stem = stem.replace(/^[._-]+|[._-]+$/g, '').slice(0, 120);
+  return `${stem || 'file'}${ext}`;
+}
 
 /**
  * Calculate file checksum
@@ -113,7 +150,7 @@ function actorId(req) {
  * POST /api/files/upload
  * Upload a file (students and teachers)
  */
-router.post('/upload', authMiddleware, upload.single('file'), async (req, res, next) => {
+router.post('/upload', authMiddleware, upload.single('file'), cleanupUploadError, async (req, res, next) => {
   try {
     if (!req.file) {
       return res.status(400).json({
@@ -144,6 +181,18 @@ router.post('/upload', authMiddleware, upload.single('file'), async (req, res, n
 
     if (!isFirebaseAdminReady) { await fs.unlink(req.file.path).catch(() => {}); return res.status(503).json({ success: false, message: 'File uploads require database configuration' }); }
 
+    // Magic-byte check: the declared MIME (already used to derive the stored
+    // extension) must match the actual leading bytes, so an HTML/script
+    // payload cannot ride in under a .pdf/.png name.
+    const safeOriginalName = sanitizeOriginalName(req.file.originalname);
+    if (!(await hasValidFileSignature(req.file.path, req.file.mimetype))) {
+      await fs.unlink(req.file.path).catch(() => {});
+      return res.status(400).json({
+        success: false,
+        message: 'File content does not match its declared type'
+      });
+    }
+
     // Calculate checksum
     const checksum = await calculateChecksum(req.file.path);
 
@@ -152,7 +201,7 @@ router.post('/upload', authMiddleware, upload.single('file'), async (req, res, n
     const approved = req.user.role === 'admin';
 
     const record = await createRecord('files', {
-      original_name: req.file.originalname,
+      original_name: safeOriginalName,
       stored_name: req.file.filename,
       mime_type: req.file.mimetype,
       file_size: req.file.size,
@@ -176,7 +225,7 @@ router.post('/upload', authMiddleware, upload.single('file'), async (req, res, n
       action: 'file_upload',
       entityType: 'file',
       entityId: fileId,
-      summary: req.file.originalname,
+      summary: safeOriginalName,
       metadata: { category }
     });
 
@@ -198,7 +247,7 @@ router.post('/upload', authMiddleware, upload.single('file'), async (req, res, n
       message: 'File uploaded successfully' + (approved ? '' : ' (pending approval)'),
       data: {
         id: fileId,
-        originalName: req.file.originalname,
+        originalName: safeOriginalName,
         downloadUrl: `/api/files/download/${encodeURIComponent(fileId)}`,
         category,
         subject,
@@ -334,14 +383,17 @@ router.get('/download/:id', authMiddleware, async (req, res, next) => {
       });
     }
 
-    // Permission check
-    if (req.user.role === 'student') {
-      if (!file.approved && file.uploaded_by !== actorId(req)) {
-        return res.status(403).json({
-          success: false,
-          message: 'Access denied - file not approved'
-        });
-      }
+    // Permission check: a file that is not approved (pending or rejected)
+    // may only be fetched by its owner or an admin. Previously any teacher
+    // could download anyone's unapproved upload, and only students were
+    // restricted. Approved files are available to any signed-in user.
+    const isApproved = file.approved === true || file.status === 'approved';
+    const isOwner = String(file.uploaded_by || '') === String(actorId(req));
+    if (!isApproved && req.user.role !== 'admin' && !isOwner) {
+      return res.status(403).json({
+        success: false,
+        message: 'Access denied - file not approved'
+      });
     }
 
     try {
@@ -370,7 +422,12 @@ router.get('/download/:id', authMiddleware, async (req, res, next) => {
       summary: file.original_name
     });
 
-    res.download(file.file_path, file.original_name, (downloadError) => {
+    // Never let a browser sniff uploaded bytes as HTML/script, and never let
+    // the client-supplied original name dictate the served content type.
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:");
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.download(file.file_path, safeDownloadFilename(file), (downloadError) => {
       if (downloadError && !res.headersSent) {
         next(downloadError);
       }
