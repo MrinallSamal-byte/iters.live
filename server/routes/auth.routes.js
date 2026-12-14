@@ -4,8 +4,10 @@ const { db, auth, isFirebaseAdminReady } = require('../database/firebase');
 const { body, validationResult } = require('express-validator');
 const { authMiddleware } = require('../middleware/auth');
 const rateLimit = require('express-rate-limit');
+const crypto = require('crypto');
 const sessionModule = require('../middleware/session');
-const { createAppSessionToken } = require('../utils/app-session');
+const { createAppSessionToken, verifyAppSessionToken, redactCredentials } = require('../utils/app-session');
+const { setFirebaseAuthPassword, revokeFirebaseRefreshTokens } = require('../services/firebase-auth-sync.service');
 const { getLocalDemoUser, getAllLocalUsers, registerLocalDemoStudent } = require('../services/demo-auth.service');
 const { revokeUserSessions, invalidateLiveUser } = require('../services/session-guard.service');
 const { isValidDocId } = require('../services/firebase-data.service');
@@ -59,27 +61,17 @@ function sendValidationErrors(req, res) {
 }
 
 // Credential fields must never be echoed back inside a user object, whatever
-// name a record stored them under (legacy rows use `password_hash`). This is
-// a denylist copy: every non-credential field is preserved, and the original
-// record is left untouched so internal auth logic (bcrypt compare, token
-// creation) keeps working before stripping.
-const CREDENTIAL_FIELD_NAMES = new Set([
-  'password',
-  'password_hash',
-  'passwordhash',
-  'refresh_token',
-  'refreshtoken',
-  'refresh_tokens',
-  'refreshtokens'
-]);
-
+// name a record stored them under (legacy rows use `password_hash`), and
+// whatever object they are nested in: user records carry profile/portalData
+// sub-objects that may hold credential-shaped keys of their own, so stripping
+// is deep and case/separator-insensitive (see redactCredentials in
+// utils/app-session.js, which also drops the internal sessions_revoked_at
+// stamp). Every non-credential field is preserved, and the original record
+// is left untouched so internal auth logic (bcrypt compare, token creation)
+// keeps working before stripping.
 function sanitizeUser(user) {
   if (!user || typeof user !== 'object') return user;
-  const sanitized = {};
-  for (const [key, value] of Object.entries(user)) {
-    if (!CREDENTIAL_FIELD_NAMES.has(key.toLowerCase())) sanitized[key] = value;
-  }
-  return sanitized;
+  return redactCredentials(user);
 }
 
 function buildLocalDemoLoginResponse(user) {
@@ -133,6 +125,13 @@ router.post('/google-login', loginLimiter, async (req, res, next) => {
       return res.status(401).json({ success: false, message: 'Invalid ID Token' });
     }
     const { uid, email, name, picture } = decodedToken;
+
+    // A verified token without a usable uid cannot be bound to (or create) an
+    // account; reject it as a bad token instead of failing downstream on
+    // uid.substring / doc(undefined).
+    if (typeof uid !== 'string' || !uid) {
+      return res.status(401).json({ success: false, message: 'Invalid ID Token' });
+    }
 
     if (!email) {
       return res.status(400).json({
@@ -263,7 +262,60 @@ router.post('/google-login', loginLimiter, async (req, res, next) => {
       }
 
       await userDoc.ref.update(update);
-      if (update.sessions_revoked_at) invalidateLiveUser(user.id);
+      if (update.sessions_revoked_at) {
+        invalidateLiveUser(user.id);
+        // Nulling the Firestore password (above) kills /login for whoever
+        // pre-registered this address, but registration also created a
+        // Firebase Auth user (uid = doc id) holding the same password. That
+        // credential can still mint Firebase ID tokens, and a fresh sign-in
+        // gets auth_time after sessions_revoked_at, so the revocation stamp
+        // alone would not stop it. Rotate it to an unknown random password
+        // and revoke its refresh tokens (best effort, like /password).
+        // The helpers report failure by returning false rather than throwing
+        // (and could throw in future), so treat both as failure here. Log a
+        // sanitized warning per failed step so ops can detect a still-live
+        // old credential and complete the rotation manually. Never log the
+        // uid/email (identifiers), never let logging throw, and never let a
+        // failed step stop the other step or change the handover outcome.
+        let passwordRotationSucceeded = false;
+        let refreshTokenRevocationSucceeded = false;
+        let passwordRotationError;
+        let refreshTokenRevocationError;
+        try {
+          passwordRotationSucceeded =
+            (await setFirebaseAuthPassword(user.id, crypto.randomBytes(24).toString('hex'))) === true;
+        } catch (error) {
+          passwordRotationError = error;
+        }
+        try {
+          refreshTokenRevocationSucceeded =
+            (await revokeFirebaseRefreshTokens(user.id)) === true;
+        } catch (error) {
+          refreshTokenRevocationError = error;
+        }
+        const warnHandoverRotationFailure = (operation, error) => {
+          try {
+            console.warn({
+              event: 'google-handover-rotation-failed',
+              operation,
+              passwordRotationSucceeded,
+              refreshTokenRevocationSucceeded,
+              errorName: String(
+                (error && error.name) || 'BestEffortHelperReturnedFalse'
+              ).slice(0, 120),
+              errorMessage: String((error && error.message) || '').slice(0, 120)
+            });
+          } catch (_) {
+            // Logging must never affect the handover outcome.
+          }
+        };
+        if (!passwordRotationSucceeded) {
+          warnHandoverRotationFailure('password-rotation', passwordRotationError);
+        }
+        if (!refreshTokenRevocationSucceeded) {
+          warnHandoverRotationFailure('refresh-token-revocation', refreshTokenRevocationError);
+        }
+      }
     }
 
     res.json({
@@ -629,6 +681,7 @@ router.get('/me', authMiddleware, async (req, res, next) => {
     let userDoc = isValidDocId(userId)
       ? await db.collection('users').doc(String(userId)).get()
       : { exists: false };
+    let usedEmailFallback = false;
 
     if (!userDoc.exists) {
       // Try finding by email if ID doesn't match
@@ -636,6 +689,7 @@ router.get('/me', authMiddleware, async (req, res, next) => {
         const snapshot = await db.collection('users').where('email', '==', req.user.email).limit(1).get();
         if (!snapshot.empty) {
           userDoc = snapshot.docs[0];
+          usedEmailFallback = true;
         } else {
           return res.status(404).json({ success: false, message: 'User not found' });
         }
@@ -654,6 +708,33 @@ router.get('/me', authMiddleware, async (req, res, next) => {
       return res.status(403).json({ success: false, message: 'Account is inactive', code: 'ACCOUNT_INACTIVE' });
     }
 
+    // Same defence in depth for revocation: the fallback document was not the
+    // record the guard checked, so a token issued before this account's
+    // sessions were revoked must not read it. (For Firebase tokens the
+    // middleware already applied this check to the fallback document; the
+    // app-session iat is re-read here because attachSessionUser drops it.)
+    if (usedEmailFallback) {
+      const revokedAt = Date.parse(userData.sessions_revoked_at || '');
+      if (!Number.isNaN(revokedAt)) {
+        let issuedAt;
+        try {
+          const header = req.headers.authorization || '';
+          issuedAt = header.startsWith('Bearer ')
+            ? verifyAppSessionToken(header.substring(7)).iat
+            : undefined;
+        } catch (_) {
+          issuedAt = undefined;
+        }
+        if (Number.isFinite(issuedAt) && issuedAt * 1000 < revokedAt) {
+          return res.status(401).json({
+            success: false,
+            message: 'Session has been revoked. Please sign in again.',
+            code: 'SESSION_REVOKED'
+          });
+        }
+      }
+    }
+
     res.json({
       success: true,
       data: { ...sanitizeUser(userData), id: userDoc.id }
@@ -669,7 +750,16 @@ router.get('/me', authMiddleware, async (req, res, next) => {
  */
 router.post('/validate-session', authMiddleware, async (req, res) => {
   try {
-    const { sessionId, lastActivity } = req.body;
+    const { sessionId, lastActivity } = req.body || {};
+    // A session id is mandatory here too (as in refresh-session): without the
+    // check, a missing/non-string id bootstrapped a bogus server-side session
+    // under the coerced key `session:<uid>:undefined`.
+    if (typeof sessionId !== 'string' || !sessionId) {
+      return res.status(400).json({
+        success: false,
+        message: 'Session ID is required'
+      });
+    }
     const userId = req.user.id;
     
     // Validate session
@@ -714,10 +804,10 @@ router.post('/validate-session', authMiddleware, async (req, res) => {
  */
 router.post('/refresh-session', authMiddleware, async (req, res) => {
   try {
-    const { sessionId } = req.body;
+    const { sessionId } = req.body || {};
     const userId = req.user.id;
 
-    if (!sessionId) {
+    if (typeof sessionId !== 'string' || !sessionId) {
       return res.status(400).json({
         success: false,
         message: 'Session ID is required'

@@ -1,16 +1,15 @@
 const { auth, db } = require('../database/firebase');
-const { verifyAppSessionToken } = require('../utils/app-session');
+const { verifyAppSessionToken, redactCredentials } = require('../utils/app-session');
 const { getLocalDemoUserFromToken } = require('../services/demo-auth.service');
 const { evaluateSession } = require('../services/session-guard.service');
 
-// Never let credential material ride along on req.user.
-const CREDENTIAL_FIELDS = ['password', 'password_hash'];
-
+// Never let credential material ride along on req.user. redactCredentials is
+// deep and case-insensitive: besides the obvious password/password_hash it
+// removes Password, passwordHash, refresh-token variants and anything nested
+// inside profile/portalData (handlers such as the profile controller spread
+// req.user straight into responses).
 function attachSessionUser(req, user) {
-  const safeUser = { ...user };
-  for (const field of CREDENTIAL_FIELDS) {
-    delete safeUser[field];
-  }
+  const safeUser = redactCredentials(user || {});
   req.user = {
     ...safeUser,
     id: safeUser.id || safeUser.uid || safeUser.registration_number
@@ -55,6 +54,14 @@ async function resolveAppSession(token) {
 }
 
 function sendSessionDenied(res, reason) {
+  if (reason === 'invalid') {
+    return res.status(401).json({
+      success: false,
+      message: 'Invalid session. Please sign in again.',
+      code: 'SESSION_INVALID'
+    });
+  }
+
   if (reason === 'inactive') {
     return res.status(403).json({
       success: false,

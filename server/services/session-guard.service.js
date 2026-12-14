@@ -12,10 +12,13 @@
  *   2. token issued before `sessions_revoked_at`           -> denied ("revoked")
  *   3. otherwise the live role/department/etc. replace the stale token claims
  *
- * Demo-mode tokens and users without a stored record (e.g. portal-only
- * sessions) are passed through unchanged. If the lookup itself fails the
- * request is allowed (fail-open): the token is cryptographically valid and a
- * datastore outage should not log everybody out.
+ * Demo-mode tokens are passed through unchanged only outside production
+ * (they are minted only by the gated local-demo login paths); in production
+ * they are denied, exactly like the unsigned demo tokens in the middleware.
+ * Users without a stored record (e.g. portal-only sessions) are passed
+ * through unchanged. If the lookup itself fails the request is allowed
+ * (fail-open): the token is cryptographically valid and a datastore outage
+ * should not log everybody out.
  */
 
 const NodeCache = require('node-cache');
@@ -31,11 +34,28 @@ const liveUserCache = new NodeCache({
 
 const MISSING = Object.freeze({ missing: true });
 
+// Cache-invalidation generations. loadLiveUser captures the generation before
+// its (async) document read and only stores the result if the generation is
+// unchanged afterwards, so a load that started before an invalidation
+// (revokeUserSessions / admin updates call invalidateLiveUser) cannot
+// repopulate the cache with the stale record it read — a revocation performed
+// during the read would otherwise be silently undone for the whole TTL.
+let cacheGeneration = 0;
+const userCacheGenerations = new Map();
+
+function cacheEpoch(key) {
+  return `${cacheGeneration}:${userCacheGenerations.get(key) || 0}`;
+}
+
 // Claims that may be refreshed from the stored record. Credentials and any
-// other stored fields are deliberately excluded.
+// other stored fields are deliberately excluded. registration_number and
+// branch are included so those live values win over (or fill in) token claims
+// for the handlers that read them off req.user.
 const LIVE_FIELDS = [
+  'registration_number',
   'role',
   'department',
+  'branch',
   'year',
   'section',
   'semester',
@@ -44,6 +64,11 @@ const LIVE_FIELDS = [
   'phone_number',
   'profile_picture'
 ];
+
+// The only roles a stored user record may legitimately carry (see the admin
+// ROLES enum). Anything else — null, missing, or an unrecognised string — is
+// not trusted as a privilege claim.
+const VALID_LIVE_ROLES = new Set(['student', 'teacher', 'admin']);
 
 // Explicit-null semantics per live field — what `field: null` in the stored
 // record means when the token still carries a claim for it:
@@ -54,8 +79,15 @@ const LIVE_FIELDS = [
 //                                                `department || null` as an
 //                                                intentional clear
 //                                                (admin.routes.js PATCH handler)
-//   role            absent: keep token claim    admin PATCH only accepts a
-//                                                validated enum value
+//   role            authoritative (see below)   admin PATCH only accepts a
+//                                                validated enum value, so a
+//                                                null/missing/unrecognised live
+//                                                role can only mean the record
+//                                                no longer carries a trusted
+//                                                role: downgrade the token
+//                                                claim to 'student' rather
+//                                                than keeping a stale
+//                                                teacher/admin claim alive
 //   name            absent: keep token claim    admin/user updates reject empty
 //                                                names; never written as null
 //   email           absent: keep token claim    admin PATCH only accepts a
@@ -66,18 +98,28 @@ const LIVE_FIELDS = [
 //   section         absent: keep token claim    same registration default
 //   semester        absent: keep token claim    no update path clears it;
 //                                                null is a creation default
-//   phone_number    absent: keep token claim    creation writes null default
-//                                                (admin create `phone || null`)
+//   phone_number    CLEARED: wipe token claim   the self-service profile
+//                                                update (PUT /users/profile)
+//                                                stores `phone_number: null`
+//                                                as an intentional clear of a
+//                                                previously set number, and a
+//                                                token minted afterwards from
+//                                                a record that never had one
+//                                                carries null anyway — so an
+//                                                explicit null on a live record
+//                                                must not resurrect the stale
+//                                                token number
 //   profile_picture absent: keep token claim    Google sign-up writes
 //                                                `picture || null`, so null is
 //                                                routine, not a clear
 //
-// Only `department` has an admin update path that intentionally clears the
-// field to null, so it is the only field whose explicit null wipes the stale
-// token claim. For every other live field a null is indistinguishable from
-// "never set" on legacy records and must not erase the token claim (e.g. a
-// Google picture) until the next login.
-const NULL_CLEARS_CLAIM_FIELDS = new Set(['department']);
+// `department` (admin PATCH) and `phone_number` (self-service profile update)
+// have update paths that intentionally clear the field to null, so their
+// explicit null wipes the stale token claim. For every other live field a null
+// is indistinguishable from "never set" on legacy records and must not erase
+// the token claim (e.g. a Google picture) until the next login. `role` is
+// handled separately below (fail to least privilege, never to the token).
+const NULL_CLEARS_CLAIM_FIELDS = new Set(['department', 'phone_number']);
 
 function userIdOf(user) {
   return user?.id || user?.uid || user?.registration_number || null;
@@ -90,17 +132,26 @@ async function loadLiveUser(userId) {
     return cached === MISSING ? null : cached;
   }
 
+  const epoch = cacheEpoch(key);
   const record = await getRecord('users', key, { preferRealtime: false });
-  liveUserCache.set(key, record || MISSING);
+  // Do not store the result if an invalidation landed while the read was in
+  // flight: that in-flight snapshot predates the change being published.
+  if (epoch === cacheEpoch(key)) {
+    liveUserCache.set(key, record || MISSING);
+  }
   return record || null;
 }
 
 function invalidateLiveUser(userId) {
   if (userId === undefined || userId === null) return;
-  liveUserCache.del(String(userId));
+  const key = String(userId);
+  userCacheGenerations.set(key, (userCacheGenerations.get(key) || 0) + 1);
+  liveUserCache.del(key);
 }
 
 function clearLiveUserCache() {
+  cacheGeneration += 1;
+  userCacheGenerations.clear();
   liveUserCache.flushAll();
 }
 
@@ -117,6 +168,14 @@ async function evaluateSession(sessionUser, tokenPayload = {}) {
   }
 
   if (tokenPayload.demoMode) {
+    // Demo tokens are issued only by the gated local-demo paths, which are
+    // disabled in production — but a token minted elsewhere (e.g. a dev
+    // server sharing JWT_SECRET) must not bypass revocation/deactivation
+    // checks in production. Evaluation-time env read, like the middleware's
+    // unsigned-demo-token gate.
+    if (process.env.NODE_ENV === 'production') {
+      return { allowed: false, reason: 'invalid' };
+    }
     return { allowed: true, user: sessionUser };
   }
 
@@ -158,6 +217,13 @@ async function evaluateSession(sessionUser, tokenPayload = {}) {
     if (record[field] === null && !NULL_CLEARS_CLAIM_FIELDS.has(field)) continue;
     user[field] = record[field];
   }
+  // Role is authoritative from the live record whenever one exists: a
+  // missing/null/unrecognised live role must fail to least privilege, never
+  // fall back to the (possibly stale, possibly privileged) token claim.
+  user.role = VALID_LIVE_ROLES.has(record.role) ? record.role : 'student';
+  // is_active was checked above (false is denied); reflect the live value so
+  // a re-activated account's older token does not keep a stale `false`.
+  user.is_active = record.is_active !== false;
   return { allowed: true, user };
 }
 
