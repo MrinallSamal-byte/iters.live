@@ -67,6 +67,34 @@
         ));
     }
 
+    // Navigation targets must stay same-origin (rejects javascript:/data:
+    // schemes and protocol-relative URLs, including the /\host backslash
+    // form the URL parser resolves off-origin).
+    function isSafeSameOriginNavigation(target){
+        if (typeof target !== 'string' || !target) return false;
+        try {
+            return new URL(target, window.location.href).origin === window.location.origin;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    // Profile-photo allowlist: http(s) URLs, optional data:image previews,
+    // or site-relative paths that resolve same-origin. The URL parse is
+    // load-bearing: '/\\evil.com/x.png' passes a naive startsWith('/') check
+    // yet resolves to https://evil.com.
+    function isSafeImageUrl(src, allowDataImage){
+        if (typeof src !== 'string' || !src) return false;
+        if (/^https?:\/\//i.test(src)) return true;
+        if (allowDataImage && /^data:image\//i.test(src)) return true;
+        if (!(src.startsWith('/') && !src.startsWith('//'))) return false;
+        try {
+            return new URL(src, window.location.href).origin === window.location.origin;
+        } catch (e) {
+            return false;
+        }
+    }
+
     const UniversalSidebar = {
         currentRole: '',
         lastSidebarNavTouchAt: 0,
@@ -409,7 +437,7 @@
             // site-relative path, never protocol-relative): an arbitrary stored
             // value must not become an <img src> that loads third-party content.
             const pic = user.profile_picture;
-            const safeProfilePic = (typeof pic === 'string' && (/^https?:\/\//i.test(pic) || (pic.startsWith('/') && !pic.startsWith('//')))) ? pic : '';
+            const safeProfilePic = isSafeImageUrl(pic, false) ? pic : '';
 
             const profileHTML = `
                 <div class="top-profile-container">
@@ -1020,7 +1048,8 @@
 
             const render = async () => {
                 drawPhoto();
-                if (photo) {
+                const safePhoto = isSafeImageUrl(photo, true) ? photo : '';
+                if (safePhoto) {
                     try {
                         const img = new Image();
                         img.crossOrigin = 'anonymous';
@@ -1034,7 +1063,7 @@
                             drawDetails();
                         };
                         img.onerror = () => { drawDetails(); };
-                        img.src = photo;
+                        img.src = safePhoto;
                     } catch {
                         drawDetails();
                     }
@@ -1095,6 +1124,7 @@
 
         navigateWithinApp(target) {
             if (!target) return;
+            if (!isSafeSameOriginNavigation(target)) return;
 
             const isDashboardRoute = target.startsWith('/dashboard/') || target.includes('/dashboard/');
             if (isDashboardRoute) {

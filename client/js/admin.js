@@ -587,7 +587,10 @@
           announcements: 'info'
         };
         const itemType = a.category || a.type || 'file';
-        const typeColor = typeColors[itemType] || 'primary';
+        // hasOwnProperty: a category like "toString"/"constructor" must fall
+        // back to a whitelisted class, not interpolate a built-in's text
+        // (mirrors client/js/pages/admin-approvals.js).
+        const typeColor = Object.prototype.hasOwnProperty.call(typeColors, itemType) ? typeColors[itemType] : 'primary';
         // File records carry original_name (see POST /files and GET
         // /admin/approvals); there is no title/file_name field on them.
         const itemTitle = a.title || a.original_name || a.file_name || 'Untitled';

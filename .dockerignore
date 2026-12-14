@@ -25,3 +25,11 @@ electron
 e2e
 __tests__
 server/__tests__
+vercel-env-variables.txt
+googleServiceAccount.json
+**/credentials*.json
+firebase-adminsdk*.json
+*.p12
+*.jks
+*.key
+.envrc

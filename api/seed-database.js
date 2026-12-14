@@ -24,8 +24,17 @@ module.exports = async (req, res) => {
     });
   }
 
-  // Security check
-  const { secret } = req.query;
+  // Security check: header (or JSON body) only — never the query string,
+  // which lands in access logs and browser history.
+  const headers = req.headers || {};
+  const bearerMatch = typeof headers.authorization === 'string'
+    ? headers.authorization.match(/^Bearer\s+(.+)$/i)
+    : null;
+  const bearer = bearerMatch ? bearerMatch[1].trim() : '';
+  const bodySecret = req.body && typeof req.body === 'object' && typeof req.body.secret === 'string'
+    ? req.body.secret
+    : '';
+  const secret = headers['x-seed-secret'] || bearer || bodySecret;
   if (!secretMatches(secret)) {
     return res.status(403).json({ 
       success: false, 
@@ -216,13 +225,16 @@ module.exports = async (req, res) => {
     res.end();
 
   } catch (error) {
-    console.error('Seeding error:', error);
+    console.error('Seeding error:', {
+      message: error && typeof error.message === 'string' ? error.message : 'Unknown error',
+      name: error && typeof error.name === 'string' ? error.name : 'Error',
+      ...(error && typeof error.code === 'string' ? { code: error.code } : {})
+    });
     if (connection) await connection.end();
-    
+
     res.status(500).json({
       success: false,
-      message: error.message,
-      error: error.toString()
+      message: 'Seeding failed. Check server logs.'
     });
   }
 };

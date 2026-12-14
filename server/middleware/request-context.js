@@ -9,7 +9,7 @@ const { verifyAppSessionToken } = require('../utils/app-session');
 const SAFE_REQUEST_ID = /^[A-Za-z0-9._-]{8,64}$/;
 
 // Query parameters that carry credentials and must never reach a log line.
-const SENSITIVE_QUERY_PARAMS = ['token', 'access_token', 'accessToken', 'idToken', 'password', 'key'];
+const SENSITIVE_QUERY_PARAMS = ['token', 'access_token', 'accessToken', 'idToken', 'password', 'key', 'secret'];
 
 /**
  * Give every request an id, echo it as X-Request-Id and expose it as req.id so

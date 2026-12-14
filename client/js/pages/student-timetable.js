@@ -622,8 +622,18 @@
         document.getElementById('calendarSubscribeUrl').value = data.url;
         const webcalLink = document.getElementById('calendarSubscribeWebcal');
         if (webcalLink) {
-            webcalLink.href = data.webcalUrl || data.url;
-            webcalLink.hidden = false;
+            // The subscription URL is a server string assigned to a clickable
+            // href: esc() cannot help here, so allowlist the protocol instead
+            // (a javascript:/data: URL must never reach the anchor).
+            const subscribeUrl = String(data.webcalUrl || data.url || '');
+            let allowedProtocol = '';
+            try { allowedProtocol = new URL(subscribeUrl).protocol; } catch (_) { }
+            if (['http:', 'https:', 'webcal:'].includes(allowedProtocol)) {
+                webcalLink.href = subscribeUrl;
+                webcalLink.hidden = false;
+            } else {
+                webcalLink.hidden = true;
+            }
         }
         return response;
     }

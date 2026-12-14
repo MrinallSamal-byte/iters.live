@@ -151,6 +151,10 @@
   }
 
   function createAnnouncementCard(ann) {
+    // Priority lands in a class attribute: escaping prevents quote breakout
+    // but not extra class tokens (spaces), so whitelist the server enum
+    // (admin.routes / mobile-parity: urgent|normal|info) for the class only.
+    const priorityClass = ['urgent', 'normal', 'info'].includes(ann.priority) ? ann.priority : 'normal';
     const date = new Date(ann.created_at);
     const dateStr = date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
     const timeStr = date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
@@ -170,7 +174,7 @@
         <p class="announcement-content">${escapeHtml(ann.content)}</p>
 
         <div class="announcement-badges">
-          <span class="priority-badge ${escapeHtml(String(ann.priority || ''))}">${escapeHtml(String(ann.priority || ''))}</span>
+          <span class="priority-badge ${priorityClass}">${escapeHtml(String(ann.priority || ''))}</span>
           <span class="audience-badge">${escapeHtml(formatAudience(ann))}</span>
         </div>
 

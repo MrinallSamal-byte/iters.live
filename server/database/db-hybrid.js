@@ -18,6 +18,29 @@ const queryLogger = winston.createLogger({
 const useVercelPostgres = process.env.VERCEL || process.env.POSTGRES_URL;
 const databaseUrl = process.env.DATABASE_URL;
 
+// Defence-in-depth argument check for the shared query() wrapper: user
+// input belongs in `params` (bound by the pg / @vercel/postgres drivers as
+// $1..$n), never interpolated into the SQL string. Rejecting non-string
+// SQL, non-array params and NUL bytes here fails closed before any driver
+// sees them, and keeps error/log paths from stringifying arbitrary values.
+function assertQueryArgs(sqlString, params) {
+  if (typeof sqlString !== 'string' || sqlString.trim().length === 0) {
+    const error = new Error('SQL query must be a non-empty string');
+    error.statusCode = 400;
+    throw error;
+  }
+  if (!Array.isArray(params)) {
+    const error = new Error('SQL query params must be an array');
+    error.statusCode = 400;
+    throw error;
+  }
+  if (sqlString.includes('\0')) {
+    const error = new Error('SQL query must not contain NUL bytes');
+    error.statusCode = 400;
+    throw error;
+  }
+}
+
 // Parse DATABASE_URL into individual env vars when present (Render, Heroku, etc.)
 // This must run before pool creation so DB_HOST etc. are populated.
 if (!process.env.DB_HOST && !useVercelPostgres && process.env.DATABASE_URL) {
@@ -56,8 +79,9 @@ if (useVercelPostgres) {
   
   // Query function for Vercel Postgres
   query = async (sqlString, params = []) => {
+    assertQueryArgs(sqlString, params);
     const startTime = Date.now();
-    
+
     try {
       // Convert to parameterized query
       let result;
@@ -73,7 +97,7 @@ if (useVercelPostgres) {
       if (executionTime > 100) {
         queryLogger.warn('Slow query detected', {
           sql: sqlString.substring(0, 200),
-          params: JSON.stringify(params).substring(0, 100),
+          paramCount: params.length,
           executionTime: `${executionTime}ms`
         });
       }
@@ -82,7 +106,7 @@ if (useVercelPostgres) {
     } catch (error) {
       queryLogger.error('Query error', {
         sql: sqlString.substring(0, 200),
-        params: JSON.stringify(params).substring(0, 100),
+        paramCount: params.length,
         error: error.message,
         code: error.code
       });
@@ -240,8 +264,9 @@ if (useVercelPostgres) {
   
   // Query function for regular Postgres
   query = async (sqlString, params = []) => {
+    assertQueryArgs(sqlString, params);
     const startTime = Date.now();
-    
+
     try {
       const result = await pool.query(sqlString, params);
       const executionTime = Date.now() - startTime;
@@ -250,7 +275,7 @@ if (useVercelPostgres) {
       if (executionTime > 100) {
         queryLogger.warn('Slow query detected', {
           sql: sqlString.substring(0, 200),
-          params: JSON.stringify(params).substring(0, 100),
+          paramCount: params.length,
           executionTime: `${executionTime}ms`
         });
       }
@@ -259,7 +284,7 @@ if (useVercelPostgres) {
     } catch (error) {
       queryLogger.error('Query error', {
         sql: sqlString.substring(0, 200),
-        params: JSON.stringify(params).substring(0, 100),
+        paramCount: params.length,
         error: error.message,
         code: error.code
       });

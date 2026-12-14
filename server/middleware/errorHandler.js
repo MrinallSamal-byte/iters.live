@@ -1,5 +1,25 @@
+// Log only sanitized fields: whole Error objects (and their enumerable
+// props/stack in production) can embed headers, config or SQL from SDKs.
+function logSanitizedError(label, error) {
+  const isObject = error !== null && typeof error === 'object';
+  const message = isObject && typeof error.message === 'string' && error.message
+    ? error.message
+    : (typeof error === 'string' && error ? error : 'Unknown error');
+  const rawStatus = isObject ? (error.statusCode ?? error.status) : undefined;
+  const name = isObject && typeof error.name === 'string' && error.name ? error.name : 'Error';
+  const entry = {
+    message,
+    statusCode: Number.isFinite(rawStatus) ? rawStatus : 500,
+    name
+  };
+  if (process.env.NODE_ENV !== 'production' && isObject && typeof error.stack === 'string') {
+    entry.stack = error.stack;
+  }
+  console.error(label, entry);
+}
+
 const errorHandler = (err, req, res, next) => {
-  console.error('Error:', err);
+  logSanitizedError('Error:', err);
 
   // Ensure we haven't sent headers yet
   if (res.headersSent) {
@@ -74,7 +94,7 @@ const errorHandler = (err, req, res, next) => {
     });
   } catch (jsonError) {
     // Fallback if JSON response fails
-    console.error('Failed to send JSON error response:', jsonError);
+    logSanitizedError('Failed to send JSON error response:', jsonError);
     res.status(500).send(JSON.stringify({
       success: false,
       message: 'Internal server error'

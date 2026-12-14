@@ -214,7 +214,7 @@
             <div class="card question-card hover-lift" data-id="${esc(q.id)}">
                 <div class="card-header question-header">
                     <strong>${esc(q.topic || 'General')}</strong>
-                    <span class="question-meta"><span class="meta-badge badge-type">${TYPE_LABELS[q.question_type] || esc(q.question_type)}</span><span class="meta-badge badge-difficulty-${esc(q.difficulty || 'unknown')}">${esc(q.difficulty || 'unknown')}</span><span class="meta-badge">${Number(q.marks || 0)} marks</span></span>
+                    <span class="question-meta"><span class="meta-badge badge-type">${TYPE_LABELS[q.question_type] || esc(q.question_type)}</span><span class="meta-badge badge-difficulty-${['easy', 'medium', 'hard'].includes(q.difficulty) ? q.difficulty : 'unknown'}">${esc(q.difficulty || 'unknown')}</span><span class="meta-badge">${Number(q.marks || 0)} marks</span></span>
                 </div>
                 <div class="card-body question-text">${esc(truncate(q.question_text, 220))}</div>
                 <div class="card-footer question-actions">

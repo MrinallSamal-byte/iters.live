@@ -359,6 +359,20 @@ function isSameOriginReferrer() {
     }
 }
 
+// Navigation targets reach here from localStorage (post-logout redirect)
+// and from server-supplied fields via APP.navigateToDashboard (e.g. the
+// connect-portal redirectTo). Only same-origin targets may navigate:
+// new URL() parsing rejects javascript:/data: schemes (origin 'null'),
+// protocol-relative and backslash-relative off-origin URLs alike.
+function isSafeSameOriginNavigation(target) {
+    if (typeof target !== 'string' || !target) return false;
+    try {
+        return new URL(target, window.location.origin).origin === window.location.origin;
+    } catch (error) {
+        return false;
+    }
+}
+
 function consumePostLogoutRedirect(currentPath = decodeVisiblePathname(window.location.pathname)) {
     const target = getRawStorageItem(localStorage, POST_LOGOUT_REDIRECT_KEY);
     const timestamp = parseInt(getRawStorageItem(localStorage, POST_LOGOUT_REDIRECT_AT_KEY) || '0', 10);
@@ -378,6 +392,11 @@ function consumePostLogoutRedirect(currentPath = decodeVisiblePathname(window.lo
     // (same-origin referrer, e.g. an in-app link click or back/forward).
     // A direct external entry to /login must not bounce the user away.
     if (!isSameOriginReferrer()) {
+        clearPostLogoutRedirect();
+        return false;
+    }
+
+    if (!isSafeSameOriginNavigation(target)) {
         clearPostLogoutRedirect();
         return false;
     }
@@ -1340,6 +1359,7 @@ window.APP = {
     },
     // Secure navigation to dashboard pages
     navigateToDashboard: function (path) {
+        if (!isSafeSameOriginNavigation(path)) return;
         // Create page access token before navigating
         if (window.PageAccessToken && typeof window.PageAccessToken.createPageAccessToken === 'function') {
             window.PageAccessToken.createPageAccessToken(path);

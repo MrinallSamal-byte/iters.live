@@ -1,9 +1,113 @@
 const firebase = require('../database/firebase');
+const { redactCredentials } = require('../utils/app-session');
 
 const { db, realtimeDb, isFirebaseAdminReady, isRealtimeDbReady } = firebase;
 
 // Firestore allows at most 30 values in an `in` clause.
 const MAX_IN_VALUES = 30;
+
+// Explicit list limits are clamped so a negative/huge limit smuggled in via a
+// query param cannot widen a read. An omitted limit (null/undefined) stays
+// unbounded: internal callers rely on it and paginate themselves. The cap
+// matches the largest route-level page size (admin users, MAX_PAGE_SIZE).
+const MAX_LIST_LIMIT = 5000;
+const MAX_LIST_OFFSET = 5000;
+
+// Filter/order fieldnames reach Firestore `where()`/`orderBy()` verbatim, so
+// only plain identifiers may be pushed down (or matched in memory). Dotted
+// paths, spaces, `__name__` and prototype-touching names are rejected.
+// Every field used by routes/services today matches this pattern.
+const FIELD_NAME_RE = /^[A-Za-z0-9_]+$/;
+const MAX_FIELD_NAME_LENGTH = 128;
+const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+// Operators the in-memory matcher understands. Anything else is invalid and
+// fails closed (matches nothing) instead of being silently ignored.
+const KNOWN_FILTER_OPS = new Set(['==', '!=', 'in', 'contains', 'array-contains', '>=', '<=', '>', '<']);
+// Operators allowed to reach Firestore `where()`: `==` plus the bounded,
+// scalar-only `in` (<=30 values) and `array-contains` whose semantics match
+// the in-memory matcher exactly. `!=`, ranges, `contains` and unknown ops
+// are never pushed down; they are applied in memory only.
+const PUSHABLE_FILTER_OPS = new Set(['==', 'in', 'array-contains']);
+
+function isDangerousKey(key) {
+  return DANGEROUS_KEYS.has(key);
+}
+
+function isSafeFieldName(field) {
+  return typeof field === 'string'
+    && field.length >= 1
+    && field.length <= MAX_FIELD_NAME_LENGTH
+    && FIELD_NAME_RE.test(field)
+    && !DANGEROUS_KEYS.has(field)
+    && field !== '__name__';
+}
+
+function isScalarFilterValue(value) {
+  return value === null
+    || typeof value === 'string'
+    || typeof value === 'boolean'
+    || (typeof value === 'number' && Number.isFinite(value));
+}
+
+/**
+ * Validate caller-built filters. Returns sanitized {field, op, value}
+ * copies (extra keys dropped) plus `invalid: true` when any filter carries
+ * an unsafe field, an unknown operator, a dangerous own key
+ * (__proto__/constructor/prototype, as arriving from a JSON body), or is
+ * not a plain object. Callers must fail closed on `invalid` — never drop
+ * the filter and widen the read.
+ */
+function sanitizeFilters(filters) {
+  if (filters === undefined || filters === null) {
+    return { filters: [], invalid: false };
+  }
+  if (!Array.isArray(filters)) {
+    return { filters: [], invalid: true };
+  }
+  const sanitized = [];
+  let invalid = false;
+  for (const filter of filters) {
+    if (!filter || typeof filter !== 'object' || Array.isArray(filter)) {
+      invalid = true;
+      continue;
+    }
+    if (Object.keys(filter).some(isDangerousKey)) {
+      invalid = true;
+      continue;
+    }
+    const field = filter.field;
+    const op = filter.op === undefined ? '==' : filter.op;
+    if (!isSafeFieldName(field) || typeof op !== 'string' || !KNOWN_FILTER_OPS.has(op)) {
+      invalid = true;
+      continue;
+    }
+    sanitized.push({ field, op, value: filter.value });
+  }
+  return { filters: sanitized, invalid };
+}
+
+/**
+ * Normalise an explicit list limit: null/undefined stays null (unbounded),
+ * NaN and negatives clamp to 0 (empty result, never slice-from-end), huge
+ * and infinite values clamp to MAX_LIST_LIMIT, fractions floor (matching
+ * the legacy `slice(0, 2.5)` -> 2 rows behaviour).
+ */
+function normalizeListLimit(limit) {
+  if (limit === undefined || limit === null) return null;
+  const value = Number(limit);
+  if (Number.isNaN(value)) return 0;
+  if (!Number.isFinite(value)) return MAX_LIST_LIMIT;
+  return Math.min(MAX_LIST_LIMIT, Math.max(0, Math.floor(value)));
+}
+
+function normalizeListOffset(offset) {
+  if (offset === undefined || offset === null) return 0;
+  const value = Number(offset);
+  if (Number.isNaN(value)) return 0;
+  if (!Number.isFinite(value)) return MAX_LIST_OFFSET;
+  return Math.min(MAX_LIST_OFFSET, Math.max(0, Math.floor(value)));
+}
 
 function isPlainObject(value) {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -25,6 +129,11 @@ function normalizeStoredValue(value) {
   }
   if (isPlainObject(value)) {
     return Object.entries(value).reduce((acc, [key, item]) => {
+      // Never carry prototype-touching keys into a stored document or a
+      // merged record, at any depth: `acc['__proto__'] = obj` would set
+      // acc's prototype instead of a field, and persisting such keys lets
+      // later merges/spreads downstream re-introduce them.
+      if (isDangerousKey(key)) return acc;
       const normalized = normalizeStoredValue(item);
       if (normalized !== undefined) {
         acc[key] = normalized;
@@ -41,7 +150,7 @@ function normalizeStoredValue(value) {
  */
 function stripUndefined(payload = {}) {
   return Object.entries(payload || {}).reduce((acc, [key, value]) => {
-    if (value !== undefined) acc[key] = value;
+    if (value !== undefined && !isDangerousKey(key)) acc[key] = value;
     return acc;
   }, {});
 }
@@ -84,7 +193,11 @@ function toComparableValue(value) {
 }
 
 function applyFilters(records, filters = []) {
-  return records.filter((record) => filters.every((filter) => {
+  const { filters: safeFilters, invalid } = sanitizeFilters(filters);
+  // Fail closed: an unknown operator or unsafe field must never degrade
+  // into "ignore this filter" (the previous default) and widen the result.
+  if (invalid) return [];
+  return records.filter((record) => safeFilters.every((filter) => {
     const { field, op = '==', value } = filter;
     const actual = record?.[field];
 
@@ -108,7 +221,8 @@ function applyFilters(records, filters = []) {
       case '<':
         return toComparableValue(actual) < toComparableValue(value);
       default:
-        return true;
+        // Unreachable: sanitizeFilters only admits KNOWN_FILTER_OPS.
+        return false;
     }
   }));
 }
@@ -118,10 +232,21 @@ function applyOrdering(records, orderBy = []) {
     return [...records];
   }
 
+  // Drop order entries whose field is not a plain identifier: reading
+  // record['__proto__']/record['constructor'] or a dotted path would never
+  // match the stored shape the caller expects. Dropping (not failing)
+  // only changes sort order, never which records are returned.
+  const safeOrderBy = orderBy
+    .map((order) => (typeof order === 'string'
+      ? { field: order, direction: 'asc' }
+      : { field: order?.field, direction: order?.direction || 'asc' }))
+    .filter((order) => isSafeFieldName(order.field));
+  if (safeOrderBy.length === 0) {
+    return [...records];
+  }
+
   return [...records].sort((left, right) => {
-    for (const order of orderBy) {
-      const field = typeof order === 'string' ? order : order.field;
-      const direction = (typeof order === 'object' ? order.direction : 'asc') || 'asc';
+    for (const { field, direction } of safeOrderBy) {
       const leftValue = toComparableValue(left?.[field]);
       const rightValue = toComparableValue(right?.[field]);
 
@@ -145,10 +270,11 @@ function applyOrdering(records, orderBy = []) {
  * in memory afterwards, so pushdown can only ever shrink the read set.
  */
 function planPushdown(filters = []) {
+  const { filters: safeFilters } = sanitizeFilters(filters);
   const pushable = [];
-  for (const filter of filters) {
-    if (!filter || typeof filter.field !== 'string') continue;
+  for (const filter of safeFilters) {
     const { field, op = '==', value } = filter;
+    if (!PUSHABLE_FILTER_OPS.has(op)) continue;
 
     if (field === 'id') {
       // Document id lives in the doc path, not necessarily in the stored data.
@@ -164,14 +290,12 @@ function planPushdown(filters = []) {
       continue;
     }
 
-    if (op === '==' && value !== undefined && typeof value !== 'object') {
-      pushable.push({ field, op, value });
-    } else if (op === '==' && value === null) {
+    if (op === '==' && isScalarFilterValue(value)) {
       pushable.push({ field, op, value });
     } else if (op === 'in' && Array.isArray(value) && value.length > 0 && value.length <= MAX_IN_VALUES
-      && value.every((item) => item !== undefined && (item === null || typeof item !== 'object'))) {
+      && value.every(isScalarFilterValue)) {
       pushable.push({ field, op, value });
-    } else if (op === 'array-contains' && value !== undefined && typeof value !== 'object') {
+    } else if (op === 'array-contains' && isScalarFilterValue(value)) {
       pushable.push({ field, op, value });
     }
   }
@@ -183,6 +307,7 @@ function planPushdown(filters = []) {
  * (so the result set is provably empty and no read is needed).
  */
 function hasUnmatchableIdFilter(filters = []) {
+  if (!Array.isArray(filters)) return false;
   return filters.some((filter) => {
     if (!filter || filter.field !== 'id') return false;
     const op = filter.op || '==';
@@ -205,7 +330,10 @@ function normalizeSingleOrderBy(orderBy) {
   const field = typeof order === 'string' ? order : order?.field;
   const rawDirection = typeof order === 'string' || order?.direction == null ? 'asc' : order.direction;
   if (rawDirection !== 'asc' && rawDirection !== 'ascending' && rawDirection !== 'desc') return null;
-  if (typeof field !== 'string' || field.length === 0 || field === 'id' || field === '__name__' || field.includes('.')) {
+  // isSafeFieldName rejects empty/dotted/spaced names, `__name__` and
+  // prototype-touching names; `id` additionally stays in memory because
+  // the stored `id` field and the document path can diverge.
+  if (!isSafeFieldName(field) || field === 'id') {
     return null;
   }
   return { field, direction: rawDirection === 'desc' ? 'desc' : 'asc' };
@@ -232,7 +360,7 @@ function planOrderedPushdown(filters = [], orderBy = [], limit = null) {
   const pushable = planPushdown(filters);
   if (pushable.length !== filters.length) return null;
   if (pushable.some((filter) => filter.field === 'id' || filter.op !== '==')) return null;
-  return { pushable, orderBy: order, limit: limitValue };
+  return { pushable, orderBy: order, limit: Math.min(limitValue, MAX_LIST_LIMIT) };
 }
 
 const orderedPushdownWarnings = new Set();
@@ -246,6 +374,11 @@ function warnOrderedPushdownFallbackOnce(key, collectionName, error) {
 function buildFirestoreQuery(collectionName, pushable, orderedPlan = null) {
   let query = db.collection(collectionName);
   for (const filter of pushable) {
+    // Defence in depth: only allowlisted operators and plain field names
+    // may ever reach `where()`, whatever the caller of this helper passed.
+    if (!filter || !PUSHABLE_FILTER_OPS.has(filter.op) || !isSafeFieldName(filter.field)) {
+      return null;
+    }
     if (filter.field === 'id') {
       const documentId = firebase.admin?.firestore?.FieldPath?.documentId?.();
       if (!documentId) return null;
@@ -255,6 +388,7 @@ function buildFirestoreQuery(collectionName, pushable, orderedPlan = null) {
     }
   }
   if (orderedPlan?.orderBy) {
+    if (!isSafeFieldName(orderedPlan.orderBy.field) || orderedPlan.orderBy.field === 'id') return null;
     if (typeof query.orderBy !== 'function') {
       throw new Error('Firestore query does not support orderBy');
     }
@@ -270,24 +404,17 @@ function buildFirestoreQuery(collectionName, pushable, orderedPlan = null) {
 }
 
 // Credential-bearing fields must never leave Firestore: the Realtime Database
-// mirror has its own (often looser) access rules.
-const MIRROR_EXCLUDED_FIELDS = new Set([
-  'password',
-  'password_hash',
-  'passwordhash',
-  'sessions_revoked_at',
-  'refresh_token',
-  'refreshtoken'
-]);
-
+// mirror has its own (often looser) access rules. Redaction is deep and
+// case/separator-insensitive (utils/app-session redactCredentials), so nested
+// profile/portalData credentials and array-nested secrets are stripped too —
+// a shallow top-level denylist missed those. This applies ONLY to the mirror
+// payload: primary Firestore writes/reads keep e.g. password_hash, which
+// password login verifies against. normalizeStoredValue above has already
+// dropped dangerous (__proto__/constructor/prototype) keys at any depth.
 function sanitizeForMirror(payload) {
   const normalized = normalizeStoredValue(payload);
   if (!normalized || typeof normalized !== 'object' || Array.isArray(normalized)) return normalized;
-  const safe = {};
-  for (const [key, value] of Object.entries(normalized)) {
-    if (!MIRROR_EXCLUDED_FIELDS.has(key.toLowerCase())) safe[key] = value;
-  }
-  return safe;
+  return redactCredentials(normalized);
 }
 
 async function mirrorToRealtime(collectionName, id, payload) {
@@ -384,7 +511,14 @@ async function listFromFirestoreOrdered(collectionName, plan) {
  * written best-effort and can be incomplete.
  */
 async function listRecords(collectionName, options = {}) {
-  const { filters = [], orderBy = [], limit = null, preferRealtime = false } = options;
+  const { filters = [], orderBy = [], limit = null, offset = 0, preferRealtime = false } = options || {};
+  // Fail closed before any read: an unvalidated operator/field must not
+  // reach Firestore `where()` and must not degrade into an unfiltered read.
+  const { filters: safeFilters, invalid } = sanitizeFilters(filters);
+  if (invalid) return [];
+  const normalizedLimit = normalizeListLimit(limit);
+  const normalizedOffset = normalizeListOffset(offset);
+  if (normalizedLimit === 0) return [];
   let records = [];
 
   if (preferRealtime) {
@@ -393,23 +527,24 @@ async function listRecords(collectionName, options = {}) {
 
   if (records.length === 0) {
     let orderedRecords = null;
-    if (!preferRealtime) {
+    if (!preferRealtime && normalizedOffset === 0) {
       // Safe-support pushdown: `.orderBy().limit()` is attempted only when
       // planOrderedPushdown proves the filtered set matches server-side, and
       // any failure (missing index, no orderBy support) falls back to the
       // exact scan+sort+slice path below. Results are still re-filtered,
-      // re-ordered and sliced in memory under both paths.
-      const orderedPlan = planOrderedPushdown(filters, orderBy, limit);
+      // re-ordered and sliced in memory under both paths. An offset skips
+      // this path: a server-side limit would have to be limit+offset.
+      const orderedPlan = planOrderedPushdown(safeFilters, orderBy, normalizedLimit);
       if (orderedPlan) {
         orderedRecords = await listFromFirestoreOrdered(collectionName, orderedPlan);
       }
     }
-    records = orderedRecords ?? await listFromFirestore(collectionName, filters);
+    records = orderedRecords ?? await listFromFirestore(collectionName, safeFilters);
   }
 
-  const filtered = applyOrdering(applyFilters(records, filters), orderBy);
-  if (limit == null) return filtered;
-  return filtered.slice(0, Number(limit));
+  const filtered = applyOrdering(applyFilters(records, safeFilters), orderBy);
+  if (normalizedLimit == null && normalizedOffset === 0) return filtered;
+  return filtered.slice(normalizedOffset, normalizedLimit == null ? undefined : normalizedOffset + normalizedLimit);
 }
 
 async function getRecord(collectionName, id, options = {}) {
@@ -530,11 +665,13 @@ async function findOne(collectionName, options = {}) {
  * uses a server-side count aggregation (no documents are downloaded).
  */
 async function countRecords(collectionName, options = {}) {
-  const { filters = [] } = options;
+  const { filters = [] } = options || {};
+  const { filters: safeFilters, invalid } = sanitizeFilters(filters);
+  if (invalid) return 0;
 
-  if (isFirebaseAdminReady && !hasUnmatchableIdFilter(filters)) {
-    const pushable = planPushdown(filters);
-    const everyFilterPushed = pushable.length === filters.length;
+  if (isFirebaseAdminReady && !hasUnmatchableIdFilter(safeFilters)) {
+    const pushable = planPushdown(safeFilters);
+    const everyFilterPushed = pushable.length === safeFilters.length;
     if (everyFilterPushed) {
       try {
         const query = pushable.length > 0
@@ -551,7 +688,7 @@ async function countRecords(collectionName, options = {}) {
     }
   }
 
-  const records = await listRecords(collectionName, options);
+  const records = await listRecords(collectionName, { ...options, filters: safeFilters });
   return records.length;
 }
 
@@ -566,7 +703,10 @@ async function syncRealtimeMirror(collectionName) {
   const records = await listFromFirestore(collectionName);
   const payload = {};
   for (const record of records) {
-    if (isValidRealtimeKey(record.id)) {
+    // isValidRealtimeKey already rejects `__proto__`-shaped ids; the
+    // explicit dangerous-key check keeps `payload[id] = ...` from ever
+    // invoking the __proto__ setter on the accumulator.
+    if (isValidRealtimeKey(record.id) && !isDangerousKey(String(record.id))) {
       payload[record.id] = sanitizeForMirror(record);
     }
   }
@@ -633,6 +773,11 @@ module.exports = {
   syncRealtimeMirror,
   normalizeStoredValue,
   isValidDocId,
+  isSafeFieldName,
+  sanitizeFilters,
+  normalizeListLimit,
+  normalizeListOffset,
+  MAX_LIST_LIMIT,
   planPushdown,
   planOrderedPushdown,
   applyFilters,

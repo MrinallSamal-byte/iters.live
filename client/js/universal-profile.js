@@ -88,7 +88,17 @@
             // FileReader, http(s) URLs (e.g. Google), or site-relative paths
             // from the server (/static/uploads/...). Anything else stored in
             // localStorage falls back to the initials placeholder.
-            const safeSrc = (typeof src === 'string' && (/^(data:image\/|https?:\/\/)/i.test(src) || (src.startsWith('/') && !src.startsWith('//')))) ? src : null;
+            // The URL parse matters for the relative branch: '/\\evil.com/x'
+            // passes startsWith('/') yet resolves off-origin in browsers.
+            let relativeIsSameOrigin = false;
+            if (typeof src === 'string' && src.startsWith('/') && !src.startsWith('//')) {
+                try {
+                    relativeIsSameOrigin = new URL(src, window.location.href).origin === window.location.origin;
+                } catch (e) {
+                    relativeIsSameOrigin = false;
+                }
+            }
+            const safeSrc = (typeof src === 'string' && (/^(data:image\/|https?:\/\/)/i.test(src) || relativeIsSameOrigin)) ? src : null;
             if (!safeSrc) {
                 const stale = document.getElementById(id);
                 if (stale) stale.remove();

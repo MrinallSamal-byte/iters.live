@@ -128,11 +128,48 @@ function maybeRedirectToEncodedRoute(req, res, targetPath) {
   return true;
 }
 
+// CORS origin policy — ONE whitelist shared by the HTTP cors middleware and
+// Socket.IO (previously the socket had its own single-origin fallback chain
+// SOCKET_CORS_ORIGIN || CLIENT_URL || localhost, which ignored
+// CORS_WHITELIST/FRONTEND_URL and even honoured a '*' socket origin).
+// Operator-configured origins only, exact match (no subdomain-wildcard
+// logic: an entry like https://*.example.com simply never matches, which
+// fails closed). A '*' entry is deliberately not honoured (see SECURITY.md):
+// with credentials enabled it would reflect any origin. Trailing slashes are
+// normalised because the Origin header never carries one.
+const corsWhitelist = [
+  ...(process.env.CORS_WHITELIST || '').split(','),
+  process.env.CLIENT_URL,
+  process.env.FRONTEND_URL,
+  process.env.SOCKET_CORS_ORIGIN
+]
+  .map((entry) => (entry || '').trim().replace(/\/+$/, ''))
+  .filter((entry) => Boolean(entry) && entry !== '*');
+
+// Fail closed: non-whitelisted origins are admitted only in explicit local
+// development. (The previous gate admitted any origin unless NODE_ENV was
+// exactly 'production', so a deployment that did not set NODE_ENV reflected
+// every Origin — including 'null' — with credentials enabled.)
+function corsOrigin(origin, callback) {
+  // Requests without an Origin header (curl, health checks, mobile apps,
+  // same-origin) must always pass.
+  if (!origin) {
+    return callback(null, true);
+  }
+  if (corsWhitelist.includes(origin)) {
+    return callback(null, true);
+  }
+  if (process.env.NODE_ENV === 'development') {
+    return callback(null, true);
+  }
+  return callback(null, false);
+}
+
 // Initialize Socket.IO (skipped on Vercel - serverless functions cannot
 // hold WebSocket connections; the no-op shim keeps io.emit() calls safe)
 const io = IS_SERVERLESS ? createNoopIo() : socketIo(server, {
   cors: {
-    origin: process.env.SOCKET_CORS_ORIGIN || process.env.CLIENT_URL || 'http://localhost:3000',
+    origin: corsOrigin,
     methods: ['GET', 'POST'],
     credentials: true
   }
@@ -181,47 +218,31 @@ app.use(helmet({
   crossOriginOpenerPolicy: false
 }));
 
-// CORS configuration
-// Operator-configured origins only (no pattern matching on third-party hosts):
-// CORS_WHITELIST plus the single-origin settings render.yaml / .env.example use.
-const corsWhitelist = [
-  ...(process.env.CORS_WHITELIST || '').split(','),
-  process.env.CLIENT_URL,
-  process.env.FRONTEND_URL,
-  process.env.SOCKET_CORS_ORIGIN
-]
-  .map((entry) => (entry || '').trim().replace(/\/+$/, ''))
-  // A '*' entry is deliberately not honoured (see SECURITY.md): with
-  // credentials enabled it would reflect any origin in production.
-  .filter((entry) => Boolean(entry) && entry !== '*');
+// CORS configuration (whitelist + origin callback defined with the
+// Socket.IO setup above so both transports enforce the identical policy).
 app.use(cors({
-  origin: function (origin, callback) {
-    // Requests without an Origin header (curl, health checks, mobile apps,
-    // same-origin) must always pass.
-    if (!origin) {
-      return callback(null, true);
-    }
-
-    const whitelisted = corsWhitelist.includes(origin);
-
-    if (whitelisted) {
-      return callback(null, true);
-    }
-
-    // In production, reject origins that are not explicitly whitelisted.
-    // In development, keep the permissive allow-all behavior.
-    if (process.env.NODE_ENV === 'production') {
-      return callback(null, false);
-    }
-
-    return callback(null, true);
-  },
+  origin: corsOrigin,
   credentials: true
 }));
 
-// Trust the first proxy hop (Render/nginx) so rate limiting keys on the
-// real client IP instead of the proxy IP.
-app.set('trust proxy', 1);
+// Trust the first proxy hop (Render/Vercel/nginx) so rate limiting keys on
+// the real client IP instead of the proxy IP: each of those platforms
+// terminates exactly one hop in front of this app and appends the real
+// client address to X-Forwarded-For, so trusting hop 1 cannot be spoofed
+// there. The exception is a deployment exposed DIRECTLY (no proxy in
+// front, e.g. the app port published beside nginx): there a client-sent
+// X-Forwarded-For would be believed, letting anonymous callers rotate the
+// IP that rateLimitKey/audit logging see. TRUST_PROXY=false (or 0) opts out
+// of proxy trust for such deployments; anything unrecognised (including
+// 'true', which express-rate-limit rejects as permissive) falls back to 1.
+function resolveTrustProxy() {
+  const raw = (process.env.TRUST_PROXY || '').trim().toLowerCase();
+  if (!raw || raw === 'true') return 1;
+  if (raw === 'false' || raw === '0') return false;
+  const hops = Number.parseInt(raw, 10);
+  return Number.isInteger(hops) && hops > 0 ? hops : 1;
+}
+app.set('trust proxy', resolveTrustProxy());
 
 // CSP report collector (Phase 1A) — POST /api/security/csp-report.
 // Browsers send violation reports without credentials, so this route is
@@ -386,14 +407,176 @@ const limiter = rateLimit({
   windowMs: parseInt(process.env.RATE_LIMIT_WINDOW_MS) || 15 * 60 * 1000,
   max: parseInt(process.env.RATE_LIMIT_MAX_REQUESTS) || 600,
   keyGenerator: rateLimitKey,
-  // Liveness/readiness probes must never be throttled.
-  skip: (req) => req.path === '/health' || req.path.startsWith('/health/'),
+  // Liveness/readiness probes must never be throttled. Exact paths only:
+  // at this mount req.path is stripped of '/api/', so a '/health/' prefix
+  // skip also exempted the authenticated /api/health/detailed,
+  // /cache-stats, /ai-service and POST /refresh-views subroutes.
+  skip: (req) => {
+    const path = (req.originalUrl || '').split('?')[0].replace(/\/+$/, '');
+    return path === '/api/health' || path === '/api/health/ready';
+  },
   standardHeaders: true,
   legacyHeaders: false,
   message: { success: false, message: 'Too many requests. Please wait a moment and try again.' }
 });
 
 app.use('/api/', limiter);
+
+// Sensitive-path limiters, mounted here (after the global limiter, before
+// the routers) so they bound the expensive / credential-bearing operations
+// that previously had only the coarse 600-per-15-min global budget. Each
+// limiter's `skip` selects exactly one method+path family on the full
+// original URL, so mounting on a prefix never throttles sibling routes.
+// Keying is rateLimitKey: a verified app-session token counts per user,
+// everyone else (anonymous, or a Firebase ID token, which this layer has
+// not verified yet) counts per IP — budgets are therefore sized for a
+// shared campus NAT, with tighter per-user refinements left to per-route
+// limiters after auth (see /tmp/opencode/iters-live/sec-ratelimits.md).
+// All limiters use express-rate-limit's default MemoryStore: counts are
+// per process instance, which on multi-instance/serverless deployments
+// multiplies the effective budget by the instance count (documented in
+// that report; no Redis-backed store is wired up today).
+function sensitiveRequestPath(req) {
+  const raw = (req.originalUrl || req.path || '').split('?')[0];
+  return raw.length > 1 ? raw.replace(/\/+$/, '') : raw;
+}
+
+function makeSensitiveLimiter({ max, message, skip, skipSuccessfulRequests = false }) {
+  return rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max,
+    keyGenerator: rateLimitKey,
+    skip,
+    skipSuccessfulRequests,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { success: false, message }
+  });
+}
+
+// PUT /api/users/password compares the current password with bcrypt and
+// had NO dedicated budget (only the 600/15-min global): a stolen or own
+// session could guess passwords at 40/min. Count failures only (the
+// loginLimiter precedent), so a successful change never locks anyone out.
+const passwordChangeLimiter = makeSensitiveLimiter({
+  max: 10,
+  skipSuccessfulRequests: true,
+  skip: (req) => req.method !== 'PUT' || sensitiveRequestPath(req) !== '/api/users/password',
+  message: 'Too many password change attempts. Please try again later.'
+});
+app.use('/api/users/password', passwordChangeLimiter);
+
+// Profile updates are cheap self-scoped writes; bound scripted churn.
+const profileUpdateLimiter = makeSensitiveLimiter({
+  max: 60,
+  skip: (req) => req.method !== 'PUT'
+    || !['/api/users/me', '/api/users/profile'].includes(sensitiveRequestPath(req)),
+  message: 'Too many profile update attempts. Please try again later.'
+});
+app.use('/api/users', profileUpdateLimiter);
+
+// Bulk imports parse up-to-10MB files and write many records; exports
+// generate whole datasets. Both were global-only. Templates stay global.
+const bulkOpsLimiter = makeSensitiveLimiter({
+  max: 30,
+  skip: (req) => {
+    const path = sensitiveRequestPath(req);
+    return !((req.method === 'POST' && [
+      '/api/bulk/users/import', '/api/bulk/attendance/import', '/api/bulk/marks/import'
+    ].includes(path)) || (req.method === 'GET' && path === '/api/bulk/export'));
+  },
+  message: 'Too many bulk import/export attempts. Please wait before trying again.'
+});
+app.use('/api/bulk', bulkOpsLimiter);
+
+// File-upload endpoints (disk + parsing cost). One shared instance, so the
+// budget covers all upload surfaces combined per user/IP. The profile-photo
+// (5/15) and question-bank-import (20/15) routes keep their stricter
+// per-route limiters and are deliberately not re-mounted here.
+const uploadPathsLimiter = makeSensitiveLimiter({
+  max: 60,
+  skip: (req) => req.method !== 'POST' || ![
+    '/api/files/upload', '/api/notes/upload', '/api/admitcard/upload',
+    '/api/marks/upload', '/api/marks/upload-bulk'
+  ].includes(sensitiveRequestPath(req)),
+  message: 'Too many upload attempts. Please try again later.'
+});
+['/api/files', '/api/notes', '/api/admitcard', '/api/marks'].forEach((prefix) => {
+  app.use(prefix, uploadPathsLimiter);
+});
+
+// POST /api/payments creates a payment record. The transactional claim in
+// the controller stops exact duplicates, but nothing bounded record spam
+// with varying keys, so create gets its own budget (reads stay global).
+const paymentCreateLimiter = makeSensitiveLimiter({
+  max: 30,
+  skip: (req) => req.method !== 'POST' || sensitiveRequestPath(req) !== '/api/payments',
+  message: 'Too many payment attempts. Please try again later.'
+});
+app.use('/api/payments', paymentCreateLimiter);
+
+// Admin account creation (POST /api/admin/users) runs bcrypt + a Firebase
+// Auth createUser per call. Admin-only, so this is a compromised/runaway
+// admin-token circuit breaker rather than the primary control. Count all
+// requests: successful creations ARE the abuse being bounded.
+const adminAccountCreateLimiter = makeSensitiveLimiter({
+  max: 60,
+  skip: (req) => req.method !== 'POST' || sensitiveRequestPath(req) !== '/api/admin/users',
+  message: 'Too many account creation attempts. Please try again later.'
+});
+app.use('/api/admin/users', adminAccountCreateLimiter);
+
+// Announcement writes on both the web-admin and mobile-admin surfaces share
+// one budget (same underlying content).
+const adminAnnouncementLimiter = makeSensitiveLimiter({
+  max: 60,
+  skip: (req) => {
+    if (!['POST', 'PUT', 'DELETE'].includes(req.method)) return true;
+    const path = sensitiveRequestPath(req);
+    return !(path === '/api/admin/announcements'
+      || path.startsWith('/api/admin/announcements/')
+      || path === '/api/mobile/admin/announcements');
+  },
+  message: 'Too many announcement attempts. Please try again later.'
+});
+app.use('/api/admin/announcements', adminAnnouncementLimiter);
+app.use('/api/mobile/admin/announcements', adminAnnouncementLimiter);
+
+// Calendar subscription reset rotates the feed version (a DB write that
+// invalidates every outstanding link). Legitimate resets are rare.
+const calendarResetLimiter = makeSensitiveLimiter({
+  max: 10,
+  skip: (req) => req.method !== 'POST'
+    || sensitiveRequestPath(req) !== '/api/calendar.ics/subscription/reset',
+  message: 'Too many calendar link reset attempts. Please try again later.'
+});
+app.use('/api/calendar.ics/subscription', calendarResetLimiter);
+
+// Portal backup/load-backup/recover drive Google Drive/Sheets/Firestore
+// reads and writes and had only the global budget (sync/fetch/login keep
+// their tighter per-route limiters inside portal.routes.js).
+const portalAuxLimiter = makeSensitiveLimiter({
+  max: 30,
+  skip: (req) => {
+    const path = sensitiveRequestPath(req);
+    return !((req.method === 'POST' && ['/api/portal/backup', '/api/portal/load-backup'].includes(path))
+      || (req.method === 'GET' && path === '/api/portal/recover'));
+  },
+  message: 'Too many portal backup attempts. Please wait before trying again.'
+});
+app.use('/api/portal', portalAuxLimiter);
+
+// Forum question/answer creation is the spam surface; upvotes/accepts are
+// left to the global budget (classroom bursts click them legitimately).
+const forumCreateLimiter = makeSensitiveLimiter({
+  max: 60,
+  skip: (req) => req.method !== 'POST' || !(
+    sensitiveRequestPath(req) === '/api/forum/questions'
+    || /^\/api\/forum\/questions\/[^/]+\/answers$/.test(sensitiveRequestPath(req))
+  ),
+  message: 'Too many forum post attempts. Please try again later.'
+});
+app.use('/api/forum', forumCreateLimiter);
 
 // Body parsing middleware
 app.use(express.json({ limit: '2mb' }));
