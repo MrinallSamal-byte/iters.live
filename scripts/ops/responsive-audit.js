@@ -13,7 +13,6 @@ const VIEWPORTS = [
 function getDashboardPages() {
     return fs.readdirSync(DASHBOARD_DIR)
         .filter(file => file.endsWith('.html'))
-        .filter(file => file !== 'update-student-pages.js')
         .map(file => ({
             file,
             route: `/dashboard/${file.replace(/\.html$/, '')}`,
