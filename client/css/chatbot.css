@@ -670,3 +670,81 @@ body.nothing-home .chatbot-toggle-icon .cti-chat,
 body.nothing-home .chatbot-toggle-icon .cti-close { color: var(--nh-text, #f4f4f4); stroke: var(--nh-text, #f4f4f4); }
 body.nothing-home.light-theme .chatbot-toggle-icon .cti-chat,
 body.nothing-home.light-theme .chatbot-toggle-icon .cti-close { color: #0d0d0d; stroke: #0d0d0d; }
+
+/* Phase 1 AI client fixes (kept in parity with css/site/chatbot.css):
+   pre-line bubbles, safe-markdown code, visible Send/Close glyphs, Stop
+   button, >=44px targets, and 16px mobile input (prevents iOS focus zoom). */
+.chat-message {
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}
+
+.chat-message code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    overflow-wrap: anywhere;
+}
+
+.chat-message pre {
+    margin: 0.5rem 0;
+    padding: 0.5rem 0.75rem;
+    overflow-x: auto;
+    border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.08));
+    border-radius: 8px;
+    background: var(--glass-bg, rgba(255, 255, 255, 0.04));
+    white-space: pre;
+}
+
+.chat-message pre code { overflow-wrap: normal; }
+.chat-message a { overflow-wrap: anywhere; }
+
+.chatbot-send::before {
+    content: "Send";
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+
+.chatbot-close::before {
+    content: "×";
+    font-size: 1.25rem;
+    line-height: 1;
+}
+
+.chatbot-close {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    flex: none;
+}
+
+.quick-action-btn {
+    min-height: 44px;
+}
+
+.chatbot-stop {
+    min-width: 56px;
+    min-height: 44px;
+    padding: 0.5rem 0.875rem;
+    background: transparent;
+    border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.08));
+    border-radius: 10px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--text-primary, #f6f3ee);
+    cursor: pointer;
+    flex: none;
+}
+
+.chatbot-stop[hidden] { display: none; }
+
+.chatbot-stop:hover {
+    background: rgba(215, 25, 33, 0.1);
+    border-color: rgba(215, 25, 33, 0.24);
+}
+
+.chatbot-stop:disabled { opacity: 0.5; cursor: not-allowed; }
+
+@media (max-width: 480px) {
+    .chatbot-input { font-size: 16px; }
+    .chatbot-send { width: 44px; height: 44px; }
+}

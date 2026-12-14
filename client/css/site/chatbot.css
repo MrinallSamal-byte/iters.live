@@ -194,4 +194,65 @@ html:not(.js) .chatbot-container { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .chatbot-container { transition: none; }
+  .typing-indicator span { animation: none; }
+}
+
+/* Phase 1 AI client: typing dots, Stop button, safe-markdown code, wrapping.
+   The base .typing-indicator rule above left the dots unstyled (invisible). */
+.chat-message { white-space: pre-line; }
+.chat-message code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  overflow-wrap: anywhere;
+}
+.chat-message pre {
+  margin: var(--space-sm) 0;
+  padding: var(--space-sm);
+  overflow-x: auto;
+  border: var(--rule-hair) solid var(--color-rule);
+  border-radius: var(--radius-card);
+  background: var(--color-paper);
+  white-space: pre;
+}
+.chat-message pre code { overflow-wrap: normal; }
+.chat-message a { overflow-wrap: anywhere; }
+.typing-indicator {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  min-height: 24px;
+}
+.typing-indicator span {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--color-muted);
+  animation: chatbot-typing 1.2s ease-in-out infinite;
+}
+.typing-indicator span:nth-child(2) { animation-delay: 0.15s; }
+.typing-indicator span:nth-child(3) { animation-delay: 0.3s; }
+@keyframes chatbot-typing {
+  0%, 60%, 100% { opacity: 0.35; }
+  30% { opacity: 1; }
+}
+.chatbot-stop {
+  display: inline-grid;
+  place-items: center;
+  min-width: 56px;
+  height: 48px;
+  flex: none;
+  padding: 0 var(--space-sm);
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-ink);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+.chatbot-stop[hidden] { display: none; }
+.chatbot-stop:hover { background: var(--color-paper-3); }
+.chatbot-stop:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+@media (max-width: 40rem) {
+  /* 16px stops iOS Safari zooming the page on input focus. */
+  .chatbot-input { font-size: 16px; }
 }

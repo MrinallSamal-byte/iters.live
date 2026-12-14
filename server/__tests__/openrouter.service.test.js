@@ -26,14 +26,14 @@ describe('OpenRouterService', () => {
             json: async () => ({
                 data: [
                     {
-                        id: 'nvidia/nemotron-3-super-120b-a12b:free',
+                        id: 'nvidia/nemotron-3.5-lightning:free',
                         architecture: {
                             input_modalities: ['text'],
                             output_modalities: ['text']
                         }
                     },
                     {
-                        id: 'google/gemma-3-27b-it:free',
+                        id: 'google/gemma-4-26b-a4b-it:free',
                         architecture: {
                             input_modalities: ['text', 'image'],
                             output_modalities: ['text']
@@ -47,8 +47,8 @@ describe('OpenRouterService', () => {
         const resolved = await service.getResolvedModels('chatbot');
 
         expect(resolved).toEqual([
-            'nvidia/nemotron-3-super-120b-a12b:free',
-            'google/gemma-3-27b-it:free'
+            'google/gemma-4-26b-a4b-it:free',
+            'nvidia/nemotron-3.5-lightning:free'
         ]);
     });
 
@@ -58,7 +58,7 @@ describe('OpenRouterService', () => {
         const service = require('../services/openrouter.service');
         const resolved = await service.getResolvedModels('captcha');
 
-        expect(resolved[0]).toBe('nvidia/nemotron-nano-12b-v2-vl:free');
-        expect(resolved).toContain('google/gemma-3-27b-it:free');
+        expect(resolved[0]).toBe('nvidia/nemotron-3.5-super-vl:free');
+        expect(resolved).toContain('google/gemma-4-26b-a4b-it:free');
     });
 });

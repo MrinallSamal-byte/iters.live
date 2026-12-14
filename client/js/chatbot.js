@@ -4,6 +4,12 @@
  * Part of ITERasn hub Enhancement Suite
  */
 
+// Server caps (server/routes/ai.routes.js): message <=2000 chars, context/systemPrompt <=1000 chars.
+const CHAT_REQUEST_TIMEOUT_MS = 30000;
+const CHAT_MAX_MESSAGE_LENGTH = 2000;
+const CHAT_HISTORY_LIMIT = 20;
+const CHAT_CONTEXT_LIMIT = 1000;
+
 class Chatbot {
     constructor() {
         // chatbot.css keeps the panel closed/hidden unless <html> has the `js` class.
@@ -11,6 +17,12 @@ class Chatbot {
         this.isOpen = false;
         this.isLoading = false;
         this.messages = [];
+        this.abortController = null;
+        this._stopRequested = false;
+        this._requestSeq = 0;
+        this.typingIndicator = null;
+        this.sendBtn = null;
+        this.stopBtn = null;
         this.container = null;
         this.toggleBtn = null;
         this.messagesContainer = null;
@@ -76,7 +88,20 @@ class Chatbot {
      * Detect current page context
      */
     detectPageContext() {
-        const path = window.location.pathname.toLowerCase();
+        let rawPath = window.location.pathname || '/';
+        if (rawPath.startsWith('/r/')) {
+            try {
+                if (window.LinkEncoding && typeof window.LinkEncoding.getEncodedRedirectUrl === 'function') {
+                    rawPath = window.LinkEncoding.getEncodedRedirectUrl(rawPath) || rawPath;
+                } else {
+                    const token = rawPath.slice(3).replace(/-/g, '+').replace(/_/g, '/');
+                    rawPath = decodeURIComponent(escape(atob(token)));
+                }
+            } catch (_) {
+                // Keep raw pathname if decoding fails
+            }
+        }
+        const path = rawPath.toLowerCase();
         
         if (path === '/' || path.includes('index.html')) return 'home';
         if (path.includes('creator')) return 'creator';
@@ -221,7 +246,7 @@ class Chatbot {
             // Fee
             'fee': {
                 keywords: ['fee', 'fees', 'payment', 'tuition', 'scholarship', 'fee payment', 'pay fee'],
-                answer: ` <strong>Fee Information</strong>\n\n<strong>Fee Payment:</strong>\n• Login to parent portal for fee details\n• Payment via online banking/UPI/Card\n• Download fee receipts\n\n<strong>Scholarships:</strong>\n• Apply through admin office\n• Check eligibility criteria\n• Merit-based & need-based available\n\n<strong>Contact:</strong> Accounts section for queries.`
+                answer: `<strong>Fee Information</strong>\n\n<strong>Fee Payment &amp; Receipts:</strong>\n• Record payments in <a href="/dashboard/student-payment-make.html" class="nav-suggestion">Make a Payment</a>\n• Track receipts &amp; status in <a href="/dashboard/student-payment-history.html" class="nav-suggestion">Payment History</a>\n\n<strong>Scholarships:</strong>\n• Apply through the Accounts / Admin Office\n• Check eligibility criteria (merit-based &amp; need-based)\n\n<strong>Need help?</strong> Contact the Accounts section for billing queries.`
             },
             // Dashboard
             'dashboard': {
@@ -314,19 +339,19 @@ class Chatbot {
         return {
             'about': {
                 keywords: ['about', 'iter', 'soa', 'university', 'college', 'institute', 'what is'],
-                answer: ` <strong>About ITER, SOA University</strong>\n\nITER (Institute of Technical Education & Research) is a premier constituent college of SOA University, Bhubaneswar.\n\n<strong>Highlights:</strong>\n•  NAAC A++ Accredited\n•  NBA Approved Programs\n•  95%+ Placement Rate\n•  Global Collaborations\n\n<a href="/#about" class="nav-suggestion"> Learn More</a> | <a href="/creator.html" class="nav-suggestion">‍ About Creator</a>`
+                answer: `<strong>About ITER, SOA University</strong>\n\nITER (Institute of Technical Education &amp; Research) is a constituent institute of Siksha 'O' Anusandhan (SOA) University, Bhubaneswar.\n\n<strong>Highlights:</strong>\n• NAAC Accredited University\n• Engineering, Computing &amp; Research Programs\n• Central Placement &amp; Career Support\n• Unified Student, Faculty &amp; Admin Workspace\n\n<a href="/#about" class="nav-suggestion">Learn More</a> | <a href="/creator.html" class="nav-suggestion">About Creator</a>`
             },
             'features': {
                 keywords: ['features', 'what can', 'capabilities', 'services', 'offerings', 'iterasn hub', 'hub'],
-                answer: ` <strong>ITERasn hub Features</strong>\n\n<strong>For Students:</strong>\n•  Real-time Attendance Tracking\n•  Marks & Performance Analytics\n•  Digital Notes & PYQs\n•  Interactive Timetable\n•  Admit Card Download\n•  Student Forum\n•  Events & Clubs\n\n<strong>For Teachers:</strong>\n•  Assignment Management\n•  Question Bank\n•  Grade Management\n\n<strong>For Admins:</strong>\n•  User Management\n•  Advanced Analytics\n•  Announcements\n\n<a href="/#features" class="nav-suggestion"> Explore All Features</a>`
+                answer: `<strong>ITERasn hub Features</strong>\n\n<strong>For Students:</strong>\n• Real-time Attendance Tracking &amp; Bunk Calculator\n• Marks, CGPA Projection &amp; Analytics\n• Digital Notes &amp; PYQs\n• Interactive Timetable &amp; Calendar Export\n• Saved Admit Card Snapshot\n• Student Forum, Events &amp; Clubs\n\n<strong>For Teachers:</strong>\n• Assignment Management &amp; Grading\n• Question Bank &amp; Rubric Creator\n• Attendance &amp; Marks Upload\n\n<strong>For Admins:</strong>\n• User Management, Approvals &amp; Announcements\n• System Analytics &amp; Departments\n\n<a href="/#features" class="nav-suggestion">Explore All Features</a>`
             },
             'register': {
                 keywords: ['register', 'sign up', 'create account', 'new account', 'join', 'registration'],
-                answer: ` <strong>Registration Guide</strong>\n\n<strong>Steps to Register:</strong>\n1. Go to <a href="/register.html" class="nav-suggestion"> Registration Page</a>\n2. Fill your details (Name, Email, Registration No.)\n3. Choose your role (Student/Teacher)\n4. Create a strong password\n5. Verify your email\n6. Wait for admin approval\n\n<strong>Need help?</strong> Contact: support@iter.ac.in`
+                answer: `<strong>Registration Guide</strong>\n\n<strong>Steps to Register:</strong>\n1. Go to <a href="/register.html" class="nav-suggestion">Registration Page</a>\n2. Fill your details (Name, Email, Registration No.)\n3. Choose your role (Student or Teacher)\n4. Create a password (use 6-128 characters for a new account, make it longer and mixed if you can; changing an existing password requires at least 8)\n5. Sign in once your account is ready\n\n<strong>Need help?</strong> Contact: support@iter.ac.in`
             },
             'login': {
                 keywords: ['login', 'sign in', 'access', 'portal', 'cant login', 'login problem'],
-                answer: ` <strong>Login Guide</strong>\n\n<strong>To Login:</strong>\n1. Go to <a href="/login.html" class="nav-suggestion"> Login Page</a>\n2. Enter your Registration Number\n3. Enter your Password\n4. Click Login\n\n<strong>Forgot Password?</strong>\n• Click "Forgot Password" on login page\n• Enter your registered email\n• Check inbox for reset link\n\n<strong>Issues?</strong> Contact IT Helpdesk: +91-674-2350171`
+                answer: `<strong>Login Guide</strong>\n\n<strong>To Login:</strong>\n1. Go to <a href="/login.html" class="nav-suggestion">Login Page</a>\n2. Enter your Registration Number or Email\n3. Enter your Password (or use Google Sign-In)\n4. Click Sign In\n\n<strong>Account Help:</strong>\n• If you need a password reset, contact your Admin Office (Block A) or IT Helpdesk (+91-674-2350171).`
             },
             'placement': {
                 keywords: ['placement', 'job', 'career', 'recruitment', 'companies', 'package'],
@@ -350,11 +375,11 @@ class Chatbot {
         return {
             'help': {
                 keywords: ['help', 'support', 'issue', 'problem', 'not working'],
-                answer: ` <strong>Need Help?</strong>\n\n<strong>Contact Options:</strong>\n•  Email: support@iter.ac.in\n•  Helpdesk: +91-674-2350171\n•  Admin Office (Block A)\n•  Use this chatbot!\n\n<strong>Common Issues:</strong>\n• Login problems Try password reset\n• Page not loading Clear cache & refresh\n• Data not showing Check internet connection`
+                answer: `<strong>Need Help?</strong>\n\n<strong>Contact Options:</strong>\n• Email: support@iter.ac.in\n• Helpdesk: +91-674-2350171\n• Admin Office (Block A)\n\n<strong>Common Issues:</strong>\n• Login problems: Contact IT Helpdesk or Admin Office\n• Missing SOA data: Reconnect via Connect SOA Portal\n• Page not loading: Hard refresh (Ctrl+Shift+R) and check internet`
             },
             'password': {
                 keywords: ['password', 'forgot password', 'reset', 'login issue', 'change password'],
-                answer: ` <strong>Password Help</strong>\n\n<strong>Forgot Password?</strong>\n1. Click "Forgot Password" on login page\n2. Enter registered email\n3. Check inbox for reset link\n4. Create new password\n\n<strong>Change Password:</strong>\n• Login Profile Change Password\n\n<strong>Still having issues?</strong>\nContact IT Helpdesk: +91-674-2350171`
+                answer: `<strong>Password Help</strong>\n\n<strong>Change Password (Signed In):</strong>\n• Open your top-right Profile Menu -> Settings -> Change Password\n\n<strong>Forgot Password?</strong>\n• Contact your Department Admin or IT Helpdesk (+91-674-2350171) to issue a reset.`
             }
         };
     }
@@ -380,12 +405,15 @@ class Chatbot {
     createChatbotUI() {
         // Create toggle button
         this.toggleBtn = document.createElement('button');
+        this.toggleBtn.type = 'button';
         this.toggleBtn.className = 'chatbot-toggle';
         this.toggleBtn.innerHTML = '<span class="chatbot-toggle-icon">'
             + '<svg class="cti-chat" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>'
             + '<svg class="cti-close" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>'
             + '</span>';
         this.toggleBtn.title = 'Chat with ITER Assistant';
+        this.toggleBtn.setAttribute('aria-label', 'Chat with ITER Assistant');
+        this.toggleBtn.setAttribute('aria-expanded', 'false');
         document.body.appendChild(this.toggleBtn);
 
         // Role-specific placeholder text
@@ -399,10 +427,12 @@ class Chatbot {
         // Create chatbot container
         this.container = document.createElement('div');
         this.container.className = 'chatbot-container';
+        this.container.setAttribute('role', 'dialog');
+        this.container.setAttribute('aria-label', 'ITER Assistant Chat');
         this.container.innerHTML = `
             <div class="chatbot-header">
                 <div class="chatbot-header-info">
-                    <div class="chatbot-avatar"></div>
+                    <div class="chatbot-avatar" aria-hidden="true">IA</div>
                     <div>
                         <h4 class="chatbot-title">ITER Assistant</h4>
                         <div class="chatbot-status">
@@ -411,15 +441,18 @@ class Chatbot {
                         </div>
                     </div>
                 </div>
-                <button class="chatbot-close" title="Close chat"></button>
+                <button type="button" class="chatbot-close" title="Close chat" aria-label="Close chat"></button>
             </div>
-            <div class="chatbot-messages" id="chatbotMessages"></div>
+            <div class="chatbot-messages" id="chatbotMessages" aria-live="polite"></div>
             <div class="chatbot-quick-actions" id="chatbotQuickActions"></div>
             <div class="chatbot-input-area">
-                <input type="text" class="chatbot-input" id="chatbotInput" 
-                    placeholder="${placeholders[this.userRole] || placeholders.guest}" 
+                <input type="text" class="chatbot-input" id="chatbotInput"
+                    placeholder="${placeholders[this.userRole] || placeholders.guest}"
+                    aria-label="Message ITER Assistant"
+                    maxlength="2000"
                     autocomplete="off">
-                <button class="chatbot-send" id="chatbotSend" title="Send message"></button>
+                <button type="button" class="chatbot-stop" id="chatbotStop" title="Stop generating" aria-label="Stop generating" hidden>Stop</button>
+                <button type="button" class="chatbot-send" id="chatbotSend" title="Send message" aria-label="Send message"></button>
             </div>
         `;
         document.body.appendChild(this.container);
@@ -428,6 +461,8 @@ class Chatbot {
         this.messagesContainer = document.getElementById('chatbotMessages');
         this.input = document.getElementById('chatbotInput');
         this.quickActionsContainer = document.getElementById('chatbotQuickActions');
+        this.sendBtn = document.getElementById('chatbotSend');
+        this.stopBtn = document.getElementById('chatbotStop');
 
         // Populate quick actions
         this.renderQuickActions();
@@ -435,17 +470,18 @@ class Chatbot {
 
     getRoleLabel() {
         const labels = {
-            student: ' Student',
-            teacher: '‍ Teacher',
-            admin: '‍ Admin',
-            guest: ' Guest'
+            student: 'Student',
+            teacher: 'Teacher',
+            admin: 'Admin',
+            guest: 'Guest'
         };
         return labels[this.userRole] || labels.guest;
     }
 
     renderQuickActions() {
-        this.quickActionsContainer.innerHTML = this.quickActions.map(action => 
-            `<button class="quick-action-btn" data-query="${action.query}">${action.text}</button>`
+        if (!this.quickActionsContainer) return;
+        this.quickActionsContainer.innerHTML = (this.quickActions || []).map(action =>
+            `<button type="button" class="quick-action-btn" data-query="${esc(String(action.query || ''))}">${esc(String(action.text || ''))}</button>`
         ).join('');
     }
 
@@ -453,6 +489,9 @@ class Chatbot {
         this.toggleBtn.addEventListener('click', () => this.toggle());
         this.container.querySelector('.chatbot-close').addEventListener('click', () => this.close());
         document.getElementById('chatbotSend').addEventListener('click', () => this.sendMessage());
+        if (this.stopBtn) {
+            this.stopBtn.addEventListener('click', () => this.stopRequest());
+        }
 
         this.input.addEventListener('keypress', (e) => {
             if (e.key === 'Enter' && !e.shiftKey) {
@@ -462,7 +501,7 @@ class Chatbot {
         });
 
         this.quickActionsContainer.addEventListener('click', (e) => {
-            if (e.target.classList.contains('quick-action-btn')) {
+            if (e.target.classList.contains('quick-action-btn') && !this.isLoading) {
                 const query = e.target.dataset.query;
                 this.input.value = query;
                 this.sendMessage();
@@ -471,9 +510,30 @@ class Chatbot {
 
         // Event delegation for FAQ items in messages (using data-query attribute)
         this.messagesContainer.addEventListener('click', (e) => {
-            if (e.target.classList.contains('faq-item') && e.target.dataset.query) {
-                this.input.value = e.target.dataset.query;
+            const item = e.target.closest('.faq-item');
+            if (item && item.dataset.query && !this.isLoading) {
+                this.input.value = item.dataset.query;
                 this.sendMessage();
+            }
+        });
+
+        this.messagesContainer.addEventListener('keydown', (e) => {
+            if (e.key !== 'Enter' && e.key !== ' ') return;
+            const item = e.target.closest('.faq-item');
+            if (item && item.dataset.query && !this.isLoading) {
+                e.preventDefault();
+                this.input.value = item.dataset.query;
+                this.sendMessage();
+            }
+        });
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key !== 'Escape') return;
+            // First Escape stops an in-flight request; a second Escape closes the panel.
+            if (this.isLoading) {
+                this.stopRequest();
+            } else if (this.isOpen) {
+                this.close();
             }
         });
 
@@ -527,91 +587,256 @@ class Chatbot {
     }
 
     toggle() {
-        this.isOpen = !this.isOpen;
-        this.container.classList.toggle('active', this.isOpen);
-        this.toggleBtn.classList.toggle('active', this.isOpen);
-        if (this.isOpen) this.input.focus();
+        // Delegate so aria-expanded stays in sync (toggle() previously flipped
+        // classes without ever updating aria-expanded).
+        if (this.isOpen) {
+            this.close();
+        } else {
+            this.open();
+        }
     }
 
     open() {
         this.isOpen = true;
         this.container.classList.add('active');
         this.toggleBtn.classList.add('active');
-        this.input.focus();
+        this.toggleBtn.setAttribute('aria-expanded', 'true');
+        if (this.input && typeof this.input.focus === 'function') this.input.focus();
     }
 
     close() {
         this.isOpen = false;
         this.container.classList.remove('active');
         this.toggleBtn.classList.remove('active');
+        this.toggleBtn.setAttribute('aria-expanded', 'false');
     }
 
     addWelcomeMessage() {
         const welcomeMessages = {
-            student: `Hello!  I'm your ITER Assistant.\n\n<strong>As a Student, I can help you with:</strong>\n•  Check attendance & marks\n•  Find study materials & PYQs\n•  Help solve questions\n•  View timetable & schedules\n•  Explore events & clubs\n•  Hostel & mess info\n\nJust type your question or click a quick action below!`,
+            student: `Hello! I'm your ITER Assistant.\n\n<strong>As a Student, I can help you with:</strong>\n• Check attendance &amp; marks\n• Find study materials &amp; PYQs\n• Help solve questions\n• View timetable &amp; schedules\n• Explore events &amp; clubs\n• Hostel &amp; mess info\n\nJust type your question or click a quick action below!`,
             
-            teacher: `Hello!  I'm your ITER Assistant.\n\n<strong>As a Teacher, I can help you with:</strong>\n•  Mark student attendance\n•  Upload & manage marks\n•  Create assignments\n•  Upload study materials\n•  Manage question bank\n•  View student details\n\nHow can I assist you today?`,
+            teacher: `Hello! I'm your ITER Assistant.\n\n<strong>As a Teacher, I can help you with:</strong>\n• Mark student attendance\n• Upload &amp; manage marks\n• Create assignments\n• Upload study materials\n• Manage question bank\n• View student details\n\nHow can I assist you today?`,
             
-            admin: `Hello!  I'm your ITER Assistant.\n\n<strong>As an Admin, I can help you with:</strong>\n•  Manage users & roles\n•  Review pending approvals\n•  View system analytics\n•  Create announcements\n•  Manage departments\n•  System configuration\n\nWhat would you like to do?`,
+            admin: `Hello! I'm your ITER Assistant.\n\n<strong>As an Admin, I can help you with:</strong>\n• Manage users &amp; roles\n• Review pending approvals\n• View system analytics\n• Create announcements\n• Manage departments\n• System configuration\n\nWhat would you like to do?`,
             
-            guest: `Welcome to ITERasn hub! \n\n<strong>I can help you learn about:</strong>\n•  About ITER & SOA University\n•  ITERasn hub features & capabilities\n•  How to register & login\n•  Placements & career\n•  Academic programs\n•  Contact information\n\nAsk me anything about ITERasn hub!`
+            guest: `Welcome to ITERasn hub!\n\n<strong>I can help you learn about:</strong>\n• About ITER &amp; SOA University\n• ITERasn hub features &amp; capabilities\n• How to register &amp; login\n• Placements &amp; academic programs\n• Contact information\n\nAsk me anything about ITERasn hub!`
         };
 
         this.addMessage(welcomeMessages[this.userRole] || welcomeMessages.guest, 'bot');
     }
 
+    // Plain-text form of a rendered bubble, for bounded in-memory history.
+    plainText(html) {
+        const raw = String(html == null ? '' : html);
+        if (typeof document === 'undefined') {
+            return raw.replace(/<[^>]*>/g, '').trim();
+        }
+        const tmp = document.createElement('div');
+        tmp.innerHTML = raw;
+        return (tmp.textContent || '').trim();
+    }
+
+    recordMessage(sender, html) {
+        if (!Array.isArray(this.messages)) this.messages = [];
+        const content = this.plainText(html).slice(0, 500);
+        if (!content) return;
+        this.messages.push({ role: sender === 'user' ? 'user' : 'assistant', content });
+        // Bounded: drop oldest turns so a long session cannot grow without limit.
+        while (this.messages.length > CHAT_HISTORY_LIMIT) {
+            this.messages.shift();
+        }
+    }
+
     addMessage(text, sender) {
+        const safeSender = sender === 'user' ? 'user' : 'bot';
+        // Never render a blank bubble (empty/whitespace provider replies, errors).
+        const html = (typeof text === 'string' && text.trim())
+            ? text
+            : (safeSender === 'user' ? '' : 'Sorry, something went wrong. Please try again.');
+        if (!html) return;
+        this.recordMessage(safeSender, html);
+        if (!this.messagesContainer || typeof document === 'undefined') return;
         const messageDiv = document.createElement('div');
-        messageDiv.className = `chat-message ${sender}`;
-        messageDiv.innerHTML = text;
+        messageDiv.className = `chat-message ${safeSender}`;
+        messageDiv.innerHTML = html;
         this.messagesContainer.appendChild(messageDiv);
+        // Bound the DOM too, not just the history array.
+        const bubbles = this.messagesContainer.querySelectorAll('.chat-message');
+        for (let i = 0; i < bubbles.length - 100; i++) {
+            bubbles[i].remove();
+        }
         this.scrollToBottom();
     }
 
     showTypingIndicator() {
+        if (!this.messagesContainer || typeof document === 'undefined') return;
+        this.hideTypingIndicator();
         const indicator = document.createElement('div');
         indicator.className = 'typing-indicator';
         indicator.id = 'typingIndicator';
+        indicator.setAttribute('role', 'status');
+        indicator.setAttribute('aria-label', 'ITER Assistant is typing');
         indicator.innerHTML = '<span></span><span></span><span></span>';
+        this.typingIndicator = indicator;
         this.messagesContainer.appendChild(indicator);
         this.scrollToBottom();
     }
 
     hideTypingIndicator() {
-        const indicator = document.getElementById('typingIndicator');
+        if (this.typingIndicator) {
+            this.typingIndicator.remove();
+            this.typingIndicator = null;
+            return;
+        }
+        const indicator = (typeof document !== 'undefined') ? document.getElementById('typingIndicator') : null;
         if (indicator) indicator.remove();
     }
 
     scrollToBottom() {
+        if (!this.messagesContainer) return;
         this.messagesContainer.scrollTop = this.messagesContainer.scrollHeight;
     }
 
-    async sendMessage() {
-        const message = this.input.value.trim();
-        if (!message || this.isLoading) return;
-
-        this.addMessage(this.escapeHtml(message), 'user');
-        this.input.value = '';
-        this.isLoading = true;
-
-        this.showTypingIndicator();
-
-        setTimeout(async () => {
-            try {
-                const response = await this.getResponse(message);
-                this.addMessage(response, 'bot');
-            } catch (err) {
-                console.error('Chatbot response failed:', err);
-                this.addMessage('Sorry, something went wrong. Please try again.', 'bot');
-            } finally {
-                this.hideTypingIndicator();
-                this.isLoading = false;
-            }
-        }, 500 + Math.random() * 500);
+    // Reflect loading state: Stop visible, Send/quick-actions disabled. The text
+    // input stays enabled so the user can compose the next message.
+    setLoadingUi(loading) {
+        if (this.sendBtn) this.sendBtn.disabled = Boolean(loading);
+        if (this.stopBtn) this.stopBtn.hidden = !loading;
+        if (this.quickActionsContainer && typeof this.quickActionsContainer.querySelectorAll === 'function') {
+            this.quickActionsContainer.querySelectorAll('.quick-action-btn').forEach(btn => {
+                btn.disabled = Boolean(loading);
+            });
+        }
     }
 
-    async getResponse(message) {
-        const lowerMessage = message.toLowerCase();
+    // Cancel the in-flight request (Stop button / first Escape). The aborted
+    // fetch settles sendMessage(), which resets loading state in its finally.
+    stopRequest() {
+        if (!this.isLoading) return;
+        this._stopRequested = true;
+        if (this.abortController) {
+            try { this.abortController.abort(); } catch (_) { /* already settled */ }
+        }
+    }
+
+    getStoppedResponse() {
+        return 'Stopped — your request was cancelled. Ask me anything else whenever you are ready.';
+    }
+
+    // Access token via APP.Storage when available, else the raw localStorage
+    // entry (JSON-stringified or plain). isAuthenticated() already reads
+    // localStorage directly; the AI call should not depend on main.js alone.
+    getAccessToken() {
+        try {
+            if (typeof window !== 'undefined' && window.APP && APP.Storage && typeof APP.Storage.get === 'function') {
+                const token = APP.Storage.get('accessToken');
+                if (typeof token === 'string' && token.trim().length > 0) return token.trim();
+            }
+        } catch (_) { /* fall through to localStorage */ }
+        try {
+            let raw = localStorage.getItem('accessToken');
+            if (raw) {
+                try {
+                    const parsed = JSON.parse(raw);
+                    if (typeof parsed === 'string') raw = parsed;
+                } catch (_) { /* plain (non-JSON) token */ }
+            }
+            if (raw && String(raw).trim().length > 0) return String(raw).trim();
+        } catch (_) { /* storage unavailable */ }
+        return null;
+    }
+
+    // Bounded recent turns appended to the API `context` (server caps it at
+    // 1000 chars). The current user turn is sent as `message`, so exclude it.
+    buildConversationContext(baseContext, currentMessage) {
+        const base = String(baseContext || '').slice(0, CHAT_CONTEXT_LIMIT);
+        const history = (Array.isArray(this.messages) ? this.messages.slice() : []);
+        const last = history[history.length - 1];
+        if (last && last.role === 'user' && currentMessage && last.content === currentMessage) {
+            history.pop();
+        }
+        const turns = history.slice(-10).map(turn =>
+            `${turn.role === 'user' ? 'User' : 'Assistant'}: ${String(turn.content || '').slice(0, 280)}`
+        );
+        if (!turns.length) return base;
+        const header = '\nRecent conversation:\n';
+        const budget = Math.max(0, CHAT_CONTEXT_LIMIT - base.length - header.length);
+        if (budget <= 0) return base;
+        let joined = turns.join('\n');
+        if (joined.length > budget) joined = joined.slice(joined.length - budget);
+        return joined ? `${base}${header}${joined}` : base;
+    }
+
+    async sendMessage() {
+        const rawValue = (this.input && this.input.value != null) ? String(this.input.value) : '';
+        const message = rawValue.trim();
+        if (!message || this.isLoading) return;
+
+        // Server rejects >2000 chars with a 400. Keep the draft and explain,
+        // instead of silently dropping the send or showing a generic error.
+        if (message.length > CHAT_MAX_MESSAGE_LENGTH) {
+            this.addMessage(`That message is longer than ${CHAT_MAX_MESSAGE_LENGTH} characters. Please shorten it and send again — your text is still in the box above.`, 'bot');
+            return;
+        }
+
+        this.addMessage(this.escapeHtml(message), 'user');
+        if (this.input) this.input.value = '';
+        this.isLoading = true;
+        this._requestSeq = (this._requestSeq || 0) + 1;
+        const seq = this._requestSeq;
+        this._stopRequested = false;
+        const controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+        this.abortController = controller;
+        // Hard timeout: a hung provider must never leave the typing indicator
+        // spinning (and isLoading blocking every later send) forever.
+        const timeoutId = controller
+            ? setTimeout(() => { try { controller.abort(); } catch (_) { /* settled */ } }, CHAT_REQUEST_TIMEOUT_MS)
+            : null;
+
+        this.setLoadingUi(true);
+        this.showTypingIndicator();
+
+        try {
+            // Brief pause so the typing indicator paints before the reply.
+            await new Promise(resolve => setTimeout(resolve, 120));
+            const response = await this.getResponse(message, controller ? controller.signal : undefined);
+            if (seq !== this._requestSeq) return;
+            if (this._stopRequested) {
+                this.addMessage(this.getStoppedResponse(), 'bot');
+            } else {
+                const text = (typeof response === 'string' && response.trim())
+                    ? response
+                    : this.getAiUnavailableResponse('empty');
+                this.addMessage(text, 'bot');
+            }
+        } catch (err) {
+            if (seq !== this._requestSeq) return;
+            if (err && err.name === 'AbortError') {
+                this.addMessage(
+                    this._stopRequested ? this.getStoppedResponse() : this.getAiUnavailableResponse('timeout'),
+                    'bot'
+                );
+            } else {
+                console.error('Chatbot response failed:', err);
+                this.addMessage('Sorry, something went wrong. Please try again.', 'bot');
+            }
+        } finally {
+            if (timeoutId) clearTimeout(timeoutId);
+            this.hideTypingIndicator();
+            if (seq === this._requestSeq) {
+                this.isLoading = false;
+                this.abortController = null;
+                this._stopRequested = false;
+                this.setLoadingUi(false);
+                if (this.input && this.isOpen && typeof this.input.focus === 'function') {
+                    try { this.input.focus(); } catch (_) { /* focus is best-effort */ }
+                }
+            }
+        }
+    }
+
+    async getResponse(message, signal) {
+        const lowerMessage = String(message || '').toLowerCase();
 
         // Classify the question first
         const questionType = this.classifyQuestion(message);
@@ -641,67 +866,74 @@ class Chatbot {
 
         // Try API call if available (works for both authenticated and guest users)
         try {
-            const token = (window.APP && APP.Storage && APP.Storage.get('accessToken')) || null;
+            const token = this.getAccessToken();
             const headers = {
                 'Content-Type': 'application/json'
             };
-            
+
             // Only add authorization header if token exists (never delete auth state here)
             if (typeof token === 'string' && token.trim().length > 0) {
                 headers['Authorization'] = `Bearer ${token}`;
             }
-            
-            // Build context string safely
+
+            // Build context string safely (role/page/question type + bounded
+            // recent turns; server caps context at 1000 chars).
             const userRole = this.userRole || 'guest';
             const pageContext = this.pageContext || 'general';
-            const contextStr = `User role: ${userRole}, Page context: ${pageContext}, Question type: ${questionType}`;
-            
+            const baseContext = `User role: ${userRole}, Page context: ${pageContext}, Question type: ${questionType}`;
+            const contextStr = this.buildConversationContext(baseContext, message);
+
             const response = await fetch('/api/ai/chat', {
                 method: 'POST',
                 headers: headers,
-                body: JSON.stringify({ 
-                    message: message,
+                body: JSON.stringify({
+                    message: String(message).slice(0, CHAT_MAX_MESSAGE_LENGTH),
                     context: contextStr,
-                    systemPrompt: this.getSystemPrompt(questionType)
-                })
+                    systemPrompt: this.getSystemPrompt(questionType).slice(0, CHAT_CONTEXT_LIMIT)
+                }),
+                ...(signal ? { signal } : {})
             });
 
+            const data = await response.json().catch(() => null);
+
             if (response.ok) {
-                const data = await response.json();
-                if (data.success && data.response) {
-                    return this.postProcessAiResponse(esc(String(data.response)), questionType);
-                } else if (!data.success) {
-                    console.warn('AI API returned success:false', { message: data.message, error: data.error });
-                    return this.getAiUnavailableResponse(data.message);
-                } else {
-                    console.warn('AI API missing response in data', data);
+                if (data && data.success === false) {
+                    console.warn('AI API returned success:false', { code: data.code, message: data.message });
+                    return this.getAiUnavailableResponse(data.code === 'AI_PROVIDER_UNAVAILABLE' ? 'unavailable' : 'failed');
                 }
-            } else if (response.status === 503) {
-                const errorData = await response.json().catch(() => ({}));
-                console.log('503 error details:', errorData);
-                return this.getAiUnavailableResponse(
-                    'AI services are temporarily unavailable.'
-                );
+                // Contract: { success, response, data:{ content } }. Accept any
+                // of the text fields; an empty/missing one falls through to the
+                // local fallback below instead of rendering a blank bubble.
+                const aiText = data
+                    ? (data.response != null ? data.response
+                        : (data.data && data.data.content != null ? data.data.content
+                            : (data.content != null ? data.content : null)))
+                    : null;
+                if (typeof aiText === 'string' && aiText.trim()) {
+                    const processed = this.postProcessAiResponse(aiText, questionType);
+                    const rendered = this.renderSafeMarkdown(typeof processed === 'string' ? processed : String(processed));
+                    return rendered.trim() ? rendered : this.getAiUnavailableResponse('empty');
+                }
+                console.warn('AI API missing/empty response text, using local fallback', data && data.success);
+            } else if (response.status === 503 || (data && data.code === 'AI_PROVIDER_UNAVAILABLE')) {
+                // No provider configured, or every provider failed (server 503).
+                return this.getAiUnavailableResponse('unavailable');
+            } else if (response.status === 429) {
+                return this.getAiUnavailableResponse('rate-limit');
             } else if (response.status === 401) {
-                console.log('AI API authentication issue (401), using FAQ fallback');
-                return this.getAiUnavailableResponse('Your session token is invalid or expired for AI requests.');
+                return this.getAiUnavailableResponse('session');
+            } else if (response.status === 400) {
+                return this.getAiUnavailableResponse('invalid');
             } else {
-                // Log other errors for debugging
-                console.log('AI API returned error:', response.status);
-                try {
-                    const errorData = await response.json();
-                    console.log('Error details:', errorData);
-                    return this.getAiUnavailableResponse(
-                        errorData.message || `The AI request failed with status ${response.status}.`
-                    );
-                } catch (e) {
-                    console.log('Could not parse error response');
-                    return this.getAiUnavailableResponse(`The AI request failed with status ${response.status}.`);
-                }
+                console.warn('AI API returned error:', response.status, data && data.message);
+                return this.getAiUnavailableResponse('failed');
             }
         } catch (error) {
-            console.log('AI API not available, using smart classification:', error.message);
-            return this.getAiUnavailableResponse('The chatbot could not reach the AI endpoint from this page.');
+            // Stop/timeout aborts are handled by sendMessage (stopped vs timeout
+            // wording, typing-indicator/loading reset there).
+            if (error && error.name === 'AbortError') throw error;
+            console.log('AI API not available, using smart classification:', error && error.message);
+            return this.getAiUnavailableResponse('network');
         }
 
         // Intelligent fallback based on question type
@@ -856,6 +1088,68 @@ For math or study questions:
     }
 
     /**
+     * Render the small markdown subset AI replies actually use, safely.
+     * Safety invariant: raw model text is HTML-escaped FIRST; code (fenced and
+     * inline) is lifted out before escaping and re-inserted escaped, so markup
+     * inside code can never format or inject. Links are allow-listed
+     * (http(s)://, /path, #anchor) — javascript:/data:/protocol-relative URLs
+     * stay literal text. Only ever applied to AI text, never to the trusted
+     * internal FAQ/HTML strings, which addMessage() renders as before.
+     */
+    renderSafeMarkdown(rawText) {
+        if (rawText == null) return '';
+        let text = String(rawText).replace(/\r\n?/g, '\n').replace(/[\u0000\u0001]/g, '');
+
+        const codeBlocks = [];
+        text = text.replace(/```[^\n`]*\n([\s\S]*?)(?:```|$)/g, (match, code) => {
+            codeBlocks.push(String(code).replace(/\n$/, ''));
+            return `\u0000${codeBlocks.length - 1}\u0000`;
+        });
+
+        const inlineCodes = [];
+        text = text.replace(/`([^`\n]+)`/g, (match, code) => {
+            inlineCodes.push(code);
+            return `\u0001${inlineCodes.length - 1}\u0001`;
+        });
+
+        let html = esc(text);
+
+        // Headings -> strong, leading "-"/"*"/"•" lines -> bullet character.
+        // Newlines are preserved by .chat-message { white-space: pre-line }.
+        html = html.split('\n').map(line => {
+            const heading = line.match(/^#{1,3}\s+(.*)$/);
+            if (heading) return `<strong>${heading[1]}</strong>`;
+            const bullet = line.match(/^\s*[-*•]\s+(.*)$/);
+            if (bullet) return `• ${bullet[1]}`;
+            return line;
+        }).join('\n');
+
+        html = html
+            .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+            .replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1<em>$2</em>')
+            .replace(/\b_([^_\n]+)_\b/g, '<em>$1</em>');
+
+        html = html.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (match, label, url) => {
+            // `url` comes from already-escaped text: no raw quotes/brackets can
+            // break out of the href attribute. Validate the scheme anyway.
+            if (/&quot;|&#39;|&lt;|&gt;/i.test(url)) return match;
+            const rawUrl = url.replace(/&amp;/g, '&');
+            const isExternal = /^https?:\/\//i.test(rawUrl);
+            const isInternal = /^\/(?!\/)/.test(rawUrl) || /^#[A-Za-z]/.test(rawUrl);
+            if (!isExternal && !isInternal) return match;
+            return isExternal
+                ? `<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`
+                : `<a href="${url}">${label}</a>`;
+        });
+
+        html = html
+            .replace(/\u0001(\d+)\u0001/g, (match, index) => `<code>${esc(inlineCodes[Number(index)] || '')}</code>`)
+            .replace(/\u0000(\d+)\u0000/g, (match, index) => `<pre><code>${esc(codeBlocks[Number(index)] || '')}</code></pre>`);
+
+        return html;
+    }
+
+    /**
      * Attempt to solve simple math
      * @param {string} message - Math question
      * @returns {string|null} - Answer or null if can't solve
@@ -882,7 +1176,9 @@ For math or study questions:
                 case '^': result = Math.pow(a, b); break;
                 default: return null;
             }
-            
+
+            if (!Number.isFinite(result)) return null;
+
             return ` <strong>${a} ${operator} ${b} = ${result}</strong>`;
         } catch (error) {
             return null;
@@ -910,12 +1206,12 @@ For math or study questions:
                 pyqs: '/dashboard/student-notes.html?type=pyqs'
             },
             teacher: {
-                forum: '/dashboard/teacher-forum.html',
+                forum: '/dashboard/teacher.html',
                 notes: '/dashboard/teacher-notes.html',
                 pyqs: '/dashboard/teacher-notes.html'
             },
             admin: {
-                forum: '/dashboard/admin-forum.html',
+                forum: '/dashboard/admin-announcements.html',
                 notes: '/dashboard/admin.html',
                 pyqs: '/dashboard/admin.html'
             },
@@ -986,34 +1282,47 @@ For math or study questions:
         return `I can answer ITERasn hub and portal questions directly.\n\nFor broader general questions, please try again when AI is available or use <a href="${links.forum}" class="nav-suggestion"> Forum</a> for help.`;
     }
 
-    getAiUnavailableResponse(reason = 'The AI service is unavailable right now.') {
+    // Friendly, specific failure wording. `reason` is an internal kind
+    // ('unavailable' | 'timeout' | 'rate-limit' | 'session' | 'network' |
+    // 'empty' | 'invalid' | 'failed'); unknown/free-text reasons (e.g. a raw
+    // server message naming env vars) are NEVER echoed to the user.
+    getAiUnavailableResponse(reason = 'unavailable') {
         const links = this.getRoleLinks();
-        // Never expose server config details (API keys, endpoints) to end users
-        void reason;
+        const details = {
+            timeout: 'That took too long and was cancelled. Please try again — shorter questions usually respond faster.',
+            'rate-limit': 'Too many chat requests just now. Please wait a moment (signing in also raises your limit) and try again.',
+            session: 'Your sign-in session looks expired for AI requests. Portal help below still works — sign in again for AI answers.',
+            network: "I couldn't reach the AI service from this page. Check your connection and try again; portal questions still work below.",
+            empty: "The AI returned an empty reply, so I haven't shown a blank answer. Please try again.",
+            invalid: 'That message could not be sent. Please shorten it a little and try again.',
+            failed: 'The AI request failed this time. Please try again in a little while.'
+        };
+        const detail = details[reason]
+            || "AI isn't available right now — the AI provider may not be configured, or all providers failed to respond. Please try again later; portal help below still works.";
 
-        return ` <strong>The AI assistant is taking a short break.</strong>\n\nAI services aren't available right now - please try again in a little while.\n\nIn the meantime, you can use <a href="${links.forum}" class="nav-suggestion"> Forum</a> or ask me portal-specific questions here.`;
+        return ` <strong>The AI assistant is taking a short break.</strong>\n\n${detail}\n\nIn the meantime, you can use <a href="${links.forum}" class="nav-suggestion"> Forum</a> or ask me portal-specific questions here.`;
     }
 
     getGreetingResponse() {
         const responses = {
             student: [
-                "Hello!  How can I help you today? Ask about attendance, marks, notes, or let me help solve a question!",
-                "Hi there!  Ready to assist with your studies. What do you need help with?",
-                "Hey!  What would you like to know about?"
+                "Hello! How can I help you today? Ask about attendance, marks, notes, or let me help solve a question!",
+                "Hi there! Ready to assist with your studies. What do you need help with?",
+                "Hey! What would you like to know about?"
             ],
             teacher: [
-                "Hello!  How can I assist you today? Ask about attendance, marks, assignments, or student management!",
-                "Hi there! ‍ Ready to help with your teaching tasks. What do you need?",
+                "Hello! How can I assist you today? Ask about attendance, marks, assignments, or student management!",
+                "Hi there! Ready to help with your teaching tasks. What do you need?",
                 "Hey! What would you like to do today?"
             ],
             admin: [
-                "Hello!  How can I help with system administration? Ask about users, approvals, or analytics!",
-                "Hi there! ‍ Ready to assist with admin tasks. What do you need?",
+                "Hello! How can I help with system administration? Ask about users, approvals, or analytics!",
+                "Hi there! Ready to assist with admin tasks. What do you need?",
                 "Hey! What system task can I help with?"
             ],
             guest: [
-                "Hello!  Welcome to ITERasn hub. I can tell you about ITER, our features, or help you register!",
-                "Hi there!  Looking to learn about ITER or need help with registration?",
+                "Hello! Welcome to ITERasn hub. I can tell you about ITER, our features, or help you register!",
+                "Hi there! Looking to learn about ITER or need help with registration?",
                 "Hey! How can I help you explore ITERasn hub today?"
             ]
         };
@@ -1025,13 +1334,13 @@ For math or study questions:
     getSmartFallback(message) {
         // Using data attributes for security instead of inline onclick
         const fallbacks = {
-            student: `I understand you're asking about "${this.escapeHtml(message)}". \n\n<strong>Here's what might help:</strong>\n\n<div class="faq-category">\n    <div class="faq-item" data-query="attendance"> Attendance & Marks</div>\n    <div class="faq-item" data-query="study notes"> Study Materials</div>\n    <div class="faq-item" data-query="help solve"> Solve Questions</div>\n    <div class="faq-item" data-query="forum"> Ask in Forum</div>\n</div>\n\nOr visit <a href="/dashboard/student-forum.html" class="nav-suggestion"> Forum</a> to ask your question!`,
+            student: `I understand you're asking about "${this.escapeHtml(message)}".\n\n<strong>Here's what might help:</strong>\n\n<div class="faq-category">\n    <div class="faq-item" role="button" tabindex="0" data-query="attendance">Attendance &amp; Marks</div>\n    <div class="faq-item" role="button" tabindex="0" data-query="study notes">Study Materials</div>\n    <div class="faq-item" role="button" tabindex="0" data-query="help solve">Solve Questions</div>\n    <div class="faq-item" role="button" tabindex="0" data-query="forum">Ask in Forum</div>\n</div>\n\nOr visit <a href="/dashboard/student-forum.html" class="nav-suggestion">Forum</a> to ask your question!`,
             
-            teacher: `I understand you're asking about "${this.escapeHtml(message)}". \n\n<strong>Here's what might help:</strong>\n\n<div class="faq-category">\n    <div class="faq-item" data-query="mark attendance"> Mark Attendance</div>\n    <div class="faq-item" data-query="upload marks"> Upload Marks</div>\n    <div class="faq-item" data-query="assignments"> Manage Assignments</div>\n    <div class="faq-item" data-query="my students"> View Students</div>\n</div>\n\nNeed more help? Contact admin office!`,
+            teacher: `I understand you're asking about "${this.escapeHtml(message)}".\n\n<strong>Here's what might help:</strong>\n\n<div class="faq-category">\n    <div class="faq-item" role="button" tabindex="0" data-query="mark attendance">Mark Attendance</div>\n    <div class="faq-item" role="button" tabindex="0" data-query="upload marks">Upload Marks</div>\n    <div class="faq-item" role="button" tabindex="0" data-query="assignments">Manage Assignments</div>\n    <div class="faq-item" role="button" tabindex="0" data-query="my students">View Students</div>\n</div>\n\nNeed more help? Contact admin office!`,
             
-            admin: `I understand you're asking about "${this.escapeHtml(message)}". \n\n<strong>Here's what might help:</strong>\n\n<div class="faq-category">\n    <div class="faq-item" data-query="manage users"> User Management</div>\n    <div class="faq-item" data-query="pending approvals"> Approvals</div>\n    <div class="faq-item" data-query="analytics"> View Analytics</div>\n    <div class="faq-item" data-query="settings"> System Settings</div>\n</div>\n\nFor technical issues, contact IT department!`,
+            admin: `I understand you're asking about "${this.escapeHtml(message)}".\n\n<strong>Here's what might help:</strong>\n\n<div class="faq-category">\n    <div class="faq-item" role="button" tabindex="0" data-query="manage users">User Management</div>\n    <div class="faq-item" role="button" tabindex="0" data-query="pending approvals">Approvals</div>\n    <div class="faq-item" role="button" tabindex="0" data-query="analytics">View Analytics</div>\n    <div class="faq-item" role="button" tabindex="0" data-query="settings">System Settings</div>\n</div>\n\nFor technical issues, contact IT department!`,
             
-            guest: `Thanks for asking about "${this.escapeHtml(message)}"! \n\n<strong>Here's what I can help with:</strong>\n\n<div class="faq-category">\n    <div class="faq-item" data-query="about iter"> About ITER</div>\n    <div class="faq-item" data-query="features"> ITERasn hub Features</div>\n    <div class="faq-item" data-query="register"> How to Register</div>\n    <div class="faq-item" data-query="contact"> Contact Us</div>\n</div>\n\n<a href="/login.html" class="nav-suggestion"> Login</a> or <a href="/register.html" class="nav-suggestion"> Register</a> to access more features!`
+            guest: `Thanks for asking about "${this.escapeHtml(message)}"!\n\n<strong>Here's what I can help with:</strong>\n\n<div class="faq-category">\n    <div class="faq-item" role="button" tabindex="0" data-query="about iter">About ITER</div>\n    <div class="faq-item" role="button" tabindex="0" data-query="features">ITERasn hub Features</div>\n    <div class="faq-item" role="button" tabindex="0" data-query="register">How to Register</div>\n    <div class="faq-item" role="button" tabindex="0" data-query="contact">Contact Us</div>\n</div>\n\n<a href="/login.html" class="nav-suggestion">Login</a> or <a href="/register.html" class="nav-suggestion">Register</a> to access more features!`
         };
 
         return fallbacks[this.userRole] || fallbacks.guest;
@@ -1041,9 +1350,9 @@ For math or study questions:
      * Escape HTML to prevent XSS
      */
     escapeHtml(text) {
-        const div = document.createElement('div');
-        div.textContent = text;
-        return div.innerHTML;
+        // Same escaping as module-level esc(); also escapes quotes (safe in
+        // attribute contexts) and tolerates null/non-string input.
+        return esc(text == null ? '' : String(text));
     }
 }
 

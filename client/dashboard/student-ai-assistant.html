@@ -116,6 +116,11 @@
             border-color: var(--r-accent);
         }
 
+        .feature-card:focus-visible {
+            outline: 2px solid var(--r-accent);
+            outline-offset: 2px;
+        }
+
         .feature-icon {
             font-family: var(--font-body);
             font-size: 0.7rem;
@@ -486,11 +491,131 @@
             padding: var(--space-sm) var(--space-md);
         }
 
+        #studyHoursError { margin-top: var(--space-sm); }
+
         .strategy-block {
             background: var(--r-panel-inset);
             border: 1px solid var(--r-line);
             padding: var(--space-md);
             margin-bottom: var(--space-md);
+        }
+
+        /* Study tools (Phase 3): notes summarizer, flashcards, practice Q&A, attendance.
+           Panel/heading/responsive padding come from .study-plan-section above. */
+        .study-tools-section textarea,
+        .study-tools-section input[type="number"] {
+            width: 100%;
+            padding: 0.8rem;
+            border: 1px solid var(--r-line-strong);
+            border-radius: 2px;
+            background: var(--r-panel-inset);
+            color: var(--r-text);
+            font-family: var(--font-body);
+            font-size: 1rem;
+            transition: border-color 160ms ease;
+        }
+
+        .study-tools-section textarea:focus,
+        .study-tools-section input[type="number"]:focus {
+            outline: none;
+            border-color: var(--r-accent);
+        }
+
+        .study-tools-section :focus-visible {
+            outline: 2px solid var(--r-accent);
+            outline-offset: 2px;
+        }
+
+        .study-tools-field {
+            margin-bottom: var(--space-md);
+        }
+
+        .study-tools-field label,
+        .study-tools-fields label {
+            display: block;
+            margin-bottom: var(--space-xs);
+            font-family: var(--font-body);
+            font-size: 0.64rem;
+            font-weight: 600;
+            text-transform: none;
+            letter-spacing: normal;
+            color: var(--r-text-2);
+        }
+
+        .study-tools-hint {
+            color: var(--r-text-3);
+            font-family: var(--font-body);
+            font-size: 0.72rem;
+            margin-top: var(--space-xs);
+        }
+
+        .study-tools-fields {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: var(--space-md);
+            margin-bottom: var(--space-md);
+        }
+
+        .study-tools-actions {
+            margin-bottom: var(--space-md);
+        }
+
+        .study-tools-section button:disabled,
+        .study-tools-section textarea:disabled,
+        .study-tools-section input:disabled {
+            opacity: 0.55;
+            cursor: wait;
+        }
+
+        .study-tools-section #studyToolsError {
+            margin-top: var(--space-sm);
+        }
+
+        .study-tools-status {
+            color: var(--r-text-3);
+            font-family: var(--font-body);
+            font-size: 0.72rem;
+            min-height: 1em;
+            margin-top: var(--space-sm);
+            overflow-wrap: anywhere;
+        }
+
+        .study-tools-output {
+            margin-top: var(--space-md);
+        }
+
+        .study-tools-output p,
+        .study-tool-practice-item p {
+            overflow-wrap: anywhere;
+        }
+
+        .study-tool-answer {
+            display: block;
+            margin-top: var(--space-xs);
+        }
+
+        .study-tool-type {
+            display: block;
+            color: var(--r-text-3);
+            font-size: 0.68rem;
+            margin-bottom: var(--space-xs);
+        }
+
+        .study-tool-reveal {
+            margin-top: var(--space-sm);
+            padding: 0.5rem 1rem;
+        }
+
+        @media (max-width: 768px) {
+            .study-tools-section textarea,
+            .study-tools-section input[type="number"] {
+                font-size: 16px;
+                min-height: 44px;
+            }
+
+            .study-tools-fields {
+                grid-template-columns: 1fr;
+            }
         }
 
         @media (max-width: 1024px) {
@@ -746,25 +871,25 @@
 
                 <!-- Feature Cards -->
                 <div class="feature-grid">
-                    <div class="feature-card" onclick="showPrediction()">
+                    <div class="feature-card" tabindex="0" role="button" onclick="showPrediction()">
                         <div class="feature-icon">01</div>
                         <h3>Performance Predictor</h3>
                         <p>Estimates your exam results from study hours, marks, and attendance data</p>
                     </div>
 
-                    <div class="feature-card" onclick="showTutorRecommendations()">
+                    <div class="feature-card" tabindex="0" role="button" onclick="showTutorRecommendations()">
                         <div class="feature-icon">02</div>
                         <h3>Study Recommendations</h3>
                         <p>Study suggestions generated from your marks and attendance records</p>
                     </div>
 
-                    <div class="feature-card" onclick="generateStudyPlan()">
+                    <div class="feature-card" tabindex="0" role="button" onclick="generateStudyPlan()">
                         <div class="feature-icon">03</div>
                         <h3>Smart Study Plan</h3>
                         <p>Auto-generated study schedules focused on your weak subjects</p>
                     </div>
 
-                    <div class="feature-card" onclick="openChatbot()">
+                    <div class="feature-card" tabindex="0" role="button" onclick="openChatbot()">
                         <div class="feature-icon">04</div>
                         <h3>Chat Assistant</h3>
                         <p>Ask questions and get answers in the built-in chat</p>
@@ -774,6 +899,8 @@
                 <!-- Prediction Results -->
                 <div id="predictionResults" class="prediction-card" style="display: none;">
                     <h2>Performance Prediction</h2>
+                    <div id="predictionLoading" class="loading" style="display: none;">Analyzing your performance data</div>
+                    <div id="predictionBody">
                     <div class="prediction-header">
                         <div>
                             <div class="prediction-score" id="predictedScore">--</div>
@@ -806,6 +933,7 @@
                     <div>
                         <h4>Improvement Potential: <span id="improvementPotential">--</span> points</h4>
                     </div>
+                    </div>
                 </div>
 
                 <!-- Tutor Recommendations -->
@@ -819,6 +947,39 @@
                     <h2>Smart Study Plan</h2>
                     <div id="studyPlanContent"></div>
                 </div>
+
+                <!-- Study Tools (Phase 3) -->
+                <section id="studyToolsSection" class="study-plan-section study-tools-section" aria-labelledby="studyToolsHeading">
+                    <h2 id="studyToolsHeading">Study tools</h2>
+                    <div class="study-tools-field">
+                        <label for="studyToolsNotes">Your notes</label>
+                        <textarea id="studyToolsNotes" rows="8" placeholder="Paste your class notes here..." aria-describedby="studyToolsHint"></textarea>
+                        <p id="studyToolsHint" class="study-tools-hint">Paste notes, then Summarize, make Flashcards, or Practice questions. If the AI service is unavailable, these still work offline on this device.</p>
+                    </div>
+                    <div class="study-tools-fields">
+                        <div>
+                            <label for="studyToolsAttended">Classes attended</label>
+                            <input type="number" id="studyToolsAttended" min="0" step="1" inputmode="numeric" placeholder="e.g. 30" autocomplete="off">
+                        </div>
+                        <div>
+                            <label for="studyToolsHeld">Classes held</label>
+                            <input type="number" id="studyToolsHeld" min="0" step="1" inputmode="numeric" placeholder="e.g. 40" autocomplete="off">
+                        </div>
+                        <div>
+                            <label for="studyToolsTarget">Target % (default 75)</label>
+                            <input type="number" id="studyToolsTarget" min="1" max="100" step="1" inputmode="numeric" value="75" autocomplete="off">
+                        </div>
+                    </div>
+                    <div class="action-buttons study-tools-actions">
+                        <button type="button" id="studyToolsSummarizeBtn" class="btn-primary">Summarize</button>
+                        <button type="button" id="studyToolsFlashcardsBtn" class="btn-primary">Flashcards</button>
+                        <button type="button" id="studyToolsPracticeBtn" class="btn-primary">Practice questions</button>
+                        <button type="button" id="studyToolsAttendanceBtn" class="btn-primary">Attendance helper</button>
+                    </div>
+                    <p id="studyToolsError" class="error-line" role="alert" hidden></p>
+                    <p id="studyToolsStatus" class="study-tools-status" role="status"></p>
+                    <div id="studyToolsOutput" class="study-tools-output"></div>
+                </section>
             </div>
         </main>
     </div>
@@ -833,6 +994,7 @@
             <div class="modal-body">
                 <label for="studyHoursInput">How many hours do you study per day on average?</label>
                 <input type="number" id="studyHoursInput" min="0" max="24" step="0.5" value="4" placeholder="Enter hours (e.g., 4)">
+                <p id="studyHoursError" class="error-line" role="alert" hidden></p>
             </div>
             <div class="modal-footer">
                 <button class="btn-secondary" onclick="closeStudyHoursModal()">Cancel</button>
@@ -847,18 +1009,123 @@
     <script defer src="/js/main.js"></script>
     <script defer src="/js/linkEncoding.js"></script>
     <script defer src="/js/live-updates.js"></script>
+    <script defer src="/js/components/mobile-navigation.js"></script>
     <script defer src="/js/chatbot.js"></script>
     <script defer src="/js/universal-sidebar.js"></script>
+    <script defer src="/js/study-tools.js"></script>
+    <script defer src="/js/flashcard-generator.js"></script>
+    <script defer src="/js/timetable-insights.js"></script>
     <script>
         let currentUser = null;
 
+        // --- AI fetch helpers -------------------------------------------------
+        // Every AI call gets a hard timeout (30s, aborted via AbortController)
+        // so a hung provider can never leave a loading indicator spinning
+        // forever, and an in-flight guard so repeated clicks on a feature
+        // card cannot race parallel requests. The Authorization header is
+        // omitted entirely when there is no token (never "Bearer ").
+        const AI_FETCH_TIMEOUT_MS = 30000;
+        const aiInFlight = { prediction: false, tutor: false, studyPlan: false };
+
+        function getAiAccessToken() {
+            try {
+                const token = (window.APP && APP.Storage && APP.Storage.get('accessToken'));
+                if (typeof token === 'string' && token.trim()) return token.trim();
+            } catch (_) { /* fall through */ }
+            try {
+                let raw = localStorage.getItem('accessToken');
+                if (raw) {
+                    try {
+                        const parsed = JSON.parse(raw);
+                        if (typeof parsed === 'string') raw = parsed;
+                    } catch (_) { /* plain token */ }
+                }
+                if (raw && String(raw).trim()) return String(raw).trim();
+            } catch (_) { /* storage unavailable */ }
+            return '';
+        }
+
+        // Friendly wording per failure kind. Server 503 text names env vars
+        // (OPENROUTER_API_KEY / GEMINI_API_KEY) and is never shown verbatim.
+        function friendlyAiErrorMessage(status, data, fallback) {
+            if (status === 503 || (data && data.code === 'AI_PROVIDER_UNAVAILABLE')) {
+                return "AI isn't available right now — the AI provider may not be configured, or all providers failed. Please try again later.";
+            }
+            if (status === 401) return 'Your sign-in session has expired. Please sign in again and try again.';
+            if (status === 429) return 'Too many AI requests just now. Please wait a moment and try again.';
+            if (status === 400) return (data && data.message) || 'That request was not valid. Please check your input and try again.';
+            return (data && data.message) || fallback;
+        }
+
+        async function fetchAiJson(url, body, fallbackMessage) {
+            const controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+            const timer = controller
+                ? setTimeout(() => { try { controller.abort(); } catch (_) { /* settled */ } }, AI_FETCH_TIMEOUT_MS)
+                : null;
+            try {
+                const headers = { 'Content-Type': 'application/json' };
+                const token = getAiAccessToken();
+                if (token) headers.Authorization = `Bearer ${token}`;
+                const response = await fetch(url, {
+                    method: 'POST',
+                    headers,
+                    body: JSON.stringify(body || {}),
+                    signal: controller ? controller.signal : undefined
+                });
+                const data = await response.json().catch(() => null);
+                if (!response.ok || !data || !data.success) {
+                    throw new Error(friendlyAiErrorMessage(response.status, data, fallbackMessage));
+                }
+                return data;
+            } catch (error) {
+                if (error && error.name === 'AbortError') {
+                    throw new Error('That took too long and was cancelled. Please try again.');
+                }
+                if (error instanceof TypeError) {
+                    throw new Error("Couldn't reach the AI service. Check your connection and try again.");
+                }
+                throw error;
+            } finally {
+                if (timer) clearTimeout(timer);
+            }
+        }
+
+        function asArray(value) {
+            return Array.isArray(value) ? value : [];
+        }
+
         // Initialize
-        document.addEventListener('DOMContentLoaded', async () => {
-            currentUser = await checkAuth();
-            if (!currentUser) {
+        document.addEventListener('DOMContentLoaded', () => {
+            try {
+                const rawUser = (window.APP && APP.Storage && APP.Storage.get('user')) || JSON.parse(localStorage.getItem('user') || 'null');
+                currentUser = rawUser;
+            } catch (_) {
+                currentUser = null;
+            }
+            if (!currentUser || currentUser.role !== 'student') {
                 window.location.href = '/login.html';
                 return;
             }
+
+            // Feature cards are divs: make Enter/Space activate them like buttons.
+            document.querySelectorAll('.feature-card').forEach((card) => {
+                card.addEventListener('keydown', (event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        card.click();
+                    }
+                });
+            });
+
+            const studyModal = document.getElementById('studyHoursModal');
+            if (studyModal) {
+                studyModal.addEventListener('click', (event) => {
+                    if (event.target === studyModal) closeStudyHoursModal();
+                });
+            }
+            document.addEventListener('keydown', (event) => {
+                if (event.key === 'Escape') closeStudyHoursModal();
+            });
         });
 
         // Show Performance Prediction - Open modal first
@@ -873,64 +1140,94 @@
 
         // Submit study hours and generate prediction
         async function submitStudyHours() {
-            const studyHours = parseFloat(document.getElementById('studyHoursInput').value) || 4;
-            
+            if (aiInFlight.prediction) return;
+
+            // Validate before closing the modal. 0 is a valid answer (the old
+            // `parseFloat(...) || 4` silently turned 0/empty into 4); the
+            // server only accepts 0-24.
+            const rawHours = document.getElementById('studyHoursInput').value;
+            const studyHours = rawHours === '' ? NaN : Number(rawHours);
+            const hoursError = document.getElementById('studyHoursError');
+            if (!Number.isFinite(studyHours) || studyHours < 0 || studyHours > 24) {
+                if (hoursError) {
+                    hoursError.textContent = 'Enter study hours between 0 and 24.';
+                    hoursError.hidden = false;
+                }
+                return;
+            }
+            if (hoursError) hoursError.hidden = true;
+
             // Close modal
             closeStudyHoursModal();
 
-            // Show loading
+            // Show loading without destroying the #predictionBody child nodes
             const resultsDiv = document.getElementById('predictionResults');
+            const loadingDiv = document.getElementById('predictionLoading');
+            const bodyDiv = document.getElementById('predictionBody');
             resultsDiv.style.display = 'block';
-            resultsDiv.innerHTML = '<div class="loading">Analyzing your performance data</div>';
+            if (bodyDiv) bodyDiv.style.display = 'none';
+            if (loadingDiv) {
+                loadingDiv.className = 'loading';
+                loadingDiv.textContent = 'Analyzing your performance data';
+                loadingDiv.style.display = 'block';
+            }
 
+            aiInFlight.prediction = true;
             try {
-                const response = await fetch('/api/ai/predict-performance', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': `Bearer ${(window.APP && APP.Storage && APP.Storage.get('accessToken')) || ''}`
-                    },
-                    body: JSON.stringify({ studyHours })
-                });
-
-                const data = await response.json();
-
-                if (data.success) {
-                    displayPrediction(data.prediction);
-                } else {
-                    throw new Error(data.message || 'Failed to get prediction');
-                }
+                const data = await fetchAiJson('/api/ai/predict-performance', { studyHours }, 'Failed to get prediction');
+                if (loadingDiv) loadingDiv.style.display = 'none';
+                if (bodyDiv) bodyDiv.style.display = '';
+                displayPrediction(data.prediction);
             } catch (error) {
                 console.error('Prediction error:', error);
-                resultsDiv.innerHTML = `<p class="error-line">Error: ${escHtml(error.message)}</p>`;
+                if (bodyDiv) bodyDiv.style.display = 'none';
+                if (loadingDiv) {
+                    loadingDiv.className = 'error-line';
+                    loadingDiv.textContent = (error && error.message) || 'Failed to get prediction. Please try again.';
+                    loadingDiv.style.display = 'block';
+                }
+            } finally {
+                aiInFlight.prediction = false;
             }
         }
 
         function displayPrediction(prediction) {
+            // A success response with an incomplete payload must surface the
+            // friendly error path in submitStudyHours(), not throw here after
+            // half the panel has already been repainted.
+            if (!prediction || typeof prediction.predictedScore !== 'number' || !Number.isFinite(prediction.predictedScore)) {
+                throw new Error('Prediction data was incomplete. Please try again.');
+            }
+
             const resultsDiv = document.getElementById('predictionResults');
             resultsDiv.style.display = 'block';
 
             // Update scores
             document.getElementById('predictedScore').textContent = prediction.predictedScore.toFixed(1) + '%';
-            document.getElementById('predictedGrade').textContent = 'Grade: ' + prediction.predictedGrade;
-            document.getElementById('predictionCategory').textContent = prediction.category;
-            
-            // Risk badge
+            document.getElementById('predictedGrade').textContent = 'Grade: ' + (prediction.predictedGrade || '--');
+            document.getElementById('predictionCategory').textContent = prediction.category || '--';
+
+            // Risk badge (riskLevel is the only server value interpolated into
+            // a class name: whitelist it; server may also send 'unknown')
+            const riskLevel = ['low', 'medium', 'high'].includes(prediction.riskLevel) ? prediction.riskLevel : 'unknown';
             const riskBadge = document.getElementById('riskBadge');
-            riskBadge.textContent = prediction.riskLevel.toUpperCase() + ' RISK';
-            riskBadge.className = 'risk-badge risk-' + prediction.riskLevel;
+            riskBadge.textContent = riskLevel.toUpperCase() + ' RISK';
+            riskBadge.className = 'risk-badge risk-' + riskLevel;
 
             // Confidence
-            document.getElementById('confidenceFill').style.width = prediction.confidence + '%';
-            document.getElementById('confidenceText').textContent = `${prediction.confidence}% confidence based on available data`;
+            const confidence = Number(prediction.confidence);
+            const safeConfidence = Number.isFinite(confidence) ? Math.min(100, Math.max(0, confidence)) : 0;
+            document.getElementById('confidenceFill').style.width = safeConfidence + '%';
+            document.getElementById('confidenceText').textContent = `${safeConfidence}% confidence based on available data`;
 
             // Factors
             const factorGrid = document.getElementById('factorGrid');
             factorGrid.innerHTML = '';
-            Object.keys(prediction.factors).forEach(key => {
-                const factor = prediction.factors[key];
+            const factors = (prediction.factors && typeof prediction.factors === 'object') ? prediction.factors : {};
+            Object.keys(factors).forEach(key => {
+                const factor = factors[key] || {};
                 const factorDiv = document.createElement('div');
-                factorDiv.className = 'factor-item ' + String(factor.status).replace(/[^a-z-]/gi, '');
+                factorDiv.className = 'factor-item ' + String(factor.status || '').replace(/[^a-z-]/gi, '');
                 factorDiv.innerHTML = `
                     <h4>${escHtml(key)}</h4>
                     <p><strong>${escHtml(factor.score)}%</strong></p>
@@ -942,14 +1239,15 @@
             // Recommendations
             const recommendationsList = document.getElementById('predictionRecommendations');
             recommendationsList.innerHTML = '';
-            prediction.recommendations.forEach(rec => {
+            asArray(prediction.recommendations).forEach(rec => {
                 const li = document.createElement('li');
                 li.textContent = rec;
                 recommendationsList.appendChild(li);
             });
 
             // Improvement potential
-            document.getElementById('improvementPotential').textContent = prediction.improvementPotential;
+            document.getElementById('improvementPotential').textContent =
+                prediction.improvementPotential != null ? prediction.improvementPotential : '--';
 
             // Scroll to results
             resultsDiv.scrollIntoView({ behavior: 'smooth' });
@@ -957,60 +1255,55 @@
 
         // Show Tutor Recommendations
         async function showTutorRecommendations() {
+            if (aiInFlight.tutor) return;
             const resultsDiv = document.getElementById('tutorResults');
+            const contentDiv = document.getElementById('tutorContent');
             resultsDiv.style.display = 'block';
-            resultsDiv.innerHTML = '<div class="loading">Generating personalized recommendations</div>';
+            if (contentDiv) contentDiv.innerHTML = '<div class="loading">Generating personalized recommendations</div>';
 
+            aiInFlight.tutor = true;
             try {
-                const response = await fetch('/api/ai/tutor-recommendations', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': `Bearer ${(window.APP && APP.Storage && APP.Storage.get('accessToken')) || ''}`
-                    },
-                    body: JSON.stringify({
-                        learningStyle: 'visual',
-                        goals: 'Improve overall academic performance'
-                    })
-                });
-
-                const data = await response.json();
-
-                if (data.success) {
-                    displayTutorRecommendations(data.recommendations);
-                } else {
-                    throw new Error(data.message || 'Failed to get recommendations');
-                }
+                const data = await fetchAiJson('/api/ai/tutor-recommendations', {
+                    learningStyle: 'visual',
+                    goals: 'Improve overall academic performance'
+                }, 'Failed to get recommendations');
+                displayTutorRecommendations(data.recommendations);
             } catch (error) {
                 console.error('Tutor recommendations error:', error);
-                resultsDiv.innerHTML = `<p class="error-line">Error: ${escHtml(error.message)}</p>`;
+                if (contentDiv) contentDiv.innerHTML = `<p class="error-line">${escHtml((error && error.message) || 'Failed to get recommendations. Please try again.')}</p>`;
+            } finally {
+                aiInFlight.tutor = false;
             }
         }
 
-        function displayTutorRecommendations(recommendations) {
+        function displayTutorRecommendations(recommendationsIn) {
             const contentDiv = document.getElementById('tutorContent');
+            // Shape-tolerant: a partial provider payload renders what is
+            // present instead of throwing on a missing week/array.
+            const recommendations = (recommendationsIn && typeof recommendationsIn === 'object') ? recommendationsIn : {};
             let html = '';
 
-            // Action Plan
-            if (recommendations.actionPlan) {
+            const actionPlan = (recommendations.actionPlan && typeof recommendations.actionPlan === 'object')
+                ? recommendations.actionPlan : null;
+            if (actionPlan && (asArray(actionPlan.week1).length || asArray(actionPlan.week2).length)) {
                 html += '<h3>Two-Week Action Plan</h3>';
                 html += '<div class="week-container">';
                 html += '<h4>Week 1</h4><ul>';
-                recommendations.actionPlan.week1.forEach(item => {
+                asArray(actionPlan.week1).forEach(item => {
                     html += `<li>${escHtml(item)}</li>`;
                 });
                 html += '</ul><h4>Week 2</h4><ul>';
-                recommendations.actionPlan.week2.forEach(item => {
+                asArray(actionPlan.week2).forEach(item => {
                     html += `<li>${escHtml(item)}</li>`;
                 });
                 html += '</ul></div>';
             }
 
-            // Time Allocation
-            if (recommendations.timeAllocation && recommendations.timeAllocation.length > 0) {
+            const timeAllocation = asArray(recommendations.timeAllocation).filter(alloc => alloc && typeof alloc === 'object');
+            if (timeAllocation.length > 0) {
                 html += '<h3>Time Allocation</h3>';
                 html += '<div class="factor-grid">';
-                recommendations.timeAllocation.forEach(alloc => {
+                timeAllocation.forEach(alloc => {
                     html += `
                         <div class="factor-item ${alloc.priority === 'high' ? 'negative' : 'neutral'}">
                             <h4>${escHtml(alloc.subject)}</h4>
@@ -1022,67 +1315,60 @@
                 html += '</div>';
             }
 
-            // Motivation
-            if (recommendations.motivation) {
+            if (asArray(recommendations.motivation).length) {
                 html += '<h3>Motivation Tips</h3><ul class="recommendations-list">';
-                recommendations.motivation.forEach(tip => {
+                asArray(recommendations.motivation).forEach(tip => {
                     html += `<li>${escHtml(tip)}</li>`;
                 });
                 html += '</ul>';
             }
 
-            // Resources
-            if (recommendations.resources && recommendations.resources.length > 0) {
+            const resources = asArray(recommendations.resources).filter(res => res && typeof res === 'object');
+            if (resources.length > 0) {
                 html += '<h3>Recommended Resources</h3>';
-                recommendations.resources.forEach(resource => {
+                resources.forEach(resource => {
                     html += `<h4>${escHtml(resource.subject)}</h4><ul>`;
-                    resource.resources.forEach(res => {
+                    asArray(resource.resources).forEach(res => {
                         html += `<li>${escHtml(res)}</li>`;
                     });
                     html += '</ul>';
                 });
             }
 
-            contentDiv.innerHTML = html;
+            contentDiv.innerHTML = html || '<p class="error-line">No recommendations were returned. Please try again.</p>';
             document.getElementById('tutorResults').scrollIntoView({ behavior: 'smooth' });
         }
 
         // Generate Study Plan
         async function generateStudyPlan() {
+            if (aiInFlight.studyPlan) return;
             const resultsDiv = document.getElementById('studyPlanResults');
+            const contentDiv = document.getElementById('studyPlanContent');
             resultsDiv.style.display = 'block';
-            resultsDiv.innerHTML = '<div class="loading">Creating your personalized study plan</div>';
+            if (contentDiv) contentDiv.innerHTML = '<div class="loading">Creating your personalized study plan</div>';
 
+            aiInFlight.studyPlan = true;
             try {
-                const response = await fetch('/api/ai/study-plan', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': `Bearer ${(window.APP && APP.Storage && APP.Storage.get('accessToken')) || ''}`
-                    },
-                    body: JSON.stringify({
-                        preferences: {
-                            studyHours: 4,
-                            preferredTime: 'morning'
-                        }
-                    })
-                });
-
-                const data = await response.json();
-
-                if (data.success) {
-                    displayStudyPlan(data.studyPlan);
-                } else {
-                    throw new Error(data.message || 'Failed to generate study plan');
-                }
+                const data = await fetchAiJson('/api/ai/study-plan', {
+                    preferences: {
+                        studyHours: 4,
+                        preferredTime: 'morning'
+                    }
+                }, 'Failed to generate study plan');
+                displayStudyPlan(data.studyPlan);
             } catch (error) {
                 console.error('Study plan error:', error);
-                resultsDiv.innerHTML = `<p class="error-line">Error: ${escHtml(error.message)}</p>`;
+                if (contentDiv) contentDiv.innerHTML = `<p class="error-line">${escHtml((error && error.message) || 'Failed to generate study plan. Please try again.')}</p>`;
+            } finally {
+                aiInFlight.studyPlan = false;
             }
         }
 
-        function displayStudyPlan(plan) {
+        function displayStudyPlan(planIn) {
             const contentDiv = document.getElementById('studyPlanContent');
+            // Shape-tolerant: missing weeks/days/sessions render what exists
+            // instead of throwing on .forEach of undefined.
+            const plan = (planIn && typeof planIn === 'object') ? planIn : {};
             let html = '';
 
             // Overall Strategy
@@ -1093,39 +1379,35 @@
                 </div>`;
             }
 
-            // Weekly Goals
-            if (plan.weeklyGoals) {
+            if (asArray(plan.weeklyGoals).length) {
                 html += '<h3>Weekly Goals</h3><ul class="recommendations-list">';
-                plan.weeklyGoals.forEach(goal => {
+                asArray(plan.weeklyGoals).forEach(goal => {
                     html += `<li>${escHtml(goal)}</li>`;
                 });
                 html += '</ul>';
             }
 
             // Weeks
-            if (plan.weeks) {
-                plan.weeks.forEach(week => {
+            asArray(plan.weeks).filter(week => week && typeof week === 'object').forEach(week => {
                     html += `<div class="week-container">
                         <h3>Week ${escHtml(week.weekNumber)}</h3>`;
-                    
-                    week.days.forEach(day => {
+
+                    asArray(week.days).filter(day => day && typeof day === 'object').forEach(day => {
                         html += `<div class="day-schedule">
                             <h4>${escHtml(day.day)}</h4>`;
-                        
-                        if (day.sessions) {
-                            day.sessions.forEach(session => {
-                                html += `<div class="session-item">
-                                    <div>
-                                        <strong>${escHtml(session.time)}</strong> - ${escHtml(session.subject)}
-                                        <br><small>${escHtml(session.technique || '')}</small>
-                                    </div>
-                                </div>`;
-                            });
-                        }
 
-                        if (day.goals) {
+                        asArray(day.sessions).filter(session => session && typeof session === 'object').forEach(session => {
+                            html += `<div class="session-item">
+                                <div>
+                                    <strong>${escHtml(session.time)}</strong> - ${escHtml(session.subject)}
+                                    <br><small>${escHtml(session.technique || '')}</small>
+                                </div>
+                            </div>`;
+                        });
+
+                        if (asArray(day.goals).length) {
                             html += '<h5>Daily Goals:</h5><ul>';
-                            day.goals.forEach(goal => {
+                            asArray(day.goals).forEach(goal => {
                                 html += `<li>${escHtml(goal)}</li>`;
                             });
                             html += '</ul>';
@@ -1135,21 +1417,419 @@
                     });
 
                     html += '</div>';
-                });
-            }
+            });
 
-            contentDiv.innerHTML = html;
+            contentDiv.innerHTML = html || '<p class="error-line">No study plan was returned. Please try again.</p>';
             document.getElementById('studyPlanResults').scrollIntoView({ behavior: 'smooth' });
         }
 
-        // Open Chatbot
-        function openChatbot() {
-            // The chatbot should be loaded via chatbot.js
-            // This function triggers the chatbot to open
-            if (window.chatbot) {
-                window.chatbot.toggle();
+        // --- Study tools (Phase 3) -------------------------------------------
+        // Summarize / flashcards / practice questions / attendance helper.
+        // Each tool first tries its /api/ai/* endpoint via fetchAiJson(); on
+        // ANY failure (offline, 503 with no AI provider configured, a missing
+        // route, a timeout, or an unusable payload) it falls back to the
+        // local offline utils (StudyTools / FlashcardGenerator, loaded with
+        // defer above), so the section works with no AI key at all. All
+        // output is built with createElement/textContent — never innerHTML —
+        // because note text and model output are untrusted. The utils are
+        // only touched at click time: this inline script runs before the
+        // deferred utils, but deferred scripts always run before any click.
+        (function () {
+            'use strict';
+
+            const STUDY_TOOLS_MAX_NOTES = 20000;
+            let studyToolsInFlight = false;
+            let els = null;
+
+            function studyEl(tag, className, text) {
+                const node = document.createElement(tag);
+                if (className) node.className = className;
+                if (text != null) node.textContent = String(text);
+                return node;
+            }
+
+            function studyOutputClear() {
+                if (els && els.output) els.output.innerHTML = '';
+            }
+
+            function setStudyToolsBusy(busy) {
+                studyToolsInFlight = busy;
+                if (!els) return;
+                (els.controls || []).forEach((control) => { control.disabled = busy; });
+                if (els.section) els.section.setAttribute('aria-busy', busy ? 'true' : 'false');
+            }
+
+            function showStudyToolsError(message, focusEl) {
+                if (!els || !els.error) return;
+                els.error.textContent = message;
+                els.error.hidden = false;
+                if (focusEl && typeof focusEl.focus === 'function') focusEl.focus();
+            }
+
+            function clearStudyToolsError() {
+                if (!els || !els.error) return;
+                els.error.textContent = '';
+                els.error.hidden = true;
+            }
+
+            function getStudyToolNotes() {
+                const raw = els && els.notes ? els.notes.value : '';
+                const tools = window.StudyTools;
+                if (tools && typeof tools.cleanNoteText === 'function') {
+                    return tools.cleanNoteText(raw);
+                }
+                return String(raw || '').trim().slice(0, STUDY_TOOLS_MAX_NOTES);
+            }
+
+            function getAttendanceInput() {
+                const attendedRaw = els.attended.value.trim();
+                const heldRaw = els.held.value.trim();
+                const targetRaw = els.target.value.trim();
+                const attended = attendedRaw === '' ? NaN : Number(attendedRaw);
+                const held = heldRaw === '' ? NaN : Number(heldRaw);
+                const target = targetRaw === '' ? 75 : Number(targetRaw);
+                if (!Number.isFinite(attended) || !Number.isInteger(attended) || attended < 0) {
+                    showStudyToolsError('Enter how many classes you have attended (0 or more).', els.attended);
+                    return null;
+                }
+                if (!Number.isFinite(held) || !Number.isInteger(held) || held < 0) {
+                    showStudyToolsError('Enter how many classes have been held so far (0 or more).', els.held);
+                    return null;
+                }
+                if (attended > held) {
+                    showStudyToolsError('Classes attended cannot be more than classes held. Please check the numbers.', els.attended);
+                    return null;
+                }
+                if (!Number.isFinite(target) || target <= 0 || target > 100) {
+                    showStudyToolsError('Enter a target between 1 and 100 (%), or leave it at 75.', els.target);
+                    return null;
+                }
+                return { attended, held, target };
+            }
+
+            // Responses use the { success, data, source } envelope; accept the
+            // payload under `data` or at the top level, like the other tools.
+            function studyPayloadOf(response) {
+                if (response && typeof response === 'object' && !Array.isArray(response)
+                    && Object.prototype.hasOwnProperty.call(response, 'data')
+                    && response.data !== undefined && response.data !== null) {
+                    return response.data;
+                }
+                return response;
+            }
+
+            function studyTextValue(value) {
+                if (typeof value === 'string') return value;
+                if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+                if (Array.isArray(value)) {
+                    return value.map((entry) => studyTextValue(entry)).filter(Boolean).join(' ');
+                }
+                return '';
+            }
+
+            function studyItemText(item, keys) {
+                if (item && typeof item === 'object') {
+                    for (let i = 0; i < keys.length; i++) {
+                        const text = studyTextValue(item[keys[i]]);
+                        if (text.trim()) return text;
+                    }
+                }
+                return '';
+            }
+
+            function studyCardList(payload, keys) {
+                if (Array.isArray(payload)) return payload;
+                if (payload && typeof payload === 'object') {
+                    for (let i = 0; i < keys.length; i++) {
+                        if (Array.isArray(payload[keys[i]])) return payload[keys[i]];
+                    }
+                }
+                return [];
+            }
+
+            function normalizeFlashcards(payload) {
+                const cards = [];
+                studyCardList(payload, ['flashcards', 'cards', 'items']).forEach((item) => {
+                    if (typeof item === 'string') {
+                        if (item.trim()) cards.push({ question: item, answer: '', type: '' });
+                        return;
+                    }
+                    const question = studyItemText(item, ['question', 'front', 'prompt']);
+                    const answer = studyItemText(item, ['answer', 'back', 'explanation']);
+                    if (question || answer) cards.push({ question, answer, type: studyItemText(item, ['type']) });
+                });
+                return cards;
+            }
+
+            function normalizePracticeQuestions(payload) {
+                const items = [];
+                studyCardList(payload, ['practiceQuestions', 'questions', 'items']).forEach((item) => {
+                    if (typeof item === 'string') {
+                        if (item.trim()) items.push({ question: item, answer: '', type: '' });
+                        return;
+                    }
+                    const question = studyItemText(item, ['question', 'prompt']);
+                    const answer = studyItemText(item, ['answer', 'explanation', 'solution']);
+                    if (question || answer) items.push({ question, answer, type: studyItemText(item, ['type']) });
+                });
+                return items;
+            }
+
+            function extractSummaryText(payload) {
+                if (typeof payload === 'string') return payload;
+                if (Array.isArray(payload)) {
+                    return payload.map((item) => studyItemText(item, ['summary', 'text', 'result'])).filter(Boolean).join(' ');
+                }
+                if (payload && typeof payload === 'object') {
+                    return studyItemText(payload, ['summary', 'summaryText', 'text', 'result', 'answer']);
+                }
+                return '';
+            }
+
+            function extractAttendanceText(payload) {
+                if (typeof payload === 'string') return payload;
+                if (payload && typeof payload === 'object') {
+                    return studyItemText(payload, ['answer', 'text', 'result', 'response', 'message']);
+                }
+                return '';
+            }
+
+            function renderStudySummary(text) {
+                const clean = String(text || '').trim();
+                if (!clean) return false;
+                studyOutputClear();
+                els.output.appendChild(studyEl('h3', null, 'Summary'));
+                els.output.appendChild(studyEl('p', 'study-tool-result-text', clean));
+                return true;
+            }
+
+            function renderFlashcards(cards) {
+                if (!cards.length) return false;
+                studyOutputClear();
+                els.output.appendChild(studyEl('h3', null, 'Flashcards'));
+                const list = studyEl('ul', 'recommendations-list');
+                cards.forEach((card) => {
+                    const li = studyEl('li');
+                    if (card.type) li.appendChild(studyEl('span', 'study-tool-type', card.type));
+                    if (card.question) li.appendChild(studyEl('strong', null, card.question));
+                    if (card.answer) li.appendChild(studyEl('span', 'study-tool-answer', 'Answer: ' + card.answer));
+                    list.appendChild(li);
+                });
+                els.output.appendChild(list);
+                return true;
+            }
+
+            function renderPracticeQuestions(items) {
+                if (!items.length) return false;
+                studyOutputClear();
+                els.output.appendChild(studyEl('h3', null, 'Practice questions'));
+                const list = studyEl('ol', 'recommendations-list study-tools-practice-list');
+                items.forEach((item, index) => {
+                    const li = studyEl('li', 'study-tool-practice-item');
+                    if (item.type) li.appendChild(studyEl('span', 'study-tool-type', item.type));
+                    li.appendChild(studyEl('p', null, item.question || 'Practice question'));
+                    const answer = studyEl('p', 'study-tool-answer', item.answer ? 'Answer: ' + item.answer : 'No answer provided.');
+                    answer.hidden = true;
+                    answer.id = 'studyToolAnswer' + index;
+                    const reveal = studyEl('button', 'btn-secondary study-tool-reveal', 'Show answer');
+                    reveal.type = 'button';
+                    reveal.setAttribute('aria-expanded', 'false');
+                    reveal.setAttribute('aria-controls', answer.id);
+                    reveal.addEventListener('click', () => {
+                        const wasShowing = !answer.hidden;
+                        answer.hidden = wasShowing;
+                        reveal.setAttribute('aria-expanded', wasShowing ? 'false' : 'true');
+                        reveal.textContent = wasShowing ? 'Show answer' : 'Hide answer';
+                    });
+                    li.appendChild(reveal);
+                    li.appendChild(answer);
+                    list.appendChild(li);
+                });
+                els.output.appendChild(list);
+                return true;
+            }
+
+            function renderAttendanceAnswer(text) {
+                const clean = String(text || '').trim();
+                if (!clean) return false;
+                studyOutputClear();
+                els.output.appendChild(studyEl('h3', null, 'Attendance helper'));
+                els.output.appendChild(studyEl('p', 'study-tool-result-text', clean));
+                return true;
+            }
+
+            function renderStudyToolFromServer(kind, response) {
+                const payload = studyPayloadOf(response);
+                if (kind === 'summary') return renderStudySummary(extractSummaryText(payload));
+                if (kind === 'flashcards') return renderFlashcards(normalizeFlashcards(payload));
+                if (kind === 'practice') return renderPracticeQuestions(normalizePracticeQuestions(payload));
+                if (kind === 'attendance') return renderAttendanceAnswer(extractAttendanceText(payload));
+                return false;
+            }
+
+            function runStudyToolLocally(kind, notesText, attendanceInput) {
+                const helperMissing = {
+                    rendered: false,
+                    message: 'The offline study helpers could not be loaded. Check your connection, reload the page, then try again.'
+                };
+                try {
+                    if (kind === 'attendance') {
+                        const tools = window.StudyTools;
+                        if (tools && typeof tools.answerAttendanceQuestion === 'function') {
+                            if (renderAttendanceAnswer(tools.answerAttendanceQuestion(attendanceInput))) {
+                                return { rendered: true };
+                            }
+                            return helperMissing;
+                        }
+                        return helperMissing;
+                    }
+                    if (kind === 'summary') {
+                        const tools = window.StudyTools;
+                        if (tools && typeof tools.summarizeNotes === 'function') {
+                            if (renderStudySummary(tools.summarizeNotes(notesText))) return { rendered: true };
+                            return {
+                                rendered: false,
+                                message: 'I could not make a summary from that text yet. Add a few more sentences with the key points, then try again.'
+                            };
+                        }
+                        return helperMissing;
+                    }
+                    const generator = window.FlashcardGenerator;
+                    if (generator && typeof generator.generateFlashcards === 'function'
+                        && typeof generator.generatePracticeQuestions === 'function') {
+                        if (kind === 'flashcards') {
+                            if (renderFlashcards(normalizeFlashcards(generator.generateFlashcards(notesText)))) {
+                                return { rendered: true };
+                            }
+                            return {
+                                rendered: false,
+                                message: 'No flashcards could be made from those notes. Try adding sentences that define key terms, for example "Photosynthesis is the process ...".'
+                            };
+                        }
+                        if (renderPracticeQuestions(normalizePracticeQuestions(generator.generatePracticeQuestions(notesText)))) {
+                            return { rendered: true };
+                        }
+                        return {
+                            rendered: false,
+                            message: 'No practice questions could be made from those notes. Try adding a few more detailed sentences, then try again.'
+                        };
+                    }
+                    return helperMissing;
+                } catch (_) {
+                    return helperMissing;
+                }
+            }
+
+            async function runStudyTool(kind) {
+                if (studyToolsInFlight || !els) return;
+
+                let notesText = '';
+                let attendanceInput = null;
+                if (kind === 'attendance') {
+                    attendanceInput = getAttendanceInput();
+                    if (!attendanceInput) return;
+                } else {
+                    notesText = getStudyToolNotes();
+                    if (!notesText) {
+                        showStudyToolsError('Paste some notes first, then choose a study tool above.', els.notes);
+                        return;
+                    }
+                }
+
+                const requests = {
+                    summary: ['/api/ai/summarize-notes', { notes: notesText, text: notesText }, 'Summarizing your notes'],
+                    flashcards: ['/api/ai/flashcards', { notes: notesText, text: notesText }, 'Making flashcards from your notes'],
+                    practice: ['/api/ai/practice-questions', { notes: notesText, text: notesText }, 'Making practice questions from your notes'],
+                    attendance: ['/api/ai/attendance-question',
+                        attendanceInput ? { attended: attendanceInput.attended, held: attendanceInput.held, targetPercent: attendanceInput.target } : attendanceInput,
+                        'Checking your attendance']
+                };
+                const request = requests[kind];
+                if (!request) return;
+
+                clearStudyToolsError();
+                studyOutputClear();
+                setStudyToolsBusy(true);
+                if (els.status) els.status.textContent = request[2] + '...';
+                let statusText = '';
+                try {
+                    const response = await fetchAiJson(request[0], request[1], 'That study tool is unavailable right now');
+                    if (!renderStudyToolFromServer(kind, response)) {
+                        throw new Error('The AI service returned an empty result.');
+                    }
+                    const source = (response && typeof response.source === 'string' && response.source.trim())
+                        ? response.source.trim() : '';
+                    statusText = source ? ('Done. Source: ' + source) : 'Done.';
+                } catch (serverError) {
+                    const local = runStudyToolLocally(kind, notesText, attendanceInput);
+                    if (local.rendered) {
+                        statusText = 'Made on this device (offline helper) - no AI needed.';
+                    } else {
+                        showStudyToolsError(
+                            local.message || (serverError && serverError.message) || 'That study tool could not run. Please try again.'
+                        );
+                    }
+                } finally {
+                    setStudyToolsBusy(false);
+                    if (els.status) els.status.textContent = statusText;
+                    if (statusText && els.output) {
+                        try { els.output.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (_) { /* no scroll */ }
+                    }
+                }
+            }
+
+            function initStudyTools() {
+                if (els) return;
+                const byId = (id) => document.getElementById(id);
+                els = {
+                    section: byId('studyToolsSection'),
+                    notes: byId('studyToolsNotes'),
+                    attended: byId('studyToolsAttended'),
+                    held: byId('studyToolsHeld'),
+                    target: byId('studyToolsTarget'),
+                    error: byId('studyToolsError'),
+                    status: byId('studyToolsStatus'),
+                    output: byId('studyToolsOutput'),
+                    buttons: {
+                        summary: byId('studyToolsSummarizeBtn'),
+                        flashcards: byId('studyToolsFlashcardsBtn'),
+                        practice: byId('studyToolsPracticeBtn'),
+                        attendance: byId('studyToolsAttendanceBtn')
+                    }
+                };
+                els.controls = [els.notes, els.attended, els.held, els.target,
+                    els.buttons.summary, els.buttons.flashcards, els.buttons.practice, els.buttons.attendance]
+                    .filter(Boolean);
+                // Native <button type="button"> elements: Tab + Enter/Space work
+                // without extra key handling.
+                Object.keys(els.buttons).forEach((kind) => {
+                    const button = els.buttons[kind];
+                    if (button) button.addEventListener('click', () => { runStudyTool(kind); });
+                });
+            }
+
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', initStudyTools);
             } else {
-                Toast.info('Chatbot is loading... Please wait a moment and try again.');
+                initStudyTools();
+            }
+        })();
+
+        // Open Chatbot. This card must OPEN the chat: the old toggle() call
+        // closed it again when it was already open. Toast is guarded-free in
+        // toast.js only when that script loaded, so check before calling.
+        function openChatbot() {
+            const bot = window.chatbot;
+            if (bot) {
+                if (typeof bot.open === 'function') {
+                    bot.open();
+                } else if (bot.isOpen !== true && typeof bot.toggle === 'function') {
+                    bot.toggle();
+                }
+                return;
+            }
+            if (window.Toast && typeof window.Toast.info === 'function') {
+                window.Toast.info('Chatbot is loading... Please wait a moment and try again.');
             }
         }
     </script>

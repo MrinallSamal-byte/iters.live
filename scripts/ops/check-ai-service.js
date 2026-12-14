@@ -86,7 +86,7 @@ if (geminiKey) {
     console.log('💡 To add fallback:');
     console.log('   1. Get free key: https://makersuite.google.com/app/apikey');
     console.log('   2. Add to .env: GEMINI_API_KEY=AIza-your-key-here');
-    console.log('   3. Add to .env: GEMINI_MODEL=gemini-1.5-flash');
+    console.log('   3. Add to .env: GEMINI_MODEL=gemini-3.5-flash-lite');
     console.log('');
 }
 

@@ -21,8 +21,8 @@ console.log('');
 // Check environment variables
 const openRouterKey = process.env.OPENROUTER_API_KEY;
 const geminiKey = process.env.GEMINI_API_KEY;
-const geminiModel = process.env.GEMINI_MODEL || 'gemini-1.5-flash';
-const openRouterModel = openRouterService.getPreferredModels('chatbot')[0] || 'nvidia/nemotron-3-super-120b-a12b:free';
+const geminiModel = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
+const openRouterModel = openRouterService.getPreferredModels('chatbot')[0] || 'google/gemma-4-26b-a4b-it:free';
 
 console.log('📋 Configuration Check:');
 console.log('─────────────────────────────────────────────────────');
