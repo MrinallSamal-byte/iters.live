@@ -7,7 +7,6 @@
 })();
 
 // Admin Analytics Page JavaScript
-console.log('Admin Analytics Page Loaded');
 
 document.addEventListener('DOMContentLoaded', () => {
     loadAnalytics();
@@ -21,27 +20,32 @@ window.addEventListener('app:themechange', () => {
 });
 
 async function loadAnalytics() {
-    let res;
+    let res = null;
+    let statsError = null;
     try {
         res = await APP.API.get('/admin/stats');
     } catch (e) {
-        console.error('Error loading admin stats:', e);
-        renderStatsError(e);
-        return;
+        statsError = e;
     }
-    if (!res?.data) { renderStatsError(new Error('Empty response')); return; }
+    if (!res?.data) {
+        if (!statsError) statsError = new Error('Empty response');
+        console.error('Error loading admin stats:', statsError);
+        renderStatsError(statsError);
+        // No return: the activity log below still loads on its own, so a
+        // stats failure must not leave it stuck on "Loading…".
+    } else {
+        const ids = ['totalFiles','totalAssignments','totalEvents','avgAttendance'];
+        const map = {
+            totalFiles: res.data.totalFiles,
+            totalAssignments: res.data.totalAssignments,
+            totalEvents: res.data.totalEvents,
+            avgAttendance: (res.data.avgAttendance === null || res.data.avgAttendance === undefined) ? '—' : res.data.avgAttendance + '%'
+        };
+        ids.forEach(id => { const el = document.getElementById(id); if (el) el.textContent = map[id] ?? '--'; });
 
-    const ids = ['totalFiles','totalAssignments','totalEvents','avgAttendance'];
-    const map = {
-        totalFiles: res.data.totalFiles,
-        totalAssignments: res.data.totalAssignments,
-        totalEvents: res.data.totalEvents,
-        avgAttendance: (res.data.avgAttendance === null || res.data.avgAttendance === undefined) ? '—' : res.data.avgAttendance + '%'
-    };
-    ids.forEach(id => { const el = document.getElementById(id); if (el) el.textContent = map[id] ?? '--'; });
-
-    cachedStatsData = res.data;
-    renderAnalyticsCharts(res.data);
+        cachedStatsData = res.data;
+        renderAnalyticsCharts(res.data);
+    }
 
     // Activity log
     const body = document.getElementById('activityLogBody');
@@ -54,10 +58,12 @@ async function loadAnalytics() {
             return;
         }
         const items = logRes?.data || [];
+        // Server resolves user_name from the users lookup (falling back to the
+        // stored actor_name), so prefer it over the possibly stale stored name.
         body.innerHTML = items.map(l => `
             <tr>
-                <td>${l.created_at || l.timestamp ? new Date(l.created_at || l.timestamp).toLocaleString() : '--'}</td>
-                <td>${escapeHtml(l.actor_name || l.user_name || l.user_id || 'System')}</td>
+                <td>${formatLogTime(l.created_at || l.timestamp)}</td>
+                <td>${escapeHtml(l.user_name || l.actor_name || l.user_id || 'System')}</td>
                 <td><span class="badge primary">${escapeHtml(l.action)}</span></td>
                 <td>${escapeHtml(l.summary || l.details || '--')}</td>
             </tr>
@@ -66,49 +72,105 @@ async function loadAnalytics() {
 }
 
 function renderAnalyticsCharts(data) {
-    if (!data || !window.Chart) return;
+    if (!data) return;
+
+    const userCtx = document.getElementById('userChart');
+    const deptCtx = document.getElementById('deptChart');
+
+    if (!window.Chart) {
+        if (userCtx) showChartMessage(userCtx, 'CHART UNAVAILABLE');
+        if (deptCtx) showChartMessage(deptCtx, 'CHART UNAVAILABLE');
+        return;
+    }
 
     const isLight = document.body.classList.contains('light-theme');
     const tickColor = isLight ? '#1d1d20' : '#f6f3ee';
     const gridColor = isLight ? 'rgba(29, 29, 32, 0.12)' : 'rgba(255, 255, 255, 0.12)';
 
-    const userCtx = document.getElementById('userChart');
-    if (userCtx && window.Chart) {
-        const existingUser = typeof Chart.getChart === 'function' ? Chart.getChart(userCtx) : null;
-        if (existingUser) existingUser.destroy();
-        new Chart(userCtx, {
-            type: 'pie',
-            data: {
-                labels: ['Students', 'Teachers', 'Admins'],
-                datasets: [{ data: [data.totalStudents, data.totalTeachers, data.totalAdmins || 0], backgroundColor: ['#6366f1','#22c55e','#f59e0b'], borderWidth: 0 }]
-            },
-            options: {
-                plugins: {
-                    legend: { position: 'bottom', labels: { color: tickColor } }
+    if (userCtx) {
+        const students = data.totalStudents || 0;
+        const teachers = data.totalTeachers || 0;
+        const admins = data.totalAdmins || 0;
+        userCtx.setAttribute('aria-label', `User distribution: ${students} students, ${teachers} teachers, ${admins} admins`);
+        destroyChart(userCtx);
+        if (students === 0 && teachers === 0 && admins === 0) {
+            showChartMessage(userCtx, 'No user data yet');
+        } else {
+            clearChartMessage(userCtx);
+            new Chart(userCtx, {
+                type: 'pie',
+                data: {
+                    labels: ['Students', 'Teachers', 'Admins'],
+                    datasets: [{ data: [students, teachers, admins], backgroundColor: ['#6366f1','#22c55e','#f59e0b'], borderWidth: 0 }]
+                },
+                options: {
+                    plugins: {
+                        legend: { position: 'bottom', labels: { color: tickColor } }
+                    }
                 }
-            }
-        });
+            });
+        }
     }
 
-    const deptCtx = document.getElementById('deptChart');
-    if (deptCtx && window.Chart) {
-        const existingDept = typeof Chart.getChart === 'function' ? Chart.getChart(deptCtx) : null;
-        if (existingDept) existingDept.destroy();
-        new Chart(deptCtx, {
-            type: 'bar',
-            data: {
-                labels: (data.departments||[]).map(d=>d.name),
-                datasets: [{ label: 'Students', data: (data.departments||[]).map(d=>d.total ?? d.count ?? 0), backgroundColor: '#d71921' }]
-            },
-            options: {
-                plugins: { legend: { display: false } },
-                scales: {
-                    x: { ticks: { color: tickColor }, grid: { display: false } },
-                    y: { beginAtZero: true, ticks: { color: tickColor, precision: 0 }, grid: { color: gridColor } }
+    if (deptCtx) {
+        const departments = data.departments || [];
+        // /admin/stats counts every user per department (all roles), so the
+        // series is "Users", not students only.
+        deptCtx.setAttribute('aria-label', departments.length
+            ? `Users by department: ${departments.map(d => `${d.name} ${d.total ?? d.count ?? 0}`).join(', ')}`
+            : 'Users by department: no department data');
+        destroyChart(deptCtx);
+        if (!departments.length) {
+            showChartMessage(deptCtx, 'No department data yet');
+        } else {
+            clearChartMessage(deptCtx);
+            new Chart(deptCtx, {
+                type: 'bar',
+                data: {
+                    labels: departments.map(d=>d.name),
+                    datasets: [{ label: 'Users', data: departments.map(d=>d.total ?? d.count ?? 0), backgroundColor: '#d71921' }]
+                },
+                options: {
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        x: { ticks: { color: tickColor }, grid: { display: false } },
+                        y: { beginAtZero: true, ticks: { color: tickColor, precision: 0 }, grid: { color: gridColor } }
+                    }
                 }
-            }
-        });
+            });
+        }
     }
+}
+
+function destroyChart(canvas) {
+    if (typeof Chart === 'undefined' || typeof Chart.getChart !== 'function') return;
+    const existing = Chart.getChart(canvas);
+    if (existing) existing.destroy();
+}
+
+// Hide the canvas and show a message in its wrapper (the admin.js pattern).
+// The canvas element itself is kept, unlike the old outerHTML replacement.
+function showChartMessage(canvas, text) {
+    const wrapper = canvas.parentElement;
+    if (!wrapper) return;
+    canvas.style.display = 'none';
+    const existingMsg = wrapper.querySelector('.chart-empty-state');
+    if (existingMsg) { existingMsg.textContent = text; return; }
+    const msg = document.createElement('div');
+    msg.className = 'chart-empty-state';
+    msg.style.cssText = 'display:flex;align-items:center;justify-content:center;height:100%;min-height:200px;text-align:center;padding:2rem;color:var(--text-secondary);font-size:0.85rem;';
+    msg.textContent = text;
+    wrapper.appendChild(msg);
+}
+
+function clearChartMessage(canvas) {
+    canvas.parentElement?.querySelector('.chart-empty-state')?.remove();
+    canvas.style.display = '';
+}
+
+function formatLogTime(value) {
+    const date = value ? new Date(value) : null;
+    return date && !Number.isNaN(date.getTime()) ? escapeHtml(date.toLocaleString()) : '--';
 }
 
 function renderStatsError(error) {
@@ -120,9 +182,9 @@ function renderStatsError(error) {
     if (avg) avg.textContent = '--';
 
     const userCtx = document.getElementById('userChart');
-    if (userCtx) userCtx.outerHTML = `<p style="text-align:center; padding: 2rem; font-family: 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: 0.08em; color: var(--text-secondary);">STATS UNAVAILABLE — ${escapeHtml(error.message || 'request failed')}</p>`;
+    if (userCtx) { destroyChart(userCtx); showChartMessage(userCtx, `STATS UNAVAILABLE — ${error.message || 'request failed'}`); }
     const deptCtx = document.getElementById('deptChart');
-    if (deptCtx) deptCtx.outerHTML = `<p style="text-align:center; padding: 2rem; font-family: 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: 0.08em; color: var(--text-secondary);">DEPARTMENT DATA UNAVAILABLE</p>`;
+    if (deptCtx) { destroyChart(deptCtx); showChartMessage(deptCtx, 'DEPARTMENT DATA UNAVAILABLE'); }
 }
 
 function escapeHtml(value) { // ponytail: tiny local escaper

@@ -84,30 +84,6 @@
             </div>
         </section>
 
-        <!-- Quick Stats -->
-        <section class="quick-stats stagger-animation">
-            <div class="stat-box success scroll-reveal">
-                <div class="stat-number" id="todayPresent">--</div>
-                <div class="stat-text">Present Today</div>
-                <div class="stat-subtext">Students attended</div>
-            </div>
-            <div class="stat-box warning scroll-reveal">
-                <div class="stat-number" id="todayAbsent">--</div>
-                <div class="stat-text">Absent Today</div>
-                <div class="stat-subtext">Students missed</div>
-            </div>
-            <div class="stat-box info scroll-reveal">
-                <div class="stat-number" id="avgAttendance">--%</div>
-                <div class="stat-text">Average</div>
-                <div class="stat-subtext">Overall attendance</div>
-            </div>
-            <div class="stat-box scroll-reveal">
-                <div class="stat-number" id="classesToday">--</div>
-                <div class="stat-text">Classes Today</div>
-                <div class="stat-subtext">Total sessions</div>
-            </div>
-        </section>
-
         <!-- Class Selection Form -->
         <section class="dashboard-section glass-card scroll-reveal">
             <div class="section-header-formal">
@@ -163,8 +139,7 @@
                         <label for="subject" class="filter-label">
                             Subject
                         </label>
-                        <input type="text" id="subject" name="subject" class="filter-input" list="subjectOptions" placeholder="e.g., Data Structures" required>
-                        <datalist id="subjectOptions"></datalist>
+                        <input type="text" id="subject" name="subject" class="filter-input" maxlength="120" placeholder="e.g., Data Structures" required>
                     </div>
                     
                     <div class="filter-group">
@@ -176,7 +151,7 @@
                 </div>
                 
                 <div class="form-actions">
-                    <button type="button" class="btn btn-primary" onclick="loadStudentsForAttendance()">
+                    <button type="button" class="btn btn-primary" id="loadStudentsBtn" onclick="loadStudentsForAttendance()">
                         Load Students
                     </button>
                     <button type="button" class="btn btn-secondary" onclick="markAllPresent()">
@@ -196,7 +171,7 @@
                     Student List
                     <span id="studentCount" class="result-count"></span>
                 </h2>
-                <div class="attendance-summary">
+                <div class="attendance-summary" aria-live="polite">
                     <span class="summary-item success">
                         <span class="summary-icon">✓</span>
                         Present: <strong id="presentCount">0</strong>
@@ -208,17 +183,15 @@
                 </div>
             </div>
             
-                <div id="demoNotice" class="demo-warning" style="display:none;"></div>
-
                 <div class="table-responsive">
                 <table class="data-table modern-table">
                     <thead>
                         <tr>
-                            <th>Roll No</th>
-                            <th>Reg No</th>
-                            <th>Name</th>
-                            <th>Present</th>
-                            <th>Absent</th>
+                            <th scope="col">#</th>
+                            <th scope="col">Reg No</th>
+                            <th scope="col">Name</th>
+                            <th scope="col">Present</th>
+                            <th scope="col">Absent</th>
                         </tr>
                     </thead>
                     <tbody id="studentsTableBody">
@@ -228,6 +201,12 @@
             </div>
             
             <div class="form-actions" style="margin-top: 2rem;">
+                <button type="button" class="btn btn-secondary" onclick="markAllPresent()">
+                    <span>✓</span> Mark All Present
+                </button>
+                <button type="button" class="btn btn-secondary" onclick="markAllAbsent()">
+                    <span>✕</span> Mark All Absent
+                </button>
                 <button type="button" class="btn btn-success btn-lg" onclick="submitAttendance()">
                     <span>✓</span> Submit Attendance
                 </button>
@@ -245,14 +224,14 @@
                 </h2>
             </div>
             
-            <div class="recent-records" id="recentRecords">
-                <div class="loading-text">Loading recent records…</div>
+            <div class="recent-records" id="recentRecords" aria-live="polite">
+                <div class="loading-text">No attendance submitted in this session yet. Submissions you make here will appear below.</div>
             </div>
         </section>
     </main>
 
     <!-- Theme Toggle -->
-    <button class="theme-toggle" id="themeToggle" title="Toggle theme">
+    <button class="theme-toggle" id="themeToggle" title="Toggle theme" aria-label="Toggle theme">
             <span class="theme-icon" aria-hidden="true"></span>
         </button>
 
@@ -318,7 +297,8 @@
 
         .filter-input:focus,
         .filter-select:focus {
-            outline: none;
+            outline: 1px solid var(--r-accent);
+            outline-offset: 2px;
             border-color: var(--r-accent);
             box-shadow: none;
         }
@@ -423,8 +403,8 @@
         .modern-table td input[type="radio"] {
             appearance: none;
             -webkit-appearance: none;
-            width: 22px;
-            height: 22px;
+            width: 24px;
+            height: 24px;
             margin: 0;
             vertical-align: middle;
             cursor: pointer;
@@ -451,16 +431,6 @@
         .modern-table td:nth-child(5) input[type="radio"]:checked {
             background: var(--r-accent);
             border-color: var(--r-accent);
-        }
-
-        .demo-warning {
-            margin: 0 var(--space-lg) var(--space-md);
-            padding: var(--space-sm) var(--space-md);
-            background: var(--r-accent-wash);
-            border: 1px solid color-mix(in oklab, var(--color-accent) 40%, transparent);
-            border-radius: var(--r-radius);
-            color: var(--r-text-2);
-            font-size: 0.82rem;
         }
 
         .loading-text {
@@ -616,18 +586,7 @@
             }
         }
 
-        /* Stat grid: 4 -> 2 -> 1 */
-        @media (max-width: 1024px) {
-            body:not(.nothing-home) .dashboard-main .quick-stats {
-                grid-template-columns: repeat(2, minmax(0, 1fr));
-            }
-        }
-
         @media (max-width: 560px) {
-            body:not(.nothing-home) .dashboard-main .quick-stats {
-                grid-template-columns: 1fr;
-            }
-
             .page-hero {
                 padding: 1.25rem;
                 margin-bottom: 1.25rem;
@@ -639,10 +598,6 @@
 
             .recent-records {
                 padding: 0 var(--space-md) 1.25rem;
-            }
-
-            .demo-warning {
-                margin: 0 var(--space-md) var(--space-md);
             }
 
             .section-header-formal {

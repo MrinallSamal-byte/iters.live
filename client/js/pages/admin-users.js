@@ -12,6 +12,48 @@ const USERS_PAGE_SIZE = 25;
 let allUsers = [];
 let usersLoadFailed = false;
 let usersCurrentPage = 1;
+// Concurrent loadUsers() calls (initial load + a filter change, say) used to
+// each fire their own GET and race to overwrite the table / error state.
+// One shared in-flight fetch, plus a generation counter so invalidating the
+// cache (after create / on retry) stops a stale fetch from repopulating it.
+let usersFetchPromise = null;
+let usersFetchGeneration = 0;
+// Distinguishes "never loaded" from "loaded, zero users": without it an
+// empty directory refetched on every filter/pagination interaction (and
+// could flip from the empty state to the error state on a later failure).
+let usersLoaded = false;
+const usersToggleInFlight = new Set();
+
+function invalidateUsersCache() {
+    allUsers = [];
+    usersLoaded = false;
+    usersLoadFailed = false;
+    usersFetchGeneration += 1;
+    usersFetchPromise = null;
+}
+
+async function fetchAllUsersOnce() {
+    if (usersFetchPromise) return usersFetchPromise;
+    const generation = usersFetchGeneration;
+    let promise;
+    promise = (async () => {
+        const res = await APP.API.get('/admin/users?limit=5000');
+        if (generation === usersFetchGeneration) {
+            allUsers = (Array.isArray(res?.data) ? res.data : []).filter((u) => u && typeof u === 'object');
+            usersLoaded = true;
+            usersLoadFailed = false;
+        }
+    })().finally(() => {
+        if (usersFetchPromise === promise) usersFetchPromise = null;
+    });
+    usersFetchPromise = promise;
+    return usersFetchPromise;
+}
+
+function onUsersFilterChange() {
+    usersCurrentPage = 1;
+    loadUsers();
+}
 
 document.addEventListener('DOMContentLoaded', () => {
     const search = document.getElementById('searchUsers');
@@ -43,9 +85,8 @@ async function submitAddUser(event) {
         form.reset();
         closeAddUserModal();
         // Reload the list so the new user shows up.
-        allUsers = [];
-        usersLoadFailed = false;
         usersCurrentPage = 1;
+        invalidateUsersCache();
         await loadUsers();
     } catch (err) {
         notify(err?.message || 'Could not create the user', 'error');
@@ -59,7 +100,8 @@ function getFilteredUsers() {
     const dept = document.getElementById('filterDept')?.value || '';
     const status = document.getElementById('filterStatus')?.value || '';
     const search = (document.getElementById('searchUsers')?.value || '').toLowerCase();
-    return allUsers.filter(u => {
+    return (Array.isArray(allUsers) ? allUsers : []).filter(u => {
+        if (!u || typeof u !== 'object') return false;
         if (role && u.role !== role) return false;
         if (dept && u.department !== dept) return false;
         // The Status filter was shown but never read.
@@ -83,17 +125,21 @@ async function loadUsers() {
         return;
     }
 
-    if (!allUsers.length) {
+    if (!allUsers.length && !usersLoaded) {
         tbody.innerHTML = '<tr><td colspan="7" class="loading-text">Loading users...</td></tr>';
+        const generation = usersFetchGeneration;
         try {
-            const res = await APP.API.get('/admin/users?limit=5000');
-            allUsers = res?.data || [];
+            await fetchAllUsersOnce();
         } catch (err) {
+            if (generation !== usersFetchGeneration) return;
             console.error('Error loading users:', err);
             usersLoadFailed = true;
             renderUsersError(tbody, err);
             return;
         }
+        // Superseded while awaiting (cache invalidated by a create/retry):
+        // the newer loadUsers() call owns this render.
+        if (generation !== usersFetchGeneration) return;
     }
 
     const items = getFilteredUsers();
@@ -120,14 +166,20 @@ async function loadUsers() {
             <td>${APP.sanitize(u.email || '--')}</td>
             <td><span class="badge ${u.is_active ? 'success' : 'danger'}">${u.is_active ? 'Active' : 'Inactive'}</span></td>
             <td class="action-btns">
-                <button class="btn btn-primary btn-sm" onclick="editUser('${jsId(u.id)}', this)">Edit</button>
-                <button class="btn btn-${u.is_active ? 'warning' : 'success'} btn-sm" onclick="toggleUserActive('${jsId(u.id)}', this)">${u.is_active ? 'Deactivate' : 'Activate'}</button>
+                <button class="btn btn-primary btn-sm" aria-label="Edit user ${escapeAttr(u.name || u.registration_number || u.id)}" onclick="editUser('${jsId(u.id)}', this)">Edit</button>
+                <button class="btn btn-${u.is_active ? 'warning' : 'success'} btn-sm" aria-label="${u.is_active ? 'Deactivate' : 'Activate'} user ${escapeAttr(u.name || u.registration_number || u.id)}" onclick="toggleUserActive('${jsId(u.id)}', this)">${u.is_active ? 'Deactivate' : 'Activate'}</button>
             </td>
         </tr>
     `}).join('');
 }
 
 function renderUsersError(tbody, err) {
+    // Drop the previous count/pagination so a failed reload never sits
+    // next to numbers from an earlier successful load.
+    const count = document.getElementById('userCount');
+    if (count) count.textContent = '';
+    const pagination = document.getElementById('usersPagination');
+    if (pagination) pagination.innerHTML = '';
     tbody.innerHTML = `
         <tr><td colspan="7" class="loading-text">
             Failed to load users${err?.message ? `: ${escapeHtml(err.message)}` : ''}
@@ -137,8 +189,7 @@ function renderUsersError(tbody, err) {
 
 function retryUsersLoad() {
     const tbody = document.getElementById('usersTableBody');
-    usersLoadFailed = false;
-    allUsers = [];
+    invalidateUsersCache();
     if (tbody) tbody.innerHTML = '<tr><td colspan="7" class="loading-text">Loading users...</td></tr>';
     loadUsers();
 }
@@ -179,14 +230,14 @@ window.editUser = function(id, btn) {
     const roles = ['student', 'teacher', 'admin'];
     tr.innerHTML = `
         <td>${APP.sanitize(user.registration_number || '-')}</td>
-        <td><input type="text" class="form-input" value="${escapeAttr(user.name)}" data-field="name"></td>
+        <td><input type="text" class="form-input" aria-label="Name" value="${escapeAttr(user.name)}" data-field="name"></td>
         <td>
-            <select class="form-select" data-field="role">
+            <select class="form-select" aria-label="Role" data-field="role">
                 ${roles.map(r => `<option value="${r}" ${user.role === r ? 'selected' : ''}>${r}</option>`).join('')}
             </select>
         </td>
-        <td><input type="text" class="form-input" value="${escapeAttr(user.department || '')}" data-field="department"></td>
-        <td><input type="email" class="form-input" value="${escapeAttr(user.email || '')}" data-field="email"></td>
+        <td><input type="text" class="form-input" aria-label="Department" maxlength="100" value="${escapeAttr(user.department || '')}" data-field="department"></td>
+        <td><input type="email" class="form-input" aria-label="Email" value="${escapeAttr(user.email || '')}" data-field="email"></td>
         <td><span class="badge ${user.is_active ? 'success' : 'danger'}">${user.is_active ? 'Active' : 'Inactive'}</span></td>
         <td class="action-btns">
             <button class="btn btn-success btn-sm" onclick="saveUserEdit('${jsId(id)}', this)">Save</button>
@@ -196,7 +247,8 @@ window.editUser = function(id, btn) {
 };
 
 window.saveUserEdit = async function(id, btn) {
-    const tr = btn.closest('tr');
+    const tr = btn?.closest?.('tr');
+    if (!tr) return;
     const getVal = (field) => tr.querySelector(`[data-field="${field}"]`)?.value.trim() || '';
     const payload = {
         name: getVal('name'),
@@ -208,45 +260,45 @@ window.saveUserEdit = async function(id, btn) {
         notify('Name and email are required', 'warning');
         return;
     }
-    btn.disabled = true;
+    // Disable Save AND Cancel while in flight: cancelling mid-save used to
+    // re-render the row underneath the pending request.
+    tr.querySelectorAll('button').forEach(b => { b.disabled = true; });
     try {
-        await apiPatchUser(id, payload);
+        const updated = await apiPatchUser(id, payload);
         const user = allUsers.find(u => String(u.id) === String(id));
-        if (user) Object.assign(user, payload);
+        // Prefer the server's normalized record (trimmed name, lower-cased
+        // email, empty department stored as null) over the raw payload.
+        if (user) Object.assign(user, updated?.data && typeof updated.data === 'object' ? updated.data : payload);
         notify('User updated', 'success');
         usersCurrentPage = Math.max(1, usersCurrentPage);
         loadUsers();
     } catch (err) {
         console.error('User update failed:', err);
-        notify(`Update failed: ${err.message || 'no server endpoint for editing users'}`, 'error');
-        btn.disabled = false;
+        notify(`Update failed: ${err?.message || 'no server endpoint for editing users'}`, 'error');
+        tr.querySelectorAll('button').forEach(b => { b.disabled = false; });
     }
 };
 
 async function apiPatchUser(id, payload) {
-    const token = APP.Storage.get('accessToken');
-    const response = await fetch(`/api/admin/users/${encodeURIComponent(id)}`, {
+    // APP.API has no .patch(), but .request() covers it — and brings the
+    // shared token handling, 401 session-expiry redirect and error parsing
+    // that the hand-rolled fetch here lacked.
+    return APP.API.request(`/admin/users/${encodeURIComponent(id)}`, {
         method: 'PATCH',
-        headers: {
-            'Content-Type': 'application/json',
-            ...(token ? { Authorization: `Bearer ${token}` } : {})
-        },
         body: JSON.stringify(payload)
     });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.message || `Request failed (${response.status})`);
-    return data;
 }
 
 window.cancelUserEdit = function(btn) {
-    btn.disabled = true;
+    if (btn) btn.disabled = true;
     loadUsers();
 };
 
 window.toggleUserActive = async function(id, btn) {
     const user = allUsers.find(u => String(u.id) === String(id));
-    const tr = btn.closest('tr');
-    if (!user) return;
+    const tr = btn?.closest?.('tr');
+    if (!user || usersToggleInFlight.has(String(id))) return;
+    usersToggleInFlight.add(String(id));
     const rollbackState = user.is_active;
     user.is_active = !rollbackState;
     if (tr) {
@@ -254,13 +306,17 @@ window.toggleUserActive = async function(id, btn) {
         tr.querySelectorAll('button').forEach(b => b.disabled = true);
     }
     try {
-        await APP.API.put(`/admin/users/${encodeURIComponent(id)}/toggle-active`);
+        // Toggle flips server-side, so a stale local copy would flip the
+        // wrong way; trust the isActive the server reports back.
+        const res = await APP.API.put(`/admin/users/${encodeURIComponent(id)}/toggle-active`, {});
+        if (typeof res?.isActive === 'boolean') user.is_active = res.isActive;
         notify(`User ${user.is_active ? 'activated' : 'deactivated'}`, 'success');
     } catch (err) {
         console.error('Toggle active failed:', err);
         user.is_active = rollbackState;
-        notify(`Status change failed: ${err.message || 'request failed'}`, 'error');
+        notify(`Status change failed: ${err?.message || 'request failed'}`, 'error');
     } finally {
+        usersToggleInFlight.delete(String(id));
         loadUsers();
     }
 };
@@ -292,6 +348,7 @@ function showAddUserModal() {
     const modal = document.getElementById('addUserModal');
     if (modal) {
         modal.style.display = 'flex';
+        modal.querySelector('input, select')?.focus();
     }
 }
 

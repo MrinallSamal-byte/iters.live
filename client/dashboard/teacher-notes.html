@@ -222,11 +222,11 @@
                         Upload File
                     </label>
                     <div class="file-upload-area">
-                        <input type="file" id="file" name="file" class="file-input" required>
+                        <input type="file" id="file" name="file" class="file-input" required accept=".pdf,.doc,.docx,.ppt,.pptx,.jpg,.jpeg,.png,.txt,.zip" aria-describedby="fileHint">
                         <div class="file-upload-text">
                             <span class="upload-icon">+</span>
                             <p>Click to upload or drag and drop</p>
-                            <small>PDF, DOC, DOCX, PPT, PPTX, ZIP (Max 50MB)</small>
+                            <small id="fileHint">PDF, DOC, DOCX, PPT, PPTX, JPG, PNG, TXT or ZIP (Max 10MB)</small>
                         </div>
                     </div>
                     <div id="filePreview" class="file-preview"></div>
@@ -250,19 +250,19 @@
                     My Uploads
                 </h2>
                 <div class="filter-tabs">
-                    <button class="tab-btn active" data-filter="all">All</button>
-                    <button class="tab-btn" data-filter="approved">Approved</button>
-                    <button class="tab-btn" data-filter="pending">Pending</button>
-                    <button class="tab-btn" data-filter="rejected">Rejected</button>
+                    <button type="button" class="tab-btn active" data-filter="all" aria-pressed="true">All</button>
+                    <button type="button" class="tab-btn" data-filter="approved" aria-pressed="false">Approved</button>
+                    <button type="button" class="tab-btn" data-filter="pending" aria-pressed="false">Pending</button>
+                    <button type="button" class="tab-btn" data-filter="rejected" aria-pressed="false">Rejected</button>
                 </div>
             </div>
 
             <div class="search-filter-bar">
                 <div class="search-box">
                     <span class="search-icon" aria-hidden="true">#</span>
-                    <input type="text" id="searchInput" placeholder="Search by title, subject, or tags..." class="search-input">
+                    <input type="text" id="searchInput" placeholder="Search by title, subject, or tags..." class="search-input" aria-label="Search uploads">
                 </div>
-                <select id="categoryFilter" class="filter-select-small">
+                <select id="categoryFilter" class="filter-select-small" aria-label="Filter by category">
                     <option value="">All Categories</option>
                     <option value="lecture">Lecture Notes</option>
                     <option value="tutorial">Tutorial</option>
@@ -271,8 +271,9 @@
                     <option value="presentation">Presentation</option>
                     <option value="book">Book</option>
                     <option value="video">Video</option>
+                    <option value="other">Other</option>
                 </select>
-                <select id="departmentFilter" class="filter-select-small">
+                <select id="departmentFilter" class="filter-select-small" aria-label="Filter by department">
                     <option value="">All Departments</option>
                     <option value="CSE">Cse</option>
                     <option value="ECE">Ece</option>
@@ -320,16 +321,16 @@
     </main>
 
     <!-- Theme Toggle -->
-    <button class="theme-toggle" id="themeToggle" title="Toggle theme">
+    <button type="button" class="theme-toggle" id="themeToggle" title="Toggle theme" aria-label="Toggle theme">
             <span class="theme-icon" aria-hidden="true"></span>
         </button>
 
     <!-- View Details Modal -->
-    <div id="detailsModal" class="modal" style="display:none;">
+    <div id="detailsModal" class="modal" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
         <div class="modal-content glass-card">
             <div class="modal-header">
                 <h3 id="modalTitle">Material Details</h3>
-                <button class="modal-close" onclick="closeDetailsModal()">&times;</button>
+                <button type="button" class="modal-close" onclick="closeDetailsModal()" aria-label="Close details">&times;</button>
             </div>
             <div class="modal-body" id="modalBody">
                 <!-- Dynamic content -->
@@ -505,7 +506,8 @@
             transition: border-color 140ms ease, background 140ms ease;
         }
 
-        .file-upload-area:hover {
+        .file-upload-area:hover,
+        .file-upload-area:focus-within {
             border-color: var(--np-red);
             background: var(--np-red-wash);
         }
@@ -729,7 +731,7 @@
         }
 
         body.light-theme .modern-table tbody tr:hover {
-            background: color-mix(in oklab, var(--color-paper) 8%, transparent);
+            background: color-mix(in oklab, var(--color-ink) 8%, transparent);
         }
 
         /* Status pills - squared mono (Nothing maps states to monochrome + red) */
@@ -1013,6 +1015,11 @@
             .btn,
             .btn-lg,
             .tab-btn {
+                min-height: 44px;
+            }
+
+            .btn-icon {
+                min-width: 44px;
                 min-height: 44px;
             }
 

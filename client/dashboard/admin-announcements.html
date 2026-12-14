@@ -190,10 +190,10 @@
           <span id="annCount" class="result-count"></span>
         </h2>
         <div class="view-toggle">
-          <button class="view-btn active" data-view="grid" title="Grid View">
-            <span>⊞</span>
+          <button class="view-btn active" data-view="grid" title="Grid View" aria-label="Grid view" aria-pressed="true">
+            <span aria-hidden="true">⊞</span>
           </button>
-          <button class="view-btn" data-view="list" title="List View">
+          <button class="view-btn" data-view="list" title="List View" aria-label="List view" aria-pressed="false">
             <span aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h16"/></svg></span>
           </button>
         </div>
@@ -211,19 +211,19 @@
   </main>
 
   <!-- Create/Edit Announcement Modal -->
-  <div id="announcementModal" class="modal" style="display: none;">
+  <div id="announcementModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitleText">
     <div class="modal-overlay" onclick="closeAnnouncementModal()"></div>
     <div class="modal-content glass-card">
       <div class="modal-header">
         <h3 class="modal-title">
           <span id="modalTitleText">Create New Announcement</span>
         </h3>
-        <button class="modal-close" onclick="closeAnnouncementModal()">&times;</button>
+        <button type="button" class="modal-close" aria-label="Close announcement dialog" onclick="closeAnnouncementModal()">&times;</button>
       </div>
       
       <form id="announcementForm" class="modal-body">
         <div class="form-group">
-          <label class="form-label">
+          <label class="form-label" for="annTitle">
             Title
             <span class="required">*</span>
           </label>
@@ -231,7 +231,7 @@
         </div>
 
         <div class="form-group">
-          <label class="form-label">
+          <label class="form-label" for="annContent">
             Content
             <span class="required">*</span>
           </label>
@@ -241,7 +241,7 @@
 
         <div class="form-row">
           <div class="form-group">
-            <label class="form-label">
+            <label class="form-label" for="annPriority">
               Priority
               <span class="required">*</span>
             </label>
@@ -253,7 +253,7 @@
           </div>
 
           <div class="form-group">
-            <label class="form-label">
+            <label class="form-label" for="annAudience">
               Target Audience
               <span class="required">*</span>
             </label>
@@ -268,7 +268,7 @@
 
         <div class="form-row" id="departmentRow" style="display: none;">
           <div class="form-group">
-            <label class="form-label">
+            <label class="form-label" for="annDepartment">
               Department
             </label>
             <select id="annDepartment" name="department" class="form-select">
@@ -285,7 +285,7 @@
 
         <div class="form-row">
           <div class="form-group">
-            <label class="form-label">
+            <label class="form-label" for="annStartDate">
               Start Date
             </label>
             <input type="date" id="annStartDate" name="start_date" class="form-input">
@@ -293,7 +293,7 @@
           </div>
 
           <div class="form-group">
-            <label class="form-label">
+            <label class="form-label" for="annEndDate">
               End Date
             </label>
             <input type="date" id="annEndDate" name="end_date" class="form-input">
@@ -302,7 +302,7 @@
         </div>
 
         <div class="form-group">
-          <label class="form-checkbox">
+          <label class="form-checkbox" for="annPinned">
             <input type="checkbox" id="annPinned" name="pinned">
             <span>Pin this announcement to the top</span>
           </label>
@@ -323,7 +323,7 @@
   </div>
 
   <!-- Theme Toggle -->
-  <button class="theme-toggle" id="themeToggle" title="Toggle theme">
+  <button class="theme-toggle" id="themeToggle" title="Toggle theme" aria-label="Toggle dark and light theme">
             <span class="theme-icon" aria-hidden="true"></span>
         </button>
 
@@ -440,6 +440,8 @@
       border: none;
       border-radius: 0;
       color: var(--r-text-3, var(--color-ink-2));
+      min-width: 40px;
+      min-height: 40px;
       padding: 0.45rem 0.85rem;
       cursor: pointer;
       font-size: 1rem;
@@ -455,6 +457,17 @@
     .view-btn.active {
       background: var(--r-accent-wash, color-mix(in oklab, var(--color-accent) 10%, transparent));
       color: var(--color-accent-text);
+    }
+
+    /* announcements grid: base template (responsive blocks below override it) */
+    .announcements-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
+      gap: var(--space-md);
+    }
+
+    .announcements-grid.list-view {
+      flex-direction: column;
     }
 
     /* announcement cards - sharp hairline panels */
@@ -651,6 +664,15 @@
       outline: none;
       border-color: var(--r-accent, var(--color-accent));
       box-shadow: none;
+    }
+
+    .filter-input:focus-visible,
+    .filter-select:focus-visible,
+    .form-input:focus-visible,
+    .form-select:focus-visible,
+    .form-textarea:focus-visible {
+      outline: 2px solid var(--color-focus, var(--color-accent-text));
+      outline-offset: 2px;
     }
 
     .form-hint {

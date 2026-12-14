@@ -166,12 +166,12 @@
                         <button type="button" class="template-item" onclick="loadTemplate('basic')">
                             <span class="template-icon">01</span>
                             <div class="template-name">Basic 4-Level</div>
-                            <small>4 criteria, 4 levels</small>
+                            <small>3 criteria, 4 levels</small>
                         </button>
                         <button type="button" class="template-item" onclick="loadTemplate('detailed')">
                             <span class="template-icon">02</span>
                             <div class="template-name">Detailed</div>
-                            <small>6 criteria, 5 levels</small>
+                            <small>5 criteria, 5 levels</small>
                         </button>
                         <button type="button" class="template-item" onclick="loadTemplate('presentation')">
                             <span class="template-icon">03</span>
@@ -194,7 +194,7 @@
                 <h2 class="section-title-formal">
                     Rubric Builder
                 </h2>
-                <button class="btn btn-secondary btn-sm" onclick="addCriterion()">
+                <button type="button" class="btn btn-secondary btn-sm" onclick="addCriterion()">
                     + Add Criterion
                 </button>
             </div>
@@ -202,23 +202,23 @@
             <div class="rubric-builder">
                 <!-- Performance Levels Configuration -->
                 <div class="levels-config">
-                    <h4>Performance Levels</h4>
+                    <h3>Performance Levels</h3>
                     <div class="levels-row">
                         <div class="level-input-group">
-                            <input type="text" class="level-name-input" placeholder="Level 1 (e.g., Excellent)" value="Excellent">
-                            <input type="number" class="level-weight-input" placeholder="%" value="100">
+                            <input type="text" class="level-name-input" placeholder="Level 1 (e.g., Excellent)" value="Excellent" aria-label="Level 1 name">
+                            <input type="number" class="level-weight-input" placeholder="%" value="100" min="0" max="100" aria-label="Level 1 weight percent">
                         </div>
                         <div class="level-input-group">
-                            <input type="text" class="level-name-input" placeholder="Level 2 (e.g., Good)" value="Good">
-                            <input type="number" class="level-weight-input" placeholder="%" value="75">
+                            <input type="text" class="level-name-input" placeholder="Level 2 (e.g., Good)" value="Good" aria-label="Level 2 name">
+                            <input type="number" class="level-weight-input" placeholder="%" value="75" min="0" max="100" aria-label="Level 2 weight percent">
                         </div>
                         <div class="level-input-group">
-                            <input type="text" class="level-name-input" placeholder="Level 3 (e.g., Satisfactory)" value="Satisfactory">
-                            <input type="number" class="level-weight-input" placeholder="%" value="50">
+                            <input type="text" class="level-name-input" placeholder="Level 3 (e.g., Satisfactory)" value="Satisfactory" aria-label="Level 3 name">
+                            <input type="number" class="level-weight-input" placeholder="%" value="50" min="0" max="100" aria-label="Level 3 weight percent">
                         </div>
                         <div class="level-input-group">
-                            <input type="text" class="level-name-input" placeholder="Level 4 (e.g., Needs Improvement)" value="Needs Improvement">
-                            <input type="number" class="level-weight-input" placeholder="%" value="25">
+                            <input type="text" class="level-name-input" placeholder="Level 4 (e.g., Needs Improvement)" value="Needs Improvement" aria-label="Level 4 name">
+                            <input type="number" class="level-weight-input" placeholder="%" value="25" min="0" max="100" aria-label="Level 4 weight percent">
                         </div>
                     </div>
                     <button type="button" class="btn btn-secondary btn-sm" onclick="addLevel()">
@@ -233,16 +233,16 @@
             </div>
 
             <div class="form-actions">
-                <button class="btn btn-success btn-lg" onclick="saveRubric()">
+                <button type="button" class="btn btn-success btn-lg" id="saveRubricBtn" onclick="saveRubric()">
                     <span>✓</span> Save Rubric
                 </button>
-                <button class="btn btn-secondary" onclick="previewRubric()">
+                <button type="button" class="btn btn-secondary" onclick="previewRubric()">
                     Preview
                 </button>
-                <button class="btn btn-secondary" onclick="exportRubric()">
-                    Export PDF
+                <button type="button" class="btn btn-secondary" onclick="exportRubric()">
+                    Export JSON
                 </button>
-                <button class="btn btn-secondary" onclick="resetRubric()">
+                <button type="button" class="btn btn-secondary" onclick="resetRubric()">
                     <span aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4.5v4h4"/></svg></span> Reset
                 </button>
             </div>
@@ -255,24 +255,25 @@
                     My Rubrics
                 </h2>
                 <div class="filter-tabs">
-                    <button class="tab-btn active" data-filter="all">All</button>
-                    <button class="tab-btn" data-filter="active">Active</button>
-                    <button class="tab-btn" data-filter="archived">Archived</button>
+                    <button type="button" class="tab-btn active" data-filter="all" aria-pressed="true">All</button>
+                    <button type="button" class="tab-btn" data-filter="active" aria-pressed="false">Active</button>
+                    <button type="button" class="tab-btn" data-filter="archived" aria-pressed="false">Archived</button>
                 </div>
             </div>
 
             <div class="search-filter-bar">
                 <div class="search-box">
                     <span class="search-icon" aria-hidden="true">#</span>
-                    <input type="text" id="rubricSearch" placeholder="Search rubrics..." class="search-input">
+                    <input type="text" id="rubricSearch" placeholder="Search rubrics..." class="search-input" aria-label="Search rubrics">
                 </div>
-                <select id="typeFilter" class="filter-select-small">
+                <select id="typeFilter" class="filter-select-small" aria-label="Filter rubrics by assessment type">
                     <option value="">All Types</option>
                     <option value="assignment">Assignment</option>
                     <option value="project">Project</option>
                     <option value="presentation">Presentation</option>
                     <option value="lab">Lab Work</option>
                     <option value="exam">Exam</option>
+                    <option value="participation">Class Participation</option>
                 </select>
             </div>
 
@@ -283,16 +284,16 @@
     </main>
 
     <!-- Theme Toggle -->
-    <button class="theme-toggle" id="themeToggle" title="Toggle theme">
+    <button class="theme-toggle" id="themeToggle" title="Toggle theme" aria-label="Toggle theme">
             <span class="theme-icon" aria-hidden="true"></span>
         </button>
 
     <!-- Rubric Preview Modal -->
-    <div id="rubricModal" class="modal" style="display:none;">
+    <div id="rubricModal" class="modal" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="rubricModalTitle">
         <div class="modal-content glass-card modal-large">
             <div class="modal-header">
-                <h3>Rubric Preview</h3>
-                <button class="modal-close" onclick="closeRubricModal()">&times;</button>
+                <h3 id="rubricModalTitle">Rubric Preview</h3>
+                <button type="button" class="modal-close" onclick="closeRubricModal()" aria-label="Close preview">&times;</button>
             </div>
             <div class="modal-body" id="rubricModalBody">
                 <!-- Dynamic content -->
@@ -549,7 +550,7 @@
             border-radius: 2px;
         }
 
-        .levels-config h4 {
+        .levels-config h3 {
             font-family: var(--font-body);
             font-weight: 700;
             text-transform: none;

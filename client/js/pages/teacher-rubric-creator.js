@@ -14,6 +14,9 @@
     let criteria = [];
     let rubrics = [];
     let rubricFilter = 'all';
+    let rubricsLoaded = false;
+    let savingRubric = false;
+    let lastFocusedEl = null;
 
     const els = {};
 
@@ -47,6 +50,11 @@
         els.typeFilter = document.getElementById('typeFilter');
         els.modal = document.getElementById('rubricModal');
         els.modalBody = document.getElementById('rubricModalBody');
+        els.saveBtn = document.getElementById('saveRubricBtn');
+        els.statTotal = document.getElementById('totalRubrics');
+        els.statActive = document.getElementById('activeRubrics');
+        els.statAvgCriteria = document.getElementById('avgCriteria');
+        els.statTemplates = document.getElementById('templatesUsed');
     }
 
     function bindEvents() {
@@ -55,8 +63,12 @@
 
         document.querySelectorAll('.filter-tabs .tab-btn[data-filter]').forEach(btn => {
             btn.addEventListener('click', () => {
-                document.querySelectorAll('.filter-tabs .tab-btn').forEach(b => b.classList.remove('active'));
+                document.querySelectorAll('.filter-tabs .tab-btn').forEach(b => {
+                    b.classList.remove('active');
+                    b.setAttribute('aria-pressed', 'false');
+                });
                 btn.classList.add('active');
+                btn.setAttribute('aria-pressed', 'true');
                 rubricFilter = btn.dataset.filter || 'all';
                 renderRubricsList();
             });
@@ -142,7 +154,9 @@
     };
 
     window.removeCriterion = function (idx) {
-        criteria.splice(Number(idx), 1);
+        const n = Number(idx);
+        if (!Number.isInteger(n) || n < 0 || n >= criteria.length) return;
+        criteria.splice(n, 1);
         renderCriteria();
     };
 
@@ -151,19 +165,21 @@
 
         if (!criteria.length) {
             els.criteriaContainer.innerHTML = '<div class="loading-text">Click "Add Criterion" to start building your rubric</div>';
+            if (els.totalPoints) els.totalPoints.value = '';
             return;
         }
 
         els.criteriaContainer.innerHTML = criteria.map((c, i) => `
             <div class="card" data-idx="${i}" style="margin-bottom:0.75rem;">
-                <div style="display:flex; gap:0.75rem; align-items:center;">
-                    <input type="text" class="form-input criterion-name" data-idx="${i}" placeholder="Criterion name (e.g., Content Quality)" value="${esc(c.name)}" style="flex:2;">
-                    <input type="number" class="form-input criterion-points" data-idx="${i}" min="1" value="${Number(c.max_points)}" title="Max points" style="flex:0 0 110px;">
-                    <button type="button" class="btn btn-sm btn-danger" onclick="removeCriterion(${i})">Remove</button>
+                <div style="display:flex; gap:0.75rem; align-items:center; flex-wrap:wrap;">
+                    <input type="text" class="form-input criterion-name" data-idx="${i}" placeholder="Criterion name (e.g., Content Quality)" value="${esc(c.name)}" style="flex:2 1 160px;" aria-label="Criterion ${i + 1} name">
+                    <input type="number" class="form-input criterion-points" data-idx="${i}" min="1" value="${Number(c.max_points)}" title="Max points" style="flex:0 1 110px;" aria-label="Criterion ${i + 1} max points">
+                    <button type="button" class="btn btn-sm btn-danger" onclick="removeCriterion(${i})" aria-label="Remove criterion ${i + 1}">Remove</button>
                 </div>
-                <input type="text" class="form-input criterion-desc" data-idx="${i}" placeholder="Description / expectations" value="${esc(c.description)}" style="margin-top:0.5rem;">
+                <input type="text" class="form-input criterion-desc" data-idx="${i}" placeholder="Description / expectations" value="${esc(c.description)}" style="margin-top:0.5rem;" aria-label="Criterion ${i + 1} description">
             </div>
         `).join('');
+        syncTotalPoints();
 
         els.criteriaContainer.querySelectorAll('.criterion-name').forEach(input =>
             input.addEventListener('input', () => { criteria[Number(input.dataset.idx)].name = input.value; }));
@@ -181,10 +197,11 @@
         if (!container) return;
         const div = document.createElement('div');
         div.className = 'level-input-group';
+        const levelNo = document.querySelectorAll('.level-input-group').length + 1;
         div.innerHTML = `
-            <input type="text" class="level-name-input" placeholder="Level name" value="${esc(name)}">
-            <input type="number" class="level-weight-input" placeholder="%" value="${esc(weight)}">
-            <button type="button" class="btn btn-sm btn-secondary remove-level-btn" aria-label="Remove level" title="Remove level">&times;</button>
+            <input type="text" class="level-name-input" placeholder="Level name" value="${esc(name)}" aria-label="Level ${levelNo} name">
+            <input type="number" class="level-weight-input" placeholder="%" value="${esc(weight)}" min="0" max="100" aria-label="Level ${levelNo} weight percent">
+            <button type="button" class="btn btn-sm btn-secondary remove-level-btn" aria-label="Remove level ${levelNo}" title="Remove level">&times;</button>
         `;
         div.querySelector('.remove-level-btn')?.addEventListener('click', () => div.remove());
         container.appendChild(div);
@@ -210,10 +227,26 @@
         if (sum > 0) els.totalPoints.value = sum;
     }
 
+    const DEFAULT_LEVELS = [['Excellent', 100], ['Good', 75], ['Satisfactory', 50], ['Needs Improvement', 25]];
+
+    function resetLevels() {
+        const container = document.querySelector('.levels-row');
+        if (!container) return;
+        container.innerHTML = DEFAULT_LEVELS.map(([name, weight], i) => `
+            <div class="level-input-group">
+                <input type="text" class="level-name-input" placeholder="Level ${i + 1} (e.g., ${esc(name)})" value="${esc(name)}" aria-label="Level ${i + 1} name">
+                <input type="number" class="level-weight-input" placeholder="%" value="${weight}" min="0" max="100" aria-label="Level ${i + 1} weight percent">
+            </div>
+        `).join('');
+    }
+
     window.resetRubric = function () {
         criteria = [];
         renderCriteria();
         els.form?.reset();
+        // Levels live outside #createRubricForm, so form.reset() never restores
+        // or removes them; rebuild the default rows explicitly.
+        resetLevels();
         notify('Rubric builder reset', 'info');
     };
 
@@ -223,6 +256,7 @@
             if (!resp.ok) throw new Error(`Request failed (${resp.status})`);
             const payload = await resp.json();
             rubrics = payload?.rubrics || [];
+            rubricsLoaded = true;
             renderRubricsList();
         } catch (err) {
             console.error('Failed to load rubrics:', err);
@@ -264,15 +298,36 @@
         setArchived(id, archived);
     };
 
+    function updateStats() {
+        if (!rubricsLoaded) return;
+        const archiveSet = getArchiveSet();
+        const active = rubrics.filter(r => !archiveSet.has(String(r.id))).length;
+        const avgCriteria = rubrics.length
+            ? Math.round((rubrics.reduce((sum, r) => sum + (Array.isArray(r.criteria) ? r.criteria.length : 0), 0) / rubrics.length) * 10) / 10
+            : 0;
+        if (els.statTotal) els.statTotal.textContent = String(rubrics.length);
+        if (els.statActive) els.statActive.textContent = String(active);
+        if (els.statAvgCriteria) els.statAvgCriteria.textContent = String(avgCriteria);
+        if (els.statTemplates) els.statTemplates.textContent = '4';
+    }
+
     function renderRubricsList() {
         if (!els.rubricsList) return;
+        updateStats();
 
         const search = (els.rubricSearch?.value || '').toLowerCase();
         const type = els.typeFilter?.value || '';
         const archiveSet = getArchiveSet();
 
         let items = rubrics.filter(r => {
-            if (type && !`${r.name} ${r.description}`.toLowerCase().includes(String(type).toLowerCase())) return false;
+            // Assessment type is packed into description as
+            // "Assessment type: <type>" (see saveRubric); match that token
+            // exactly instead of a substring anywhere in name/description
+            // (which made e.g. "exam" match "Example").
+            if (type) {
+                const rubricType = (String(r.description || '').match(/Assessment type:\s*([a-z]+)/i) || [])[1]?.toLowerCase() || '';
+                if (rubricType !== String(type).toLowerCase()) return false;
+            }
             if (search && !`${r.name} ${r.description}`.toLowerCase().includes(search)) return false;
             return true;
         });
@@ -312,9 +367,34 @@
         const levels = collectLevels();
 
         if (!name) { notify('Rubric title is required', 'error'); els.title?.focus(); return; }
+        // Server parity (teacher.routes POST /rubrics): name 1-120 chars, max 50 criteria.
+        if (name.length > 120) { notify('Rubric title must be 120 characters or fewer', 'error'); els.title?.focus(); return; }
+        // The Save button lives outside <form>, so the select's `required`
+        // attribute never fires; enforce it here (the type is packed into the
+        // saved description and drives the type filter).
+        if (!els.assessmentType?.value) { notify('Assessment type is required', 'error'); els.assessmentType?.focus(); return; }
         if (!criteria.length) { notify('Add at least one criterion before saving', 'error'); return; }
+        if (criteria.length > 50) { notify('A rubric can have at most 50 criteria', 'error'); return; }
         if (criteria.some(c => !c.name?.trim())) { notify('Every criterion needs a name', 'error'); return; }
         if (criteria.some(c => !Number.isFinite(Number(c.max_points)) || Number(c.max_points) <= 0)) { notify('Every criterion needs positive max points', 'error'); return; }
+        // Total Points is not sent to the server (it derives total_points from
+        // the level points), so a hand-edited mismatch would silently save a
+        // different total than shown. Reject it instead.
+        const criteriaSum = criteria.reduce((sum, c) => sum + Number(c.max_points || 0), 0);
+        const declaredTotal = els.totalPoints?.value?.trim();
+        if (declaredTotal !== '' && declaredTotal !== undefined && Number(declaredTotal) !== criteriaSum) {
+            notify(`Total Points (${declaredTotal}) must equal the sum of criterion points (${criteriaSum})`, 'error');
+            els.totalPoints?.focus();
+            return;
+        }
+        // collectLevels() drops unnamed rows and defaults a blank weight to 0;
+        // a half-filled row would silently change the saved levels. Reject it.
+        const partialLevel = Array.from(document.querySelectorAll('.level-input-group')).some(group => {
+            const hasName = !!group.querySelector('.level-name-input')?.value?.trim();
+            const hasWeight = group.querySelector('.level-weight-input')?.value?.trim() !== '';
+            return hasName !== hasWeight;
+        });
+        if (partialLevel) { notify('Every performance level needs both a name and a weight', 'error'); return; }
         if (!levels.length) { notify('Add at least one performance level before saving', 'error'); return; }
         if (levels.some(l => !Number.isFinite(l.weight_percent) || l.weight_percent < 0 || l.weight_percent > 100)) { notify('Level weights must be between 0 and 100%', 'error'); return; }
 
@@ -330,6 +410,9 @@
             }))
         };
 
+        if (savingRubric) return;
+        savingRubric = true;
+        if (els.saveBtn) els.saveBtn.disabled = true;
         try {
             const resp = await fetch('/api/teacher/rubrics', {
                 method: 'POST',
@@ -344,6 +427,9 @@
         } catch (err) {
             console.error('Save rubric failed:', err);
             notify(err.message || 'Failed to save rubric', 'error');
+        } finally {
+            savingRubric = false;
+            if (els.saveBtn) els.saveBtn.disabled = false;
         }
     };
 
@@ -372,9 +458,9 @@
             <table style="width:100%; border-collapse:collapse; margin-top:1rem;">
                 <thead>
                     <tr>
-                        <th style="text-align:left; padding:0.5rem; border-bottom:1px dotted var(--r-line-strong);">Criterion</th>
-                        <th style="text-align:left; padding:0.5rem; border-bottom:1px dotted var(--r-line-strong);">Description</th>
-                        <th style="text-align:right; padding:0.5rem; border-bottom:1px dotted var(--r-line-strong);">Points</th>
+                        <th scope="col" style="text-align:left; padding:0.5rem; border-bottom:1px dotted var(--r-line-strong);">Criterion</th>
+                        <th scope="col" style="text-align:left; padding:0.5rem; border-bottom:1px dotted var(--r-line-strong);">Description</th>
+                        <th scope="col" style="text-align:right; padding:0.5rem; border-bottom:1px dotted var(--r-line-strong);">Points</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -391,10 +477,14 @@
             ${hideLevels ? '' : levels}
         `;
         if (els.modal) els.modal.style.display = 'flex';
+        lastFocusedEl = document.activeElement;
+        els.modal?.querySelector('.modal-close')?.focus();
     }
 
     window.closeRubricModal = function () {
         if (els.modal) els.modal.style.display = 'none';
+        if (lastFocusedEl && lastFocusedEl.isConnected) lastFocusedEl.focus();
+        lastFocusedEl = null;
     };
 
     document.addEventListener('keydown', (event) => {

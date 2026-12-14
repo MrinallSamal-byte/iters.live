@@ -17,6 +17,9 @@
   const user = APP.Storage.get('user') || {};
   const AI_STATUS_REFRESH_INTERVAL_MS = 60 * 1000;
   let aiStatusRefreshTimer = null;
+  // Last successfully loaded stats, kept so app:themechange can re-render
+  // the charts (their tick/grid/legend colours are baked at creation).
+  let lastStats = null;
 
   // Client-side cache with TTL (5 minutes)
   const CACHE_TTL = 5 * 60 * 1000;
@@ -61,10 +64,14 @@
     loadRecentActivity();
 
     // Load all data in parallel for faster loading
-    const [stats, approvals] = await Promise.all([
+    const [loadedStats, approvals] = await Promise.all([
       getAdminStats(),
       loadPendingApprovals()
     ]);
+    // null means the stats request failed: tiles keep their '--' placeholder
+    // (never a fabricated 0) and the charts say "unavailable" rather than
+    // claiming there is no data.
+    const stats = loadedStats || {};
     
     // Update stats as soon as data is available
     const totalUsers = stats.totalUsers != null
@@ -80,11 +87,65 @@
     setText('avgAttendance', stats.avgAttendance != null ? stats.avgAttendance + '%' : '--');
 
     // Load charts
-    renderUserChart(stats);
-    renderDepartmentChart(stats);
+    if (loadedStats) {
+      lastStats = loadedStats;
+      renderUserChart(loadedStats);
+      renderDepartmentChart(loadedStats);
+    } else {
+      const userChartEl = document.getElementById('userChart');
+      if (userChartEl) {
+        userChartEl.setAttribute('aria-label', 'User distribution chart unavailable');
+        showChartEmptyState(userChartEl, '// Stats unavailable');
+      }
+      const deptChartEl = document.getElementById('deptChart');
+      if (deptChartEl) {
+        deptChartEl.setAttribute('aria-label', 'Department chart unavailable');
+        showChartEmptyState(deptChartEl, '// Stats unavailable');
+      }
+    }
   }
 
   function bindAiStatusActions() {
+    // The diagnostics endpoint requires a Bearer token, which a plain
+    // <a href> navigation cannot carry (server answers 401). Fetch it with
+    // the token like the panel above, then open the JSON in a new tab
+    // (falling back to a download if the popup is blocked).
+    const diagnosticsLink = document.getElementById('aiDiagnosticsLink');
+    if (diagnosticsLink && diagnosticsLink.dataset.bound !== 'true') {
+      diagnosticsLink.dataset.bound = 'true';
+      diagnosticsLink.addEventListener('click', async (event) => {
+        event.preventDefault();
+        try {
+          const token = APP.Storage.get('accessToken');
+          const target = diagnosticsLink.getAttribute('href') || '/api/health/ai-service';
+          const response = await fetch(target, {
+            method: 'GET',
+            cache: 'no-store',
+            credentials: 'same-origin',
+            headers: token ? { Authorization: `Bearer ${token}` } : {}
+          });
+          if (!response.ok) throw new Error(`Health endpoint returned ${response.status}`);
+          const data = await response.json();
+          const objectUrl = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+          const opened = window.open(objectUrl, '_blank');
+          if (!opened) {
+            const downloadLink = document.createElement('a');
+            downloadLink.href = objectUrl;
+            downloadLink.download = 'ai-service-status.json';
+            document.body.appendChild(downloadLink);
+            downloadLink.click();
+            downloadLink.remove();
+          }
+          setTimeout(() => URL.revokeObjectURL(objectUrl), 60000);
+        } catch (error) {
+          console.error('Error opening AI diagnostics:', error);
+          if (window.Toast && typeof window.Toast.error === 'function') {
+            window.Toast.error(`Could not open AI diagnostics: ${error.message || 'request failed'}`);
+          }
+        }
+      });
+    }
+
     const refreshButton = document.getElementById('refreshAiStatusBtn');
     if (!refreshButton || refreshButton.dataset.bound === 'true') return;
 
@@ -287,21 +348,33 @@
       return stats;
     } catch(err) {
       console.error('Error loading admin stats:', err);
-      return {};
+      // null (not {}): a failed load must not look like a genuine zero.
+      return null;
     }
   }
 
   // Mirrors client/js/teacher.js so both dashboards show the same
   // consistent empty state when there is no chart data to draw.
-  function showChartEmptyState(canvas){
+  function showChartEmptyState(canvas, message){
     const wrapper = canvas.parentElement;
-    if (!wrapper || wrapper.querySelector('.chart-empty-state')) return;
+    if (!wrapper) return;
     canvas.style.display = 'none';
-    const msg = document.createElement('div');
-    msg.className = 'chart-empty-state';
-    msg.style.cssText = 'display:flex;align-items:center;justify-content:center;height:100%;color:var(--text-secondary);font-size:0.85rem;';
-    msg.textContent = '// No user data yet';
-    wrapper.appendChild(msg);
+    let msg = wrapper.querySelector('.chart-empty-state');
+    if (!msg) {
+      msg = document.createElement('div');
+      msg.className = 'chart-empty-state';
+      msg.style.cssText = 'display:flex;align-items:center;justify-content:center;height:100%;color:var(--text-secondary);font-size:0.85rem;';
+      wrapper.appendChild(msg);
+    }
+    msg.textContent = message || '// No user data yet';
+  }
+
+  function clearChartState(canvas){
+    const wrapper = canvas.parentElement;
+    if (!wrapper) return;
+    const msg = wrapper.querySelector('.chart-empty-state');
+    if (msg) msg.remove();
+    canvas.style.display = '';
   }
 
   function isLightTheme() {
@@ -318,17 +391,27 @@
 
   function renderUserChart(stats){
     const el = document.getElementById('userChart');
-    if (!el || typeof Chart === 'undefined') return;
+    if (!el) return;
+    if (typeof Chart === 'undefined') {
+      el.setAttribute('aria-label', 'User distribution chart unavailable');
+      showChartEmptyState(el, '// Chart unavailable');
+      return;
+    }
 
     const students = stats.totalStudents ?? 0;
     const teachers = stats.totalTeachers ?? 0;
     const admins = stats.totalAdmins ?? 0;
 
-    // Stats failed to load or are empty - don't fabricate data.
+    // Genuinely no users yet - don't fabricate data. (A failed stats load
+    // never reaches here; init shows the unavailable state instead.)
     if (students === 0 && teachers === 0 && admins === 0) {
+      el.setAttribute('aria-label', 'User distribution chart: no user data yet');
       showChartEmptyState(el);
       return;
     }
+
+    clearChartState(el);
+    el.setAttribute('aria-label', `User distribution chart: ${students} students, ${teachers} teachers, ${admins} admins`);
 
     try {
       const existing = typeof Chart.getChart === 'function' ? Chart.getChart(el) : null;
@@ -363,18 +446,29 @@
       });
     } catch(err) {
       console.error('Chart error:', err);
+      el.setAttribute('aria-label', 'User distribution chart unavailable');
+      showChartEmptyState(el, '// Chart unavailable');
     }
   }
 
   function renderDepartmentChart(stats){
     const el = document.getElementById('deptChart');
-    if (!el || typeof Chart === 'undefined') return;
+    if (!el) return;
+    if (typeof Chart === 'undefined') {
+      el.setAttribute('aria-label', 'Department chart unavailable');
+      showChartEmptyState(el, '// Chart unavailable');
+      return;
+    }
 
     const departments = stats.departments || [];
     if (!departments.length) {
+      el.setAttribute('aria-label', 'Department chart: no department data yet');
       showChartEmptyState(el);
       return;
     }
+
+    clearChartState(el);
+    el.setAttribute('aria-label', `Department chart: ${departments.map(d => `${d.name} ${d.total ?? d.count ?? 0}`).join(', ')}`);
 
     try {
       const existing = typeof Chart.getChart === 'function' ? Chart.getChart(el) : null;
@@ -384,7 +478,9 @@
         data: {
           labels: departments.map(d => d.name),
           datasets: [{
-            label: 'Students',
+            // /admin/stats counts every user per department (all roles), so
+            // this series is users, not students only.
+            label: 'Users',
             // /admin/stats sends {name, total}; `count` is the older field name.
             data: departments.map(d => d.total ?? d.count ?? 0),
             backgroundColor: '#d71921',
@@ -412,11 +508,38 @@
       });
     } catch(err) {
       console.error('Chart error:', err);
+      el.setAttribute('aria-label', 'Department chart unavailable');
+      showChartEmptyState(el, '// Chart unavailable');
     }
   }
 
+  // main.js dispatches app:themechange on window after toggling
+  // body.light-theme (click and cross-tab sync). Legend/tick/grid colours
+  // are baked into a chart at creation, so re-render both charts from the
+  // last loaded stats without refetching. The stored-handler guard keeps
+  // exactly one listener if this script is ever re-evaluated.
+  const adminThemeChangeHandler = () => {
+    if (!lastStats) return;
+    renderUserChart(lastStats);
+    renderDepartmentChart(lastStats);
+  };
+  if (window.__adminThemeChangeHandler) {
+    window.removeEventListener('app:themechange', window.__adminThemeChangeHandler);
+  }
+  window.__adminThemeChangeHandler = adminThemeChangeHandler;
+  window.addEventListener('app:themechange', adminThemeChangeHandler);
+
   // Set by loadPendingApprovals(); /admin/stats has no pending count of its own.
   let pendingApprovalCount = null;
+
+  // Ids with an approve/reject request already in flight (mirrors
+  // client/js/pages/admin-approvals.js). Disabling the row's buttons stops a
+  // second click in practice; this set also stops a duplicate invocation
+  // (keyboard repeat, programmatic call, a row re-rendered enabled by a
+  // reload for a different in-flight review) from posting the same review
+  // twice. Shared by approve and reject so the opposite action cannot race
+  // the first request for the same id.
+  const approvalReviewInFlight = new Set();
 
   async function loadPendingApprovals(){
     const tbody = document.getElementById('approvalsTableBody');
@@ -428,6 +551,8 @@
       var approvals = response.data || [];
     } catch(err) {
       console.error('Error loading approvals:', err);
+      pendingApprovalCount = null;
+      setText('pendingApprovals', '--');
       if (countBadge) countBadge.textContent = '';
       tbody.innerHTML = `
         <tr><td colspan="5" style="text-align:center; padding: 2rem; color: var(--color-error);">
@@ -438,6 +563,8 @@
     }
 
     pendingApprovalCount = approvals.length;
+    // Keep the headline tile in sync too (approve/reject reload this list).
+    setText('pendingApprovals', approvals.length);
     if (countBadge) countBadge.textContent = approvals.length;
 
     if (approvals.length === 0) {
@@ -461,19 +588,22 @@
         };
         const itemType = a.category || a.type || 'file';
         const typeColor = typeColors[itemType] || 'primary';
+        // File records carry original_name (see POST /files and GET
+        // /admin/approvals); there is no title/file_name field on them.
+        const itemTitle = a.title || a.original_name || a.file_name || 'Untitled';
 
         return `
-          <tr>
+          <tr data-id="${escapeHtml(String(a.id ?? ''))}">
             <td><span class="badge badge-${typeColor}">${escapeHtml(itemType.toUpperCase())}</span></td>
             <td>${escapeHtml(a.uploaded_by_name || a.uploaded_by || 'Unknown')}</td>
-            <td><strong>${escapeHtml(a.title || a.file_name || 'Untitled')}</strong></td>
+            <td><strong>${escapeHtml(itemTitle)}</strong></td>
             <td>${escapeHtml(dateStr)}</td>
-            <td>
-              <div style="display: flex; gap: 0.5rem;">
-                <button class="btn-small btn-success" onclick="approveItem('${jsId(a.id)}')" title="Approve">
+            <td class="action-btns">
+              <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                <button type="button" class="btn-small btn-success" onclick="approveItem('${jsId(a.id)}')" title="Approve" aria-label="Approve ${escapeHtml(itemTitle)}">
                   ✓
                 </button>
-                <button class="btn-small btn-danger" onclick="rejectItem('${jsId(a.id)}')" title="Reject">
+                <button type="button" class="btn-small btn-danger" onclick="rejectItem('${jsId(a.id)}')" title="Reject" aria-label="Reject ${escapeHtml(itemTitle)}">
                   ✕
                 </button>
               </div>
@@ -522,26 +652,48 @@
 
   // Make functions global for onclick handlers
   window.loadPendingApprovals = loadPendingApprovals;
-  window.approveItem = async function(id) {
-    try {
-      await APP.API.post(`/files/approve/${encodeURIComponent(id)}`, {});
-      Toast.success('Item approved successfully', 'Success');
-      setTimeout(loadPendingApprovals, 800);
-    } catch (err) {
-      console.error('Approve failed:', err);
-      Toast.error(`Approve failed: ${err.message || 'request failed'}`);
+
+  async function reviewDashboardApproval(id, action) {
+    const key = String(id ?? '');
+    if (!key || approvalReviewInFlight.has(key)) return;
+    approvalReviewInFlight.add(key);
+    const isApprove = action === 'approve';
+    // Match on the decoded data-id value instead of building a selector
+    // string: no escaping layer (CSS.escape or otherwise) can mis-match.
+    const row = Array.from(document.querySelectorAll('#approvalsTableBody tr[data-id]')).find((candidate) => candidate.dataset.id === key) || null;
+    if (row) {
+      row.style.opacity = '0.45';
+      row.querySelectorAll('button').forEach(b => b.disabled = true);
     }
+    try {
+      await APP.API.post(isApprove ? `/files/approve/${encodeURIComponent(key)}` : `/admin/approvals/${encodeURIComponent(key)}/reject`, {});
+      if (isApprove) Toast.success('Item approved successfully', 'Success');
+      else Toast.warning('Item rejected', 'Rejected');
+    } catch (err) {
+      console.error(isApprove ? 'Approve failed:' : 'Reject failed:', err);
+      Toast.error(`${isApprove ? 'Approve' : 'Reject'} failed: ${err.message || 'request failed'}`);
+    } finally {
+      // Server truth on settle, success or failure: the reloaded queue
+      // resets the row (re-enabling its buttons if still pending), header
+      // count and pending tile from /admin/approvals. Replaces the old
+      // delayed reload, which also left a stale row behind after a
+      // failed review. A refresh failure must not mask the review outcome
+      // above; loadPendingApprovals renders its own error+Retry state.
+      try {
+        await loadPendingApprovals();
+      } catch (refreshErr) {
+        console.error('Queue refresh after review failed:', refreshErr);
+      }
+      approvalReviewInFlight.delete(key);
+    }
+  }
+
+  window.approveItem = function(id) {
+    return reviewDashboardApproval(id, 'approve');
   };
 
-  window.rejectItem = async function(id) {
-    try {
-      await APP.API.post(`/admin/approvals/${encodeURIComponent(id)}/reject`, {});
-      Toast.warning('Item rejected', 'Rejected');
-      setTimeout(loadPendingApprovals, 800);
-    } catch (err) {
-      console.error('Reject failed:', err);
-      Toast.error(`Reject failed: ${err.message || 'request failed'}`);
-    }
+  window.rejectItem = function(id) {
+    return reviewDashboardApproval(id, 'reject');
   };
 
 })();

@@ -12,11 +12,25 @@ let createdAssignments = [];
 let assignmentCreating = false;
 let gradingContext = null;
 let gradingSubmitting = false;
+let currentAssignmentFilter = 'all';
+let modalReturnFocus = null;
 
 document.addEventListener('DOMContentLoaded', async () => {
+    // Keep the HTML "Loading…" placeholders until the first loads settle;
+    // rendering the empty lists here flashed a false "nothing here" state.
     renderAssignmentStats();
-    renderAssignmentsList();
-    renderPendingSubmissions();
+
+    document.querySelectorAll('.tab-btn[data-filter]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            currentAssignmentFilter = btn.dataset.filter || 'all';
+            document.querySelectorAll('.tab-btn[data-filter]').forEach((other) => {
+                const isActive = other === btn;
+                other.classList.toggle('active', isActive);
+                other.setAttribute('aria-pressed', String(isActive));
+            });
+            renderAssignmentsList();
+        });
+    });
 
     // Bind forms before the first loads finish so a slow request cannot leave
     // the page's forms (and Escape handling) inert.
@@ -26,10 +40,41 @@ document.addEventListener('DOMContentLoaded', async () => {
     const gradingForm = document.getElementById('gradingForm');
     if (gradingForm) gradingForm.addEventListener('submit', handleGradeSubmit);
 
+    ['assignmentModal', 'gradingModal'].forEach((id) => {
+        const modal = document.getElementById(id);
+        if (modal) {
+            modal.addEventListener('click', (event) => {
+                if (event.target === modal) {
+                    if (id === 'assignmentModal') closeModal();
+                    else closeGradingModal();
+                }
+            });
+        }
+    });
+
     document.addEventListener('keydown', (event) => {
         if (event.key === 'Escape') {
             closeModal();
             closeGradingModal();
+            return;
+        }
+        if (event.key !== 'Tab') return;
+        const modal = getOpenModal();
+        if (!modal) return;
+        const focusables = modalFocusables(modal);
+        if (!focusables.length) {
+            event.preventDefault();
+            modal.focus({ preventScroll: true });
+            return;
+        }
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (document.activeElement === modal || (event.shiftKey && document.activeElement === first)) {
+            event.preventDefault();
+            (event.shiftKey ? last : first).focus({ preventScroll: true });
+        } else if (!event.shiftKey && document.activeElement === last) {
+            event.preventDefault();
+            first.focus({ preventScroll: true });
         }
     });
 
@@ -70,8 +115,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (!params.has(key)) params.set(key, value);
         });
     } catch (_) {}
-    const initialAssignment = params.get('assignment');
-    const initialStudent = params.get('student');
+    const initialAssignment = (params.get('assignment') || '').trim();
+    const initialStudent = (params.get('student') || '').trim();
     if (initialAssignment) {
         openGradingModal(initialAssignment, initialStudent || undefined);
     }
@@ -93,11 +138,13 @@ function assignmentsEscape(value) {
     ));
 }
 
-// For onclick="fn('${...}')" contexts: assignmentsEscape's &#39; is decoded back
-// to a quote by the HTML parser before the JS runs, so it cannot protect a JS
-// string literal. Escape for the JS string first, then the attribute.
-function assignmentsJsId(value) {
-    return String(value ?? '').replace(/\\/g, '\\\\').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/'/g, "\\'").replace(/\r/g, '\\r').replace(/\n/g, '\\n');
+// For onclick="fn(${...})" contexts: assignmentsEscape alone is not enough —
+// the HTML parser decodes entities (e.g. &#39;) back to quotes before the
+// handler runs. JSON.stringify produces a complete JS string literal
+// (escaping quotes, backslashes and control characters), then attribute-
+// escape it; the parser restores the literal for the JS engine.
+function assignmentsJsArg(value) {
+    return assignmentsEscape(JSON.stringify(String(value ?? '')));
 }
 
 function assignmentsToast(type, message, title) {
@@ -136,7 +183,7 @@ function renderAssignmentStats(stats) {
         setStat('totalAssignments', '--');
         setStat('activeAssignments', '--');
         setStat('pendingSubmissions', '--');
-        setStat('avgSubmissionRate', '--');
+        setStat('avgSubmissionRate', '--%');
         return;
     }
     setStat('totalAssignments', String(stats.totalAssignments));
@@ -184,8 +231,8 @@ async function loadPendingSubmissions() {
                 <td>${assignmentsEscape(row.student_name)}</td>
                 <td>${assignmentsEscape(row.student_reg)}</td>
                 <td>${assignmentsEscape(row.submitted_at ? new Date(row.submitted_at).toLocaleString() : '-')}</td>
-                <td>${assignmentsEscape(row.status === 'submitted' ? 'Awaiting grade' : row.status)}</td>
-                <td><button class="btn btn-sm btn-secondary" onclick="openGradingModal('${assignmentsJsId(row.assignment_id)}', '${assignmentsJsId(row.student_id)}')">Grade</button></td>
+                <td>${assignmentsEscape(row.status === 'submitted' ? `Awaiting grade${row.is_late ? ' · late' : ''}` : row.status)}</td>
+                <td><button type="button" class="btn btn-sm btn-secondary" onclick="openGradingModal(${assignmentsJsArg(row.assignment_id)}, ${assignmentsJsArg(row.student_id)})">Grade</button></td>
             </tr>
         `).join('');
     } catch (err) {
@@ -199,6 +246,17 @@ function formatDeadline(deadline) {
     return new Date(parsed).toLocaleDateString();
 }
 
+function assignmentMatchesFilter(a) {
+    if (currentAssignmentFilter === 'active') return a.is_open !== false;
+    if (currentAssignmentFilter === 'closed') return a.is_open === false;
+    // No server-side "graded" assignment status exists; "Graded" here means
+    // every submission so far has a grade (and at least one exists).
+    if (currentAssignmentFilter === 'graded') {
+        return Boolean(a.counts && a.counts.submitted > 0 && a.counts.pending === 0);
+    }
+    return true;
+}
+
 function renderAssignmentsList() {
     const container = document.getElementById('assignmentsList');
     if (!container) return;
@@ -208,7 +266,13 @@ function renderAssignmentsList() {
         return;
     }
 
-    container.innerHTML = createdAssignments.map((a) => `
+    const visible = createdAssignments.filter(assignmentMatchesFilter);
+    if (!visible.length) {
+        container.innerHTML = '<div class="loading-text">No assignments match this filter.</div>';
+        return;
+    }
+
+    container.innerHTML = visible.map((a) => `
         <div class="assignment-card">
             <div class="assignment-header">
                 <div>
@@ -225,19 +289,11 @@ function renderAssignmentsList() {
             </div>
             <p style="font-size: 0.875rem; color: var(--text-secondary);">${assignmentsEscape(a.description)}</p>
             <div class="assignment-actions">
-                <button class="btn btn-sm btn-primary" onclick="viewAssignment('${assignmentsJsId(a.id)}')">View Details</button>
-                <button class="btn btn-sm btn-secondary" onclick="openGradingModal('${assignmentsJsId(a.id)}')">Grade</button>
+                <button type="button" class="btn btn-sm btn-primary" onclick="viewAssignment(${assignmentsJsArg(a.id)})">View Details</button>
+                <button type="button" class="btn btn-sm btn-secondary" onclick="openGradingModal(${assignmentsJsArg(a.id)})">Grade</button>
             </div>
         </div>
     `).join('');
-}
-
-function renderPendingSubmissions() {
-    const tbody = document.getElementById('submissionsTableBody');
-    if (tbody) {
-        tbody.innerHTML = '<tr><td colspan="6" class="loading-text">Nothing to grade yet.<br>Open an assignment above and click Grade to review submissions.</td></tr>';
-    }
-    setStat('pendingCount', '0');
 }
 
 async function handleCreateAssignment(e) {
@@ -265,6 +321,7 @@ async function handleCreateAssignment(e) {
 
     let valid = true;
     if (title.length < 3) { setAssignmentFieldError(titleInput, 'Title must be at least 3 characters'); valid = false; }
+    else if (title.length > 200) { setAssignmentFieldError(titleInput, 'Title must be at most 200 characters'); valid = false; }
     if (!subject) { setAssignmentFieldError(subjectInput, 'Subject is required'); valid = false; }
     if (description.length < 10) { setAssignmentFieldError(descInput, 'Description must be at least 10 characters'); valid = false; }
     if (!department) { setAssignmentFieldError(deptSelect, 'Department is required'); valid = false; }
@@ -279,6 +336,12 @@ async function handleCreateAssignment(e) {
     const localDeadline = new Date(`${dueDate}T${dueTime}:00`);
     if (Number.isNaN(localDeadline.getTime())) {
         setAssignmentFieldError(dueDateInput, 'Enter a valid due date and time');
+        return;
+    }
+    // Server rejects past deadlines (400); surface it inline instead of a
+    // generic toast after a round-trip.
+    if (localDeadline.getTime() <= Date.now()) {
+        setAssignmentFieldError(dueDateInput, 'Due date must be in the future');
         return;
     }
     const deadline = localDeadline.toISOString();
@@ -368,6 +431,20 @@ function showSubmissionPreview(studentId) {
     const submission = (gradingContext?.submissions || []).find((s) => String(s.student_id) === String(studentId));
     const text = submission?.submission_text || '';
     const hasFile = Boolean(submission?.file_id);
+    // Prefill an existing grade so re-grading starts from the saved value
+    // instead of a blank form; ungraded submissions start blank. Feedback
+    // may be an auto-grade object server-side — only strings are editable here.
+    const marksInput = document.getElementById('marksObtained');
+    if (marksInput) {
+        marksInput.value = submission && submission.status === 'graded' && submission.marks_obtained != null
+            ? String(submission.marks_obtained)
+            : '';
+        clearAssignmentFieldError(marksInput);
+    }
+    const feedbackInput = document.getElementById('feedback');
+    if (feedbackInput) {
+        feedbackInput.value = submission && typeof submission.feedback === 'string' ? submission.feedback : '';
+    }
     preview.textContent = text;
     if (hasFile) {
         const wrap = document.createElement('div');
@@ -380,6 +457,8 @@ function showSubmissionPreview(studentId) {
             if (window.APP && typeof window.APP.downloadWithAuth === 'function') {
                 window.APP.downloadWithAuth(`/api/files/download/${encodeURIComponent(String(submission.file_id))}`, `submission-${submission.file_id}`)
                     .catch((err) => assignmentsToast('error', err.message || 'Download failed', 'Download'));
+            } else {
+                assignmentsToast('error', 'File download is unavailable right now.', 'Download');
             }
         });
         wrap.appendChild(btn);
@@ -395,7 +474,12 @@ async function openGradingModal(assignmentId, preselectStudentId) {
     // only the max-marks hint comes from the local copy when it is present.
     const assignment = createdAssignments.find((a) => String(a.id) === String(assignmentId));
 
-    gradingContext = { assignmentId, submissions: [] };
+    // Capture this open's context object: if the teacher opens another
+    // assignment (or closes the modal) while this fetch is in flight, the
+    // stale response must not write into the newer context — that would
+    // render one assignment's submissions under another's id.
+    const context = { assignmentId, submissions: [] };
+    gradingContext = context;
 
     const studentSelect = document.getElementById('gradeStudent');
     const marksInput = document.getElementById('marksObtained');
@@ -417,13 +501,14 @@ async function openGradingModal(assignmentId, preselectStudentId) {
         const resp = await fetch(`/api/assignments/${encodeURIComponent(assignmentId)}/submissions`, { headers: assignmentsAuthHeaders() });
         const payload = await resp.json().catch(() => ({}));
         if (!resp.ok || !payload.success) throw new Error(payload.message || `Request failed (${resp.status})`);
-        gradingContext.submissions = payload.data || [];
+        if (gradingContext !== context) return;
+        context.submissions = payload.data || [];
 
         if (studentSelect) {
-            if (!gradingContext.submissions.length) {
+            if (!context.submissions.length) {
                 studentSelect.innerHTML = '<option value="">No submissions yet</option>';
             } else {
-                studentSelect.innerHTML = gradingContext.submissions.map((s) => {
+                const optionsHtml = context.submissions.map((s) => {
                     const graded = s.status === 'graded' ? ` — graded (${Number(s.marks_obtained || 0)})` : '';
                     const late = s.is_late ? ' — late' : '';
                     const who = s.student_name
@@ -431,34 +516,75 @@ async function openGradingModal(assignmentId, preselectStudentId) {
                         : s.student_id;
                     return `<option value="${assignmentsEscape(s.student_id)}">${assignmentsEscape(who)}${graded}${late}</option>`;
                 }).join('');
+                const preselectFound = preselectStudentId
+                    && context.submissions.some((s) => String(s.student_id) === String(preselectStudentId));
+                // A deep link naming a student with no submission here must
+                // not silently grade the first student in the list.
+                studentSelect.innerHTML = preselectStudentId && !preselectFound
+                    ? `<option value="">Selected student not found — choose a submission</option>${optionsHtml}`
+                    : optionsHtml;
                 studentSelect.disabled = false;
-                if (preselectStudentId && gradingContext.submissions.some((s) => String(s.student_id) === String(preselectStudentId))) {
+                if (preselectFound) {
                     studentSelect.value = String(preselectStudentId);
                 }
                 studentSelect.onchange = () => showSubmissionPreview(studentSelect.value);
                 showSubmissionPreview(studentSelect.value);
+                if (gradingContext === context) studentSelect.focus({ preventScroll: true });
+                if (preselectStudentId && !preselectFound) {
+                    assignmentsToast('warning', 'The student from this link has no submission for this assignment. Choose a submission to grade.', 'Grading');
+                }
             }
         }
     } catch (err) {
+        if (gradingContext !== context) return;
         if (studentSelect) studentSelect.innerHTML = '<option value="">Failed to load submissions</option>';
         assignmentsToast('error', err.message || 'Failed to load submissions', 'Grading');
     }
 }
 
+function getOpenModal() {
+    return ['assignmentModal', 'gradingModal']
+        .map((id) => document.getElementById(id))
+        .find((modal) => modal && modal.style.display === 'flex') || null;
+}
+
+function modalFocusables(modal) {
+    return Array.from(modal.querySelectorAll(
+        'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+    )).filter((el) => el.getClientRects().length > 0);
+}
+
+function restoreModalFocus() {
+    const el = modalReturnFocus;
+    modalReturnFocus = null;
+    if (el && document.contains(el) && typeof el.focus === 'function') {
+        el.focus({ preventScroll: true });
+    }
+}
+
 function openModal(id) {
     const modal = document.getElementById(id);
-    if (modal) modal.style.display = 'flex';
+    if (!modal) return;
+    const alreadyOpen = modal.style.display === 'flex';
+    if (!alreadyOpen && !getOpenModal()) modalReturnFocus = document.activeElement;
+    modal.style.display = 'flex';
+    if (!alreadyOpen) {
+        const focusables = modalFocusables(modal);
+        (focusables[0] || modal).focus({ preventScroll: true });
+    }
 }
 
 function closeModal() {
     const modal = document.getElementById('assignmentModal');
     if (modal) modal.style.display = 'none';
+    if (!getOpenModal()) restoreModalFocus();
 }
 
 function closeGradingModal() {
     const modal = document.getElementById('gradingModal');
     if (modal) modal.style.display = 'none';
     gradingContext = null;
+    if (!getOpenModal()) restoreModalFocus();
 }
 
 async function handleGradeSubmit(e) {

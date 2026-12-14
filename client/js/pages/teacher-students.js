@@ -13,6 +13,13 @@ class TeacherStudentsPage {
     this.page = 1;
     this.pageSize = 20;
     this.currentView = 'table';
+    // Data-state flags: while neither loaded nor failed, filter/view calls
+    // must not overwrite the Loading placeholders with fake empty/zero
+    // counts; after a failed load they must not erase the error state.
+    // load() re-applies the current filter values once data arrives.
+    this.loaded = false;
+    this.loadFailed = false;
+    this._lastFocused = null;
   }
 
   init() {
@@ -21,10 +28,32 @@ class TeacherStudentsPage {
   }
 
   bind() {
+    // Local debounce: do not depend on main.js having defined the global
+    // `debounce` first (a missing global would throw and abort init/load).
+    const debounceLocal = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
     const search = document.getElementById('searchInput');
-    search?.addEventListener('input', debounce(() => this.applyLocalFilters(), 350));
+    search?.addEventListener('input', debounceLocal(() => this.applyLocalFilters(), 350));
     ['deptFilter', 'yearFilter', 'sectionFilter'].forEach(id => {
       document.getElementById(id)?.addEventListener('change', () => this.applyLocalFilters());
+    });
+
+    // Chart tick/grid/bar colours are baked in at creation; main.js
+    // dispatches app:themechange after flipping body.light-theme (also on
+    // cross-tab storage sync). Re-render from the loaded roster so the
+    // chart follows the theme instead of keeping the old palette until
+    // reload. Also retries creation if Chart.js was unavailable earlier.
+    window.addEventListener('app:themechange', () => {
+      if (this.loaded && !this.loadFailed) this.renderPerformanceChart();
+    });
+
+    const modal = document.getElementById('studentModal');
+    if (modal) {
+      modal.addEventListener('click', (event) => {
+        if (event.target === modal) closeStudentModal();
+      });
+    }
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && modal && modal.style.display === 'flex') closeStudentModal();
     });
   }
 
@@ -41,41 +70,96 @@ class TeacherStudentsPage {
   async load() {
     try {
       const resp = await fetch('/api/mobile/teacher/students', { headers: this.authHeaders() });
-      const payload = resp.ok ? await resp.json() : null;
-      if (!resp.ok || !payload) throw new Error(payload?.message || 'Request failed');
-      this.students = payload.data || [];
+      // Parse anyway so a server error message/status is not swallowed.
+      const payload = await resp.json().catch(() => null);
+      if (!resp.ok || !payload || payload.success === false) {
+        throw new Error(payload?.message || payload?.error || `Request failed (${resp.status})`);
+      }
+      this.students = Array.isArray(payload.data) ? payload.data : [];
+      this.loaded = true;
+      this.loadFailed = false;
       this.applyLocalFilters();
-      window.TeacherStudentsPageInstance.renderAttention();
+      this.renderAttention();
     } catch (err) {
       console.error('Load students failed:', err);
       // Sample roster only in explicit prototype/demo mode. A real teacher must
       // never see invented students as if they were their own.
       if (window.PROTOTYPE_MODE && typeof DummyData !== 'undefined' && DummyData.getTeacherStudents) {
         const result = DummyData.getTeacherStudents({ limit: 50 });
-        this.students = result?.data || [];
+        this.students = Array.isArray(result?.data) ? result.data : [];
+        this.loaded = true;
+        this.loadFailed = false;
         this.applyLocalFilters();
+        this.renderAttention();
         console.log('Loaded dummy student data (prototype mode)');
       } else {
         this.students = [];
-        this.applyLocalFilters();
-        const body = document.getElementById('studentsTableBody');
-        if (body) body.innerHTML = '<tr><td colspan="10" class="loading-text">Could not load your students. Check your connection and refresh.</td></tr>';
+        this.filtered = [];
+        this.loaded = false;
+        this.loadFailed = true;
+        this.renderLoadError();
         if (window.APP && typeof APP.showToast === 'function') APP.showToast('Could not load students', 'error');
       }
     }
   }
 
+  // Error state distinct from a genuine empty roster: stats stay at their
+  // '--' placeholders (not fake zeroes), and every section says the data
+  // could not be loaded instead of "No students found" / "Loading…".
+  // Idempotent: filter/view interactions while loadFailed re-assert it.
+  renderLoadError() {
+    const setEl = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+    setEl('totalStudents', '--');
+    setEl('avgPerformance', '--%');
+    setEl('lowPerformers', '--');
+    setEl('topPerformers', '--');
+    setEl('studentCount', '');
+    const msg = 'Could not load your students. Check your connection and refresh.';
+    const body = document.getElementById('studentsTableBody');
+    if (body) body.innerHTML = `<tr><td colspan="10" class="loading-text">${msg}</td></tr>`;
+    const grid = document.getElementById('cardView');
+    if (grid) grid.innerHTML = `<div class="loading-text">${msg}</div>`;
+    const list = document.getElementById('attentionList');
+    if (list) list.innerHTML = `<div class="loading-text">${msg}</div>`;
+    const pager = document.getElementById('stuPager');
+    if (pager) pager.innerHTML = '';
+    if (typeof Chart !== 'undefined' && window.__perfChart instanceof Chart) {
+      window.__perfChart.destroy();
+      window.__perfChart = null;
+    }
+    this.setPerfChartSummary('Class performance distribution unavailable because student data could not be loaded.');
+  }
+
+  setPerfChartSummary(text) {
+    // Single source for the text alternative: the canvas aria-label stays
+    // generic and points here via aria-describedby, avoiding a duplicate
+    // announcement from setting both to the same counts sentence.
+    const summary = document.getElementById('perfChartSummary');
+    if (summary) summary.textContent = text;
+  }
+
   applyLocalFilters() {
+    // Still loading: preserve the Loading placeholders. load() re-applies
+    // whatever filter values are in the DOM when the roster arrives, so
+    // typing/selecting during the fetch is not lost and does not flash a
+    // fake empty roster with zeroed stats.
+    if (!this.loaded) {
+      if (this.loadFailed) this.renderLoadError();
+      return;
+    }
     const dept = document.getElementById('deptFilter')?.value || '';
     const year = document.getElementById('yearFilter')?.value || '';
     const section = document.getElementById('sectionFilter')?.value || '';
     const q = (document.getElementById('searchInput')?.value || '').trim().toLowerCase();
 
     this.filtered = this.students.filter(s => {
+      if (!s) return false;
       if (dept && String(s.department || '').toUpperCase() !== String(dept).toUpperCase()) return false;
       if (year && String(s.year ?? '') !== year) return false;
-      if (section && String(s.section || '') !== section) return false;
-      if (q && !`${s.name || ''} ${s.registration_number || ''}`.toLowerCase().includes(q)) return false;
+      if (section && String(s.section || '').toUpperCase() !== String(section).toUpperCase()) return false;
+      // The placeholder promises name or roll-no search, and the Roll No
+      // column shows s.id, so include id alongside name/registration no.
+      if (q && !`${s.name || ''} ${s.registration_number || ''} ${s.id ?? ''}`.toLowerCase().includes(q)) return false;
       return true;
     });
 
@@ -98,6 +182,10 @@ class TeacherStudentsPage {
   }
 
   renderCurrentView() {
+    if (!this.loaded) {
+      if (this.loadFailed) this.renderLoadError();
+      return;
+    }
     if (this.currentView === 'table') this.renderTable();
     else this.renderCards();
   }
@@ -181,6 +269,7 @@ class TeacherStudentsPage {
           <div class="info-row"><span class="info-label">Attendance</span><span class="info-value">${Number(s.attendance_percent || 0)}%</span></div>
           <div class="info-row"><span class="info-label">Avg Marks</span><span class="info-value">${Number(s.avg_marks || 0)}%</span></div>
         </div>
+        <button type="button" class="view-btn" style="margin-top: 0.75rem;" onclick="event.stopPropagation(); viewStudent('${this.jsId(s.id)}')" aria-label="View details for ${this.escape(s.name || 'student')}">View Details</button>
       </div>
     `).join('');
   }
@@ -189,7 +278,11 @@ class TeacherStudentsPage {
     const totalPages = Math.max(1, Math.ceil(this.filtered.length / this.pageSize));
     this.page = Math.min(Math.max(1, this.page), totalPages);
 
-    const section = document.querySelector('#tableView');
+    // Append to the section, not inside #tableView: that div is the
+    // horizontal-scroll wrapper (and is display:none in Cards view), so a
+    // pager inside it starts off-screen on mobile and is unreachable in
+    // Cards view.
+    const section = document.getElementById('tableView')?.parentElement;
     let pager = document.getElementById('stuPager');
     if (!pager && section) {
       pager = document.createElement('div');
@@ -202,7 +295,7 @@ class TeacherStudentsPage {
 
     let html = '';
     for (let i = 1; i <= totalPages; i++) {
-      html += `<button class="view-btn ${i === this.page ? 'active' : ''}" data-pg="${i}">${i}</button>`;
+      html += `<button type="button" class="view-btn ${i === this.page ? 'active' : ''}" data-pg="${i}" aria-label="Go to page ${i}"${i === this.page ? ' aria-current="page"' : ''}>${i}</button>`;
     }
     pager.innerHTML = html;
     pager.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
@@ -216,10 +309,14 @@ class TeacherStudentsPage {
     const list = document.getElementById('attentionList');
     if (!list) return;
 
-    const needy = this.students.filter(s => Number(s.attendance_percent || 0) < 75 || Number(s.avg_marks || 0) < 50);
+    const needy = this.students.filter(s => s && (Number(s.attendance_percent || 0) < 75 || Number(s.avg_marks || 0) < 50));
     // Draw the performance chart even when nobody needs attention; returning
     // early here left it permanently blank for a class that is on track.
     this.renderPerformanceChart();
+    if (!this.students.length) {
+      list.innerHTML = '<div class="loading-text">No students found</div>';
+      return;
+    }
     if (!needy.length) {
       list.innerHTML = '<div class="loading-text">All students are on track</div>';
       return;
@@ -245,16 +342,26 @@ class TeacherStudentsPage {
 
   renderPerformanceChart() {
     const ctx = document.getElementById('performanceChart');
-    if (!ctx || typeof Chart === 'undefined') return;
 
     const buckets = { 'Excellent (85+)': 0, 'Good (70-84)': 0, 'Average (50-69)': 0, 'Poor (<50)': 0 };
     this.students.forEach(s => {
+      if (!s) return;
       const marks = Number(s.avg_marks || 0);
       if (marks >= 85) buckets['Excellent (85+)']++;
       else if (marks >= 70) buckets['Good (70-84)']++;
       else if (marks >= 50) buckets['Average (50-69)']++;
       else buckets['Poor (<50)']++;
     });
+
+    // Text alternative carrying the actual counts (canvas exposes no data
+    // to assistive tech). Set before the Chart guard so the counts are
+    // still announced if the Chart.js CDN failed to load.
+    this.setPerfChartSummary(
+      `Class performance distribution. Excellent (85+): ${buckets['Excellent (85+)']}. `
+      + `Good (70-84): ${buckets['Good (70-84)']}. Average (50-69): ${buckets['Average (50-69)']}. `
+      + `Poor (below 50): ${buckets['Poor (<50)']}.`
+    );
+    if (!ctx || typeof Chart === 'undefined') return;
 
     const isLight = document.body.classList.contains('light-theme');
     const tickColor = isLight ? '#1d1d20' : '#f6f3ee';
@@ -304,7 +411,9 @@ function switchView(view) {
   tableView.style.display = view === 'cards' ? 'none' : '';
   cardView.style.display = view === 'cards' ? '' : 'none';
   document.querySelectorAll('.view-toggle .view-btn[data-view]').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.view === view);
+    const isActive = btn.dataset.view === view;
+    btn.classList.toggle('active', isActive);
+    btn.setAttribute('aria-pressed', String(isActive));
   });
   teacherStudentsPage.renderCurrentView();
 }
@@ -312,6 +421,8 @@ function switchView(view) {
 function closeStudentModal() {
   const modal = document.getElementById('studentModal');
   if (modal) modal.style.display = 'none';
+  const prev = teacherStudentsPage._lastFocused;
+  if (prev && prev.isConnected && typeof prev.focus === 'function') prev.focus();
 }
 
 function viewStudent(studentId) {
@@ -330,10 +441,15 @@ function viewStudent(studentId) {
     <div class="info-row" style="display:flex; justify-content:space-between; padding:0.5rem 0;"><strong>Average Marks</strong><span>${Number(s.avg_marks || 0)}%</span></div>
   `;
   modal.style.display = 'flex';
+  teacherStudentsPage._lastFocused = document.activeElement;
+  modal.querySelector('.modal-close')?.focus();
 }
 
 function exportToExcel() {
-  if (!teacherStudentsPage.filtered.length) return;
+  if (!teacherStudentsPage.filtered.length) {
+    if (window.APP && typeof APP.showToast === 'function') APP.showToast('No students to export', 'error');
+    return;
+  }
   const rows = [['ID', 'Registration No', 'Name', 'Email', 'Department', 'Year', 'Section', 'Attendance %', 'Avg Marks %']].concat(
     teacherStudentsPage.filtered.map(s => [
       s.id, s.registration_number || '', s.name || '', s.email || '',
@@ -344,9 +460,10 @@ function exportToExcel() {
   const csv = rows.map(row => row.map(cell => {
     let val = String(cell ?? '');
     // Student names and emails are user-supplied: a leading = + - @ would run as a
-    // formula when the file is opened in Excel / Sheets. (Numbers are left alone.)
-    if (typeof cell === 'string' && /^[=+\-@\t\r]/.test(val)) val = "'" + val;
-    return /[",\n]/.test(val) ? '"' + val.replace(/"/g, '""') + '"' : val;
+    // formula when the file is opened in Excel / Sheets, including after
+    // leading whitespace. (Numbers are left alone.)
+    if (typeof cell === 'string' && /^\s*[=+\-@]/.test(val)) val = "'" + val;
+    return /[",\n\r]/.test(val) ? '"' + val.replace(/"/g, '""') + '"' : val;
   }).join(',')).join('\n');
   const blob = new Blob(["\ufeff" + csv], { type: 'text/csv;charset=utf-8;' });
   const link = document.createElement('a');

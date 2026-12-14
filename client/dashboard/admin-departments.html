@@ -82,12 +82,9 @@
       <div class="hero-content-inline">
         <div>
           <h1 class="page-title"> Departments </h1>
-          <p class="page-subtitle">Manage academic departments and view statistics</p>
+          <p class="page-subtitle">Academic departments and their member counts, derived from user assignments</p>
         </div>
         <div class="hero-actions">
-          <button id="addDeptBtn" class="btn btn-primary">
-            + Add Department
-          </button>
           <button class="btn btn-secondary" onclick="exportDepartments()">
             Export
           </button>
@@ -100,7 +97,7 @@
       <div class="stat-box success scroll-reveal">
         <div class="stat-number" id="totalDepartments">--</div>
         <div class="stat-text">Departments</div>
-        <div class="stat-subtext">Total active</div>
+        <div class="stat-subtext">With assigned members</div>
       </div>
       <div class="stat-box info scroll-reveal">
         <div class="stat-number" id="totalStudents">--</div>
@@ -112,39 +109,7 @@
         <div class="stat-text">Total Faculty</div>
         <div class="stat-subtext">Teaching staff</div>
       </div>
-      <div class="stat-box scroll-reveal">
-        <div class="stat-number" id="totalCourses">--</div>
-        <div class="stat-text">Total Courses</div>
-        <div class="stat-subtext">Across all depts</div>
-      </div>
     </section>
-
-    <!-- Charts Row -->
-    <div class="dashboard-grid" style="margin-bottom: 2rem;">
-      <!-- Department Distribution Chart -->
-      <section class="dashboard-section glass-card scroll-reveal">
-        <div class="section-header-formal">
-          <h2 class="section-title-formal">
-            Student Distribution
-          </h2>
-        </div>
-        <div class="chart-wrapper">
-          <canvas id="studentDistChart" height="250"></canvas>
-        </div>
-      </section>
-
-      <!-- Faculty Distribution Chart -->
-      <section class="dashboard-section glass-card scroll-reveal">
-        <div class="section-header-formal">
-          <h2 class="section-title-formal">
-            Faculty Distribution
-          </h2>
-        </div>
-        <div class="chart-wrapper">
-          <canvas id="facultyDistChart" height="250"></canvas>
-        </div>
-      </section>
-    </div>
 
     <!-- Search and Filter -->
     <section class="dashboard-section glass-card scroll-reveal">
@@ -160,7 +125,7 @@
             <label for="deptSearch" class="filter-label">
               Search
             </label>
-            <input id="deptSearch" class="filter-input" placeholder="Search by name, code, or HOD..." />
+            <input id="deptSearch" class="filter-input" type="search" placeholder="Search by name, code, or teacher..." />
           </div>
           
           <div class="filter-group">
@@ -171,7 +136,6 @@
               <option value="name">Department Name</option>
               <option value="students">Number of Students</option>
               <option value="teachers">Number of Faculty</option>
-              <option value="courses">Number of Courses</option>
             </select>
           </div>
         </div>
@@ -189,13 +153,13 @@
       <div class="section-header-formal">
         <h2 class="section-title-formal">
           All Departments
-          <span id="deptCount" class="result-count"></span>
+          <span id="deptCount" class="result-count" aria-live="polite"></span>
         </h2>
-        <div class="view-toggle">
-          <button class="view-btn active" data-view="cards" title="Card View">
-            <span>⊞</span>
+        <div class="view-toggle" role="group" aria-label="Department view">
+          <button class="view-btn active" data-view="cards" title="Card View" aria-label="Card view" aria-pressed="true">
+            <span aria-hidden="true">⊞</span>
           </button>
-          <button class="view-btn" data-view="table" title="Table View">
+          <button class="view-btn" data-view="table" title="Table View" aria-label="Table view" aria-pressed="false">
             <span aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h16"/></svg></span>
           </button>
         </div>
@@ -211,111 +175,26 @@
             <tr>
               <th>Code</th>
               <th>Name</th>
-              <th>HOD</th>
+              <th>First listed teacher</th>
               <th>Students</th>
               <th>Faculty</th>
-              <th>Courses</th>
-              <th>Actions</th>
             </tr>
           </thead>
           <tbody id="deptTableBody">
-            <tr><td colspan="7" class="loading-text">Loading…</td></tr>
+            <tr><td colspan="5" class="loading-text">Loading…</td></tr>
           </tbody>
         </table>
       </div>
 
       <div id="deptEmpty" class="empty-state" style="display: none;">
         <div class="empty-state-label"># no departments found</div>
-        <p class="empty-state-hint">Add your first department to get started</p>
-        <button class="btn btn-primary" onclick="document.getElementById('addDeptBtn').click()">
-          Add Department
-        </button>
+        <p class="empty-state-hint">Departments appear here once users are assigned to them.</p>
       </div>
     </section>
   </main>
 
-  <!-- Add/Edit Department Modal -->
-  <div id="departmentModal" class="modal" style="display: none;">
-    <div class="modal-overlay" onclick="closeDepartmentModal()"></div>
-    <div class="modal-content glass-card">
-      <div class="modal-header">
-        <h3 class="modal-title">
-          <span id="modalTitleText">Add New Department</span>
-        </h3>
-        <button class="modal-close" onclick="closeDepartmentModal()">&times;</button>
-      </div>
-      
-      <form id="departmentForm" class="modal-body">
-        <div class="form-group">
-          <label class="form-label">
-            Department Code
-            <span class="required">*</span>
-          </label>
-          <input type="text" id="deptCode" name="code" class="form-input" placeholder="e.g., CSE" required maxlength="10">
-          <small class="form-hint">Short code for the department</small>
-        </div>
-
-        <div class="form-group">
-          <label class="form-label">
-            Department Name
-            <span class="required">*</span>
-          </label>
-          <input type="text" id="deptName" name="name" class="form-input" placeholder="e.g., Computer Science & Engineering" required>
-        </div>
-
-        <div class="form-group">
-          <label class="form-label">
-            Head of Department (HOD)
-          </label>
-          <input type="text" id="deptHOD" name="hod" class="form-input" placeholder="Enter HOD name">
-        </div>
-
-        <div class="form-row">
-          <div class="form-group">
-            <label class="form-label">
-              Department Email
-            </label>
-            <input type="email" id="deptEmail" name="email" class="form-input" placeholder="dept@iter.edu">
-          </div>
-
-          <div class="form-group">
-            <label class="form-label">
-              Contact Number
-            </label>
-            <input type="tel" id="deptPhone" name="phone" class="form-input" placeholder="+91 1234567890">
-          </div>
-        </div>
-
-        <div class="form-group">
-          <label class="form-label">
-            Description
-          </label>
-          <textarea id="deptDesc" name="description" class="form-textarea" rows="4" placeholder="Brief description about the department..."></textarea>
-        </div>
-
-        <div class="form-group">
-          <label class="form-checkbox">
-            <input type="checkbox" id="deptActive" name="active" checked>
-            <span>✓ Department is active</span>
-          </label>
-        </div>
-
-        <input type="hidden" id="deptId" name="id">
-        
-        <div class="modal-actions">
-          <button type="submit" class="btn btn-primary" disabled title="Saving departments is not available on the server yet (no POST /api/admin/departments endpoint)">
-            <span>✓</span> Save Department
-          </button>
-          <button type="button" class="btn btn-secondary" onclick="closeDepartmentModal()">
-            <span>✕</span> Cancel
-          </button>
-        </div>
-      </form>
-    </div>
-  </div>
-
   <!-- Theme Toggle -->
-  <button class="theme-toggle" id="themeToggle" title="Toggle theme">
+  <button class="theme-toggle" id="themeToggle" title="Toggle theme" aria-label="Toggle color theme">
             <span class="theme-icon" aria-hidden="true"></span>
         </button>
 
@@ -495,6 +374,31 @@
     }
 
     /* department cards - sharp hairline panels */
+    .departments-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+      gap: var(--space-md);
+    }
+
+    .department-card {
+      padding: var(--space-md);
+    }
+
+    .department-hod {
+      font-size: 0.76rem;
+      color: var(--r-text-3, var(--color-ink-2));
+      margin-top: var(--space-2xs);
+      overflow-wrap: anywhere;
+    }
+
+    .department-stats {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--space-md);
+      padding: var(--space-xs) 0;
+      margin-top: var(--space-xs);
+    }
+
     .department-card {
       background: var(--r-panel-inset, color-mix(in oklab, var(--color-ink) 8%, transparent));
       backdrop-filter: none;
@@ -931,10 +835,9 @@
 
       #deptTableBody td:nth-child(1)::before { content: "CODE"; }
       #deptTableBody td:nth-child(2)::before { content: "NAME"; }
-      #deptTableBody td:nth-child(3)::before { content: "HOD"; }
+      #deptTableBody td:nth-child(3)::before { content: "FIRST LISTED TEACHER"; }
       #deptTableBody td:nth-child(4)::before { content: "STUDENTS"; }
       #deptTableBody td:nth-child(5)::before { content: "FACULTY"; }
-      #deptTableBody td:nth-child(6)::before { content: "COURSES"; }
 
       #deptTableBody td:nth-child(2) {
         font-weight: 600;
@@ -972,7 +875,7 @@
       }
 
       .department-stats {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: var(--space-xs);
       }
     }

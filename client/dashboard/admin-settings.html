@@ -85,7 +85,7 @@
                     <p class="page-subtitle">Configure system preferences and manage platform settings</p>
                 </div>
                 <div class="hero-actions">
-                    <button id="saveAllBtn" class="btn btn-success">
+                    <button type="button" id="saveAllBtn" class="btn btn-success">
                         Save All Changes
                     </button>
                 </div>
@@ -118,23 +118,23 @@
 
         <!-- Tabbed Settings Interface -->
         <section class="dashboard-section glass-card scroll-reveal">
-            <div class="settings-tabs">
-                <button class="settings-tab active" data-tab="general">
+            <div class="settings-tabs" role="tablist" aria-label="Settings sections">
+                <button type="button" class="settings-tab active" data-tab="general" id="tab-general" role="tab" aria-controls="general-tab" aria-selected="true">
                     <span class="tab-label">General</span>
                 </button>
-                <button class="settings-tab" data-tab="academic">
+                <button type="button" class="settings-tab" data-tab="academic" id="tab-academic" role="tab" aria-controls="academic-tab" aria-selected="false" tabindex="-1">
                     <span class="tab-label">Academic</span>
                 </button>
-                <button class="settings-tab" data-tab="notifications">
+                <button type="button" class="settings-tab" data-tab="notifications" id="tab-notifications" role="tab" aria-controls="notifications-tab" aria-selected="false" tabindex="-1">
                     <span class="tab-label">Notifications</span>
                 </button>
-                <button class="settings-tab" data-tab="database">
+                <button type="button" class="settings-tab" data-tab="database" id="tab-database" role="tab" aria-controls="database-tab" aria-selected="false" tabindex="-1">
                     <span class="tab-label">Database</span>
                 </button>
-                <button class="settings-tab" data-tab="security">
+                <button type="button" class="settings-tab" data-tab="security" id="tab-security" role="tab" aria-controls="security-tab" aria-selected="false" tabindex="-1">
                     <span class="tab-label">Security</span>
                 </button>
-                <button class="settings-tab" data-tab="appearance">
+                <button type="button" class="settings-tab" data-tab="appearance" id="tab-appearance" role="tab" aria-controls="appearance-tab" aria-selected="false" tabindex="-1">
                     <span class="tab-label">Appearance</span>
                 </button>
             </div>
@@ -142,47 +142,47 @@
             <!-- Tab Contents -->
 
             <!-- General Settings Tab -->
-            <div class="tab-content active" id="general-tab">
+            <div class="tab-content active" id="general-tab" role="tabpanel" aria-labelledby="tab-general">
                 <div class="settings-section">
                     <h3 class="settings-section-title">
                         Institution Information
                     </h3>
                     <form id="generalForm" class="settings-form">
                         <div class="form-group">
-                            <label class="form-label">Institution Name</label>
-                            <input type="text" name="institution_name" class="form-input" value="ITER - Institute of Technical Education and Research" placeholder="Enter institution name">
+                            <label class="form-label" for="institution_name">Institution Name</label>
+                            <input type="text" name="institution_name" id="institution_name" class="form-input" value="ITER - Institute of Technical Education and Research" placeholder="Enter institution name" disabled title="This setting is not saved by the server yet (no matching /api/admin/settings key)">
                         </div>
                         
                         <div class="form-row">
                             <div class="form-group">
-                                <label class="form-label">Short Name / Acronym</label>
-                                <input type="text" name="short_name" class="form-input" value="ITER" placeholder="e.g., ITER">
+                                <label class="form-label" for="short_name">Short Name / Acronym</label>
+                                <input type="text" name="short_name" id="short_name" class="form-input" value="ITER" placeholder="e.g., ITER" disabled title="This setting is not saved by the server yet (no matching /api/admin/settings key)">
                             </div>
                             <div class="form-group">
-                                <label class="form-label">Established Year</label>
-                                <input type="number" name="established_year" class="form-input" value="1996" placeholder="YYYY">
+                                <label class="form-label" for="established_year">Established Year</label>
+                                <input type="number" name="established_year" id="established_year" class="form-input" value="1996" placeholder="YYYY" disabled title="This setting is not saved by the server yet (no matching /api/admin/settings key)">
                             </div>
                         </div>
                         
                         <div class="form-row">
                             <div class="form-group">
-                                <label class="form-label">Contact Email</label>
-                                <input type="email" name="contact_email" class="form-input" value="info@iter.edu" placeholder="contact@institution.edu">
+                                <label class="form-label" for="contact_email">Contact Email</label>
+                                <input type="email" name="contact_email" id="contact_email" class="form-input" value="info@iter.edu" placeholder="contact@institution.edu" disabled title="This setting is not saved by the server yet (no matching /api/admin/settings key)">
                             </div>
                             <div class="form-group">
-                                <label class="form-label">Contact Phone</label>
-                                <input type="tel" name="contact_phone" class="form-input" value="+91 674 2379509" placeholder="+91 1234567890">
+                                <label class="form-label" for="contact_phone">Contact Phone</label>
+                                <input type="tel" name="contact_phone" id="contact_phone" class="form-input" value="+91 674 2379509" placeholder="+91 1234567890" disabled title="This setting is not saved by the server yet (no matching /api/admin/settings key)">
                             </div>
                         </div>
                         
                         <div class="form-group">
-                            <label class="form-label">Address</label>
-                            <textarea name="address" class="form-textarea" rows="3" placeholder="Enter full address">Jagamara, Khandagiri, Bhubaneswar, Odisha - 751030</textarea>
+                            <label class="form-label" for="address">Address</label>
+                            <textarea name="address" id="address" class="form-textarea" rows="3" placeholder="Enter full address" disabled title="This setting is not saved by the server yet (no matching /api/admin/settings key)">Jagamara, Khandagiri, Bhubaneswar, Odisha - 751030</textarea>
                         </div>
                         
                         <div class="form-group">
-                            <label class="form-label">Website URL</label>
-                            <input type="url" name="website" class="form-input" value="https://www.soa.ac.in/iter" placeholder="https://www.institution.edu">
+                            <label class="form-label" for="website">Website URL</label>
+                            <input type="url" name="website" id="website" class="form-input" value="https://www.soa.ac.in/iter" placeholder="https://www.institution.edu" disabled title="This setting is not saved by the server yet (no matching /api/admin/settings key)">
                         </div>
                     </form>
                 </div>
@@ -194,8 +194,8 @@
                     <form id="systemPrefsForm" class="settings-form">
                         <div class="form-row">
                             <div class="form-group">
-                                <label class="form-label">Timezone</label>
-                                <select name="timezone" class="form-select">
+                                <label class="form-label" for="timezone">Timezone</label>
+                                <select name="timezone" id="timezone" class="form-select" disabled title="This setting is not saved by the server yet (no matching /api/admin/settings key)">
                                     <option value="Asia/Kolkata" selected>Asia/Kolkata (IST)</option>
                                     <option value="Asia/Dubai">Asia/Dubai (GST)</option>
                                     <option value="America/New_York">America/New_York (EST)</option>
@@ -203,8 +203,8 @@
                                 </select>
                             </div>
                             <div class="form-group">
-                                <label class="form-label">Date Format</label>
-                                <select name="date_format" class="form-select">
+                                <label class="form-label" for="date_format">Date Format</label>
+                                <select name="date_format" id="date_format" class="form-select" disabled title="This setting is not saved by the server yet (no matching /api/admin/settings key)">
                                     <option value="DD-MM-YYYY" selected>Dd-mm-yyyy</option>
                                     <option value="MM-DD-YYYY">Mm-dd-yyyy</option>
                                     <option value="YYYY-MM-DD">Yyyy-mm-dd</option>
@@ -214,13 +214,28 @@
                         
                         <div class="form-row">
                             <div class="form-group">
-                                <label class="form-label">Max File Upload Size (MB)</label>
-                                <input type="number" name="max_file_size" class="form-input" value="50" min="1" max="500">
+                                <label class="form-label" for="payment_gateway_mode">Payment Gateway Mode</label>
+                                <select id="payment_gateway_mode" name="payment_gateway_mode" class="form-select" required>
+                                    <option value="sandbox" selected>Sandbox</option>
+                                    <option value="live">Live</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="android_min_version">Minimum Android App Version</label>
+                                <input type="text" id="android_min_version" name="android_min_version" class="form-input" value="2.0.0" placeholder="2.0.0" required pattern="^\d+(\.\d+){1,3}$" title="Use a version like 2.0.0" autocomplete="off">
+                                <small class="form-hint">Oldest supported native app version, e.g. 2.0.0</small>
+                            </div>
+                        </div>
+
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label class="form-label" for="max_file_size">Max File Upload Size (MB)</label>
+                                <input type="number" name="max_file_size" id="max_file_size" class="form-input" value="50" min="1" max="500" disabled title="This setting is not saved by the server yet (no matching /api/admin/settings key)">
                                 <small class="form-hint">Maximum file size for uploads</small>
                             </div>
                             <div class="form-group">
-                                <label class="form-label">Session Timeout (minutes)</label>
-                                <input type="number" name="session_timeout" class="form-input" value="30" min="5" max="120">
+                                <label class="form-label" for="session_timeout">Session Timeout (minutes)</label>
+                                <input type="number" name="session_timeout" id="session_timeout" class="form-input" value="30" min="5" max="120" disabled title="This setting is not saved by the server yet (no matching /api/admin/settings key)">
                                 <small class="form-hint">Auto-logout after inactivity</small>
                             </div>
                         </div>
@@ -240,7 +255,7 @@
             </div>
 
             <!-- Academic Settings Tab -->
-            <div class="tab-content" id="academic-tab">
+            <div class="tab-content" id="academic-tab" role="tabpanel" aria-labelledby="tab-academic">
                 <div class="settings-section">
                     <h3 class="settings-section-title">
                         Academic Year Configuration
@@ -248,12 +263,12 @@
                     <form id="academicForm" class="settings-form">
                         <div class="form-row">
                             <div class="form-group">
-                                <label class="form-label">Current Academic Year</label>
-                                <input type="text" name="academic_year" class="form-input" value="2024-2025" placeholder="YYYY-YYYY">
+                                <label class="form-label" for="academic_year">Current Academic Year</label>
+                                <input type="text" name="academic_year" id="academic_year" class="form-input" value="2024-2025" placeholder="YYYY-YYYY" disabled title="This setting is not saved by the server yet (no matching /api/admin/settings key)">
                             </div>
                             <div class="form-group">
-                                <label class="form-label">Current Semester</label>
-                                <select name="current_semester" class="form-select">
+                                <label class="form-label" for="current_semester">Current Semester</label>
+                                <select name="current_semester" id="current_semester" class="form-select" disabled title="This setting is not saved by the server yet (no matching /api/admin/settings key)">
                                     <option value="1">Semester 1 (Odd)</option>
                                     <option value="2" selected>Semester 2 (Even)</option>
                                 </select>
@@ -262,12 +277,12 @@
                         
                         <div class="form-row">
                             <div class="form-group">
-                                <label class="form-label">Semester Start Date</label>
-                                <input type="date" name="semester_start" class="form-input" value="2025-01-15">
+                                <label class="form-label" for="semester_start">Semester Start Date</label>
+                                <input type="date" name="semester_start" id="semester_start" class="form-input" value="2025-01-15" disabled title="This setting is not saved by the server yet (no matching /api/admin/settings key)">
                             </div>
                             <div class="form-group">
-                                <label class="form-label">Semester End Date</label>
-                                <input type="date" name="semester_end" class="form-input" value="2025-06-30">
+                                <label class="form-label" for="semester_end">Semester End Date</label>
+                                <input type="date" name="semester_end" id="semester_end" class="form-input" value="2025-06-30" disabled title="This setting is not saved by the server yet (no matching /api/admin/settings key)">
                             </div>
                         </div>
                     </form>
@@ -280,18 +295,19 @@
                     <form id="gradingForm" class="settings-form">
                         <div class="form-row">
                             <div class="form-group">
-                                <label class="form-label">Passing Percentage</label>
-                                <input type="number" name="passing_percentage" class="form-input" value="40" min="0" max="100">
+                                <label class="form-label" for="passing_percentage">Passing Percentage</label>
+                                <input type="number" name="passing_percentage" id="passing_percentage" class="form-input" value="40" min="0" max="100" disabled title="This setting is not saved by the server yet (no matching /api/admin/settings key)">
                             </div>
                             <div class="form-group">
-                                <label class="form-label">Min Attendance Required (%)</label>
-                                <input type="number" name="min_attendance" class="form-input" value="75" min="0" max="100">
+                                <label class="form-label" for="min_attendance">Min Attendance Required (%)</label>
+                                <input type="number" name="min_attendance" id="min_attendance" class="form-input" value="75" min="1" max="100" required>
+                                <small class="form-hint">Attendance alert threshold (1-100%)</small>
                             </div>
                         </div>
                         
                         <div class="toggle-group">
                             <label class="toggle-label">
-                                <input type="checkbox" class="toggle-input" name="enable_grade_points" checked>
+                                <input type="checkbox" class="toggle-input" name="enable_grade_points" checked disabled title="This setting is not saved by the server yet (no matching /api/admin/settings key)">
                                 <span class="toggle-switch"></span>
                                 <span class="toggle-text">
                                     <strong>Enable Grade Point System</strong>
@@ -304,7 +320,7 @@
             </div>
 
             <!-- Notifications Tab -->
-            <div class="tab-content" id="notifications-tab">
+            <div class="tab-content" id="notifications-tab" role="tabpanel" aria-labelledby="tab-notifications">
                 <div class="settings-section">
                     <h3 class="settings-section-title">
                         Email Notifications
@@ -312,7 +328,7 @@
                     <form id="emailNotifForm" class="settings-form">
                         <div class="toggle-group">
                             <label class="toggle-label">
-                                <input type="checkbox" class="toggle-input" name="email_new_user" checked>
+                                <input type="checkbox" class="toggle-input" name="email_new_user" checked disabled title="This setting is not saved by the server yet (no matching /api/admin/settings key)">
                                 <span class="toggle-switch"></span>
                                 <span class="toggle-text">
                                     <strong>New User Registration</strong>
@@ -320,7 +336,7 @@
                                 </span>
                             </label>
                             <label class="toggle-label">
-                                <input type="checkbox" class="toggle-input" name="email_assignments" checked>
+                                <input type="checkbox" class="toggle-input" name="email_assignments" checked disabled title="This setting is not saved by the server yet (no matching /api/admin/settings key)">
                                 <span class="toggle-switch"></span>
                                 <span class="toggle-text">
                                     <strong>Assignment Notifications</strong>
@@ -328,7 +344,7 @@
                                 </span>
                             </label>
                             <label class="toggle-label">
-                                <input type="checkbox" class="toggle-input" name="email_attendance" checked>
+                                <input type="checkbox" class="toggle-input" name="email_attendance" checked disabled title="This setting is not saved by the server yet (no matching /api/admin/settings key)">
                                 <span class="toggle-switch"></span>
                                 <span class="toggle-text">
                                     <strong>Attendance Alerts</strong>
@@ -344,6 +360,15 @@
                                 </span>
                             </label>
                         </div>
+                        <div class="form-group">
+                            <label class="form-label" for="notification_digest">Notification Digest</label>
+                            <select id="notification_digest" name="notification_digest" class="form-select" required>
+                                <option value="off">Off</option>
+                                <option value="daily" selected>Daily</option>
+                                <option value="weekly">Weekly</option>
+                            </select>
+                            <small class="form-hint">How often admins receive digest notifications</small>
+                        </div>
                     </form>
                 </div>
 
@@ -354,7 +379,7 @@
                     <form id="pushNotifForm" class="settings-form">
                         <div class="toggle-group">
                             <label class="toggle-label">
-                                <input type="checkbox" class="toggle-input" name="push_enabled" checked>
+                                <input type="checkbox" class="toggle-input" name="push_enabled" checked disabled title="This setting is not saved by the server yet (no matching /api/admin/settings key)">
                                 <span class="toggle-switch"></span>
                                 <span class="toggle-text">
                                     <strong>Enable Push Notifications</strong>
@@ -362,7 +387,7 @@
                                 </span>
                             </label>
                             <label class="toggle-label">
-                                <input type="checkbox" class="toggle-input" name="push_grades">
+                                <input type="checkbox" class="toggle-input" name="push_grades" disabled title="This setting is not saved by the server yet (no matching /api/admin/settings key)">
                                 <span class="toggle-switch"></span>
                                 <span class="toggle-text">
                                     <strong>Grade Updates</strong>
@@ -370,7 +395,7 @@
                                 </span>
                             </label>
                             <label class="toggle-label">
-                                <input type="checkbox" class="toggle-input" name="push_events" checked>
+                                <input type="checkbox" class="toggle-input" name="push_events" checked disabled title="This setting is not saved by the server yet (no matching /api/admin/settings key)">
                                 <span class="toggle-switch"></span>
                                 <span class="toggle-text">
                                     <strong>Event Reminders</strong>
@@ -383,7 +408,7 @@
             </div>
 
             <!-- Database Tab -->
-            <div class="tab-content" id="database-tab">
+            <div class="tab-content" id="database-tab" role="tabpanel" aria-labelledby="tab-database">
                 <div class="settings-section">
                     <h3 class="settings-section-title">
                         Database Management
@@ -450,7 +475,7 @@
             </div>
 
             <!-- Security Tab -->
-            <div class="tab-content" id="security-tab">
+            <div class="tab-content" id="security-tab" role="tabpanel" aria-labelledby="tab-security">
                 <div class="settings-section">
                     <h3 class="settings-section-title">
                         Security Settings
@@ -458,7 +483,7 @@
                     <form id="securityForm" class="settings-form">
                         <div class="toggle-group">
                             <label class="toggle-label">
-                                <input type="checkbox" class="toggle-input" name="enforce_2fa">
+                                <input type="checkbox" class="toggle-input" name="enforce_2fa" disabled title="This setting is not saved by the server yet (no matching /api/admin/settings key)">
                                 <span class="toggle-switch"></span>
                                 <span class="toggle-text">
                                     <strong>Enforce Two-Factor Authentication</strong>
@@ -466,7 +491,7 @@
                                 </span>
                             </label>
                             <label class="toggle-label">
-                                <input type="checkbox" class="toggle-input" name="password_expiry" checked>
+                                <input type="checkbox" class="toggle-input" name="password_expiry" checked disabled title="This setting is not saved by the server yet (no matching /api/admin/settings key)">
                                 <span class="toggle-switch"></span>
                                 <span class="toggle-text">
                                     <strong>Password Expiration</strong>
@@ -474,7 +499,7 @@
                                 </span>
                             </label>
                             <label class="toggle-label">
-                                <input type="checkbox" class="toggle-input" name="login_attempts" checked>
+                                <input type="checkbox" class="toggle-input" name="login_attempts" checked disabled title="This setting is not saved by the server yet (no matching /api/admin/settings key)">
                                 <span class="toggle-switch"></span>
                                 <span class="toggle-text">
                                     <strong>Login Attempt Limit</strong>
@@ -485,12 +510,12 @@
                         
                         <div class="form-row">
                             <div class="form-group">
-                                <label class="form-label">Min Password Length</label>
-                                <input type="number" name="min_password_length" class="form-input" value="8" min="6" max="20">
+                                <label class="form-label" for="min_password_length">Min Password Length</label>
+                                <input type="number" name="min_password_length" id="min_password_length" class="form-input" value="8" min="6" max="20" disabled title="This setting is not saved by the server yet (no matching /api/admin/settings key)">
                             </div>
                             <div class="form-group">
-                                <label class="form-label">Max Login Attempts</label>
-                                <input type="number" name="max_login_attempts" class="form-input" value="5" min="3" max="10">
+                                <label class="form-label" for="max_login_attempts">Max Login Attempts</label>
+                                <input type="number" name="max_login_attempts" id="max_login_attempts" class="form-input" value="5" min="3" max="10" disabled title="This setting is not saved by the server yet (no matching /api/admin/settings key)">
                             </div>
                         </div>
                     </form>
@@ -530,15 +555,15 @@
             </div>
 
             <!-- Appearance Tab -->
-            <div class="tab-content" id="appearance-tab">
+            <div class="tab-content" id="appearance-tab" role="tabpanel" aria-labelledby="tab-appearance">
                 <div class="settings-section">
                     <h3 class="settings-section-title">
                         Theme & Appearance
                     </h3>
                     <form id="appearanceForm" class="settings-form">
                         <div class="form-group">
-                            <label class="form-label">Default Theme</label>
-                            <select name="default_theme" class="form-select">
+                            <label class="form-label" for="default_theme">Default Theme</label>
+                            <select name="default_theme" id="default_theme" class="form-select" disabled title="This setting is not saved by the server yet (no matching /api/admin/settings key)">
                                 <option value="system">System Default</option>
                                 <option value="light">Light Mode</option>
                                 <option value="dark" selected>Dark Mode</option>
@@ -547,7 +572,7 @@
                         
                         <div class="toggle-group">
                             <label class="toggle-label">
-                                <input type="checkbox" class="toggle-input" name="allow_theme_switch" checked>
+                                <input type="checkbox" class="toggle-input" name="allow_theme_switch" checked disabled title="This setting is not saved by the server yet (no matching /api/admin/settings key)">
                                 <span class="toggle-switch"></span>
                                 <span class="toggle-text">
                                     <strong>Allow User Theme Selection</strong>
@@ -555,7 +580,7 @@
                                 </span>
                             </label>
                             <label class="toggle-label">
-                                <input type="checkbox" class="toggle-input" name="enable_animations" checked>
+                                <input type="checkbox" class="toggle-input" name="enable_animations" checked disabled title="This setting is not saved by the server yet (no matching /api/admin/settings key)">
                                 <span class="toggle-switch"></span>
                                 <span class="toggle-text">
                                     <strong>Enable Animations</strong>
@@ -572,9 +597,9 @@
                     </h3>
                     <form id="brandingForm" class="settings-form">
                         <div class="form-group">
-                            <label class="form-label">Institution Logo</label>
+                            <span class="form-label">Institution Logo</span>
                             <div class="file-upload-area">
-                                <input type="file" id="logoUpload" accept="image/*" hidden>
+                                <input type="file" id="logoUpload" accept="image/*" hidden disabled title="Logo upload is not available on the server yet">
                                 <label for="logoUpload" class="file-upload-label">
                                     <span class="upload-icon">+</span>
                                     <span>Click to upload logo</span>
@@ -583,9 +608,9 @@
                             </div>
                         </div>
                         <div class="form-group">
-                            <label class="form-label">Favicon</label>
+                            <span class="form-label">Favicon</span>
                             <div class="file-upload-area">
-                                <input type="file" id="faviconUpload" accept="image/x-icon,image/png" hidden>
+                                <input type="file" id="faviconUpload" accept="image/x-icon,image/png" hidden disabled title="Favicon upload is not available on the server yet">
                                 <label for="faviconUpload" class="file-upload-label">
                                     <span class="upload-icon">+</span>
                                     <span>Click to upload favicon</span>
@@ -600,7 +625,7 @@
     </main>
 
     <!-- Theme Toggle -->
-    <button class="theme-toggle" id="themeToggle" title="Toggle theme">
+    <button type="button" class="theme-toggle" id="themeToggle" title="Toggle theme" aria-label="Toggle theme">
             <span class="theme-icon" aria-hidden="true"></span>
         </button>
 
@@ -705,6 +730,9 @@
             border-color: color-mix(in oklab, var(--color-accent) 40%, transparent);
             color: var(--color-accent-text);
         }
+
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
 
         /* sections - hairline panels */
         .settings-section {

@@ -6,72 +6,164 @@
   }
 })();
 
-(function(){
+(function () {
   'use strict';
   const bodyEl = document.getElementById('deptTableBody');
+  const cardsEl = document.getElementById('deptCards');
+  const tableEl = document.getElementById('deptTable');
+  const emptyEl = document.getElementById('deptEmpty');
   const searchEl = document.getElementById('deptSearch');
+  const sortEl = document.getElementById('sortBy');
+  const countEl = document.getElementById('deptCount');
 
-  function row(d){
+  // The API is read-only: GET /api/admin/departments derives departments from
+  // users.department. There is no POST/PUT/DELETE departments endpoint, so this
+  // page offers no create/edit/delete actions.
+  let allItems = null;
+  let loadState = 'idle'; // idle | loading | ready | error
+  let currentView = 'cards';
+
+  function escapeHtml(s) {
+    return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+  function num(v) {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : 0;
+  }
+  function teacherOf(d) {
+    // The server returns `hod` as the first teacher it encounters for the
+    // department, not a designated head of department.
+    return d.hod || '';
+  }
+
+  function row(d) {
     return `<tr>
       <td>${escapeHtml(d.code)}</td>
       <td>${escapeHtml(d.name)}</td>
-      <td>${escapeHtml(d.hod||'-')}</td>
-      <td>${Number(d.total_students||0)}</td>
-      <td>${Number(d.total_teachers||0)}</td>
-      <td>${Number(d.active_courses||0)}</td>
+      <td>${escapeHtml(teacherOf(d) || '-')}</td>
+      <td>${num(d.total_students)}</td>
+      <td>${num(d.total_teachers)}</td>
     </tr>`;
   }
-  function render(items, allItems = items){
-    if(!bodyEl) return;
-    bodyEl.innerHTML = items && items.length ? items.map(row).join('') : '<tr><td colspan="6">No departments match the current filter</td></tr>';
-    
-    // Update overall summary stats from unfiltered collection so search doesn't distort totals
-    updateStats(allItems);
+
+  function card(d) {
+    return `<article class="department-card">
+      <span class="department-code">${escapeHtml(d.code)}</span>
+      <div class="department-name">${escapeHtml(d.name)}</div>
+      <div class="department-hod">First listed teacher: ${escapeHtml(teacherOf(d) || '-')}</div>
+      <div class="department-stats">
+        <div><div class="department-stat-value">${num(d.total_students)}</div><div class="department-stat-label">Students</div></div>
+        <div><div class="department-stat-value">${num(d.total_teachers)}</div><div class="department-stat-label">Faculty</div></div>
+      </div>
+    </article>`;
   }
-  function escapeHtml(s){ return String(s??'').replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c])); }
+
+  function setStat(id, val) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = val;
+  }
 
   function updateStats(items) {
-    // Calculate totals from departments data
-    const totalDepts = items.length;
-    const totalStudents = items.reduce((sum, d) => sum + Number(d.total_students || 0), 0);
-    const totalTeachers = items.reduce((sum, d) => sum + Number(d.total_teachers || 0), 0);
-    const totalCourses = items.reduce((sum, d) => sum + Number(d.active_courses || 0), 0);
-    
-    // Update stat boxes
-    const setEl = (id, val) => { const el = document.getElementById(id); if(el) el.textContent = val; };
-    setEl('totalDepartments', totalDepts);
-    setEl('totalStudents', totalStudents);
-    setEl('totalTeachers', totalTeachers);
-    setEl('totalCourses', totalCourses);
+    // Totals come from the unfiltered collection so searching does not distort them.
+    setStat('totalDepartments', items.length);
+    setStat('totalStudents', items.reduce((sum, d) => sum + num(d.total_students), 0));
+    setStat('totalTeachers', items.reduce((sum, d) => sum + num(d.total_teachers), 0));
   }
 
-  function renderError(){
-    if(!bodyEl) return;
-    bodyEl.innerHTML = '<tr><td colspan="6" style="text-align:center; padding: 2rem; font-family: \'IBM Plex Mono\', ui-monospace, monospace; letter-spacing: 0.08em; color: var(--text-secondary);">DEPARTMENTS UNAVAILABLE — COULD NOT REACH THE SERVER</td></tr>';
+  function resetStats() {
+    setStat('totalDepartments', '--');
+    setStat('totalStudents', '--');
+    setStat('totalTeachers', '--');
+    if (countEl) countEl.textContent = '';
   }
 
-  async function load(){
-    try{
-      let res;
-      try{
-        res = await fetch('/api/admin/departments', { headers: { Authorization: `Bearer ${APP.Storage.get('accessToken')||''}` }}).then(r=>r.ok?r.json():null);
-      }catch(_){ res = null; }
-      if(!res || !res.success){
-        console.error('Departments endpoint failed');
-        renderError();
-        return;
-      }
-      const items = res?.data || [];
-      const q = searchEl?.value?.trim()?.toLowerCase();
-      const filtered = q? items.filter(d=>`${d.code} ${d.name} ${d.hod}`.toLowerCase().includes(q)) : items;
-      render(filtered, items);
-    }catch(err){ console.error('Departments load failed', err); render([]); }
+  function retryButton() {
+    return '<button type="button" class="btn btn-secondary dept-retry">Retry</button>';
   }
 
-  searchEl?.addEventListener('input', debounce(load, 250));
-  function debounce(fn,ms){ let t; return (...a)=>{ clearTimeout(t); t=setTimeout(()=>fn.apply(this,a),ms); }; }
+  function renderError() {
+    loadState = 'error';
+    resetStats();
+    if (bodyEl) {
+      bodyEl.innerHTML = `<tr><td colspan="5" style="text-align:center; padding: 2rem;">Departments unavailable — could not reach the server.<br>${retryButton()}</td></tr>`;
+    }
+    if (cardsEl) {
+      cardsEl.innerHTML = `<div><p class="empty-state-hint">Departments unavailable — could not reach the server.</p>${retryButton()}</div>`;
+    }
+    applyView();
+  }
 
-  const modalEl = document.getElementById('departmentModal');
+  function filteredItems() {
+    if (!allItems) return [];
+    const q = searchEl?.value?.trim()?.toLowerCase();
+    const filtered = q
+      ? allItems.filter(d => `${d.code || ''} ${d.name || ''} ${teacherOf(d)}`.toLowerCase().includes(q))
+      : allItems.slice();
+    const key = sortEl?.value || 'name';
+    const byName = (a, b) => String(a.name || '').localeCompare(String(b.name || ''));
+    if (key === 'students') filtered.sort((a, b) => num(b.total_students) - num(a.total_students) || byName(a, b));
+    else if (key === 'teachers') filtered.sort((a, b) => num(b.total_teachers) - num(a.total_teachers) || byName(a, b));
+    else filtered.sort(byName);
+    return filtered;
+  }
+
+  function applyView() {
+    const showEmpty = loadState === 'ready' && Array.isArray(allItems) && allItems.length === 0;
+    if (emptyEl) emptyEl.style.display = showEmpty ? '' : 'none';
+    if (cardsEl) cardsEl.style.display = !showEmpty && currentView === 'cards' ? '' : 'none';
+    if (tableEl) tableEl.style.display = !showEmpty && currentView === 'table' ? '' : 'none';
+  }
+
+  function renderFiltered() {
+    if (loadState !== 'ready' || !allItems) return;
+    const items = filteredItems();
+
+    if (countEl) {
+      countEl.textContent = items.length === allItems.length
+        ? `${allItems.length} department${allItems.length === 1 ? '' : 's'}`
+        : `${items.length} of ${allItems.length}`;
+    }
+
+    if (bodyEl) {
+      bodyEl.innerHTML = items.length
+        ? items.map(row).join('')
+        : `<tr><td colspan="5" style="text-align:center; padding: 2rem;">${allItems.length ? 'No departments match the current filter.' : 'No departments yet.'}</td></tr>`;
+    }
+    if (cardsEl) {
+      cardsEl.innerHTML = items.length
+        ? items.map(card).join('')
+        : `<p class="empty-state-hint">${allItems.length ? 'No departments match the current filter.' : 'No departments yet.'}</p>`;
+    }
+    updateStats(allItems);
+    applyView();
+  }
+
+  async function fetchDepartments() {
+    const res = await fetch('/api/admin/departments', {
+      headers: { Authorization: `Bearer ${APP.Storage.get('accessToken') || ''}` }
+    }).then(r => (r.ok ? r.json() : null));
+    if (!res || !res.success || !Array.isArray(res.data)) return null;
+    return res.data;
+  }
+
+  async function load() {
+    if (loadState === 'loading') return;
+    loadState = 'loading';
+    let items = null;
+    try {
+      items = await fetchDepartments();
+    } catch (err) {
+      console.error('Departments load failed', err);
+      items = null;
+    }
+    if (!items) {
+      renderError();
+      return;
+    }
+    allItems = items;
+    loadState = 'ready';
+    renderFiltered();
+  }
 
   function notifyDept(message, type) {
     if (window.Toast?.[type]) window.Toast[type](message);
@@ -80,55 +172,76 @@
     else console.warn(message);
   }
 
-  function openDepartmentModal(){
-    if (!modalEl) { console.warn('Department modal not found'); return; }
-    document.getElementById('modalTitleText').textContent = 'Add New Department';
-    modalEl.style.display = 'flex';
+  function csvCell(cell) {
+    const raw = String(cell ?? '');
+    // Prefix formula-like cells (allowing leading whitespace) so a department
+    // name or code cannot inject a formula into an exported spreadsheet.
+    const val = /^[ \t\r\n]*[=+\-@]/.test(raw) ? `'${raw}` : raw;
+    return /[",\n\r]/.test(val) ? '"' + val.replace(/"/g, '""') + '"' : val;
   }
 
-  window.closeDepartmentModal = function(){
-    if (modalEl) modalEl.style.display = 'none';
+  window.exportDepartments = async function () {
+    let items = loadState === 'ready' ? allItems : null;
+    if (!items) {
+      try {
+        items = await fetchDepartments();
+      } catch (err) {
+        console.error('Export departments failed', err);
+      }
+      if (!items) {
+        notifyDept('Could not export departments — the server could not be reached.', 'error');
+        return;
+      }
+    }
+    if (!items.length) { notifyDept('No departments available to export', 'warning'); return; }
+    const rows = [['Code', 'Name', 'First listed teacher', 'Students', 'Faculty']].concat(
+      items.map(d => [d.code, d.name, teacherOf(d), num(d.total_students), num(d.total_teachers)])
+    );
+    const csv = rows.map(r => r.map(csvCell).join(',')).join('\n');
+    const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = `departments-${new Date().toISOString().split('T')[0]}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(link.href);
+    notifyDept('Departments exported to CSV', 'success');
   };
 
-  window.exportDepartments = function(){
-    fetch('/api/admin/departments', { headers: { Authorization: `Bearer ${APP.Storage.get('accessToken')||''}` } })
-      .then(r => r.ok ? r.json() : null)
-      .then(res => {
-        const items = res?.data || [];
-        if (!items.length) { notifyDept('No departments available to export', 'warning'); return; }
-        const rows = [['Code','Name','HOD','Students','Faculty','Courses']].concat(
-          items.map(d => [d.code, d.name, d.hod || '', d.total_students || 0, d.total_teachers || 0, d.active_courses || 0])
-        );
-        const csv = rows.map(row => row.map(cell => {
-          const raw = String(cell ?? '');
-          const val = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
-          return /[",\n]/.test(val) ? '"' + val.replace(/"/g, '""') + '"' : val;
-        }).join(',')).join('\n');
-        const blob = new Blob(["\ufeff" + csv], { type: 'text/csv;charset=utf-8;' });
-        const link = document.createElement('a');
-        link.href = URL.createObjectURL(blob);
-        link.download = `departments-${new Date().toISOString().split('T')[0]}.csv`;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        URL.revokeObjectURL(link.href);
-        notifyDept('Departments exported to CSV', 'success');
-      })
-      .catch(err => console.error('Export departments failed', err));
-  };
+  function debounce(fn, ms) {
+    let t;
+    return (...a) => { clearTimeout(t); t = setTimeout(() => fn.apply(this, a), ms); };
+  }
 
   document.addEventListener('DOMContentLoaded', () => {
-    document.getElementById('addDeptBtn')?.addEventListener('click', openDepartmentModal);
-    const form = document.getElementById('departmentForm');
-    form?.addEventListener('submit', (e) => {
-      e.preventDefault();
-      notifyDept('Department creation via web UI is read-only; manage departments in backend config.', 'info');
-      window.closeDepartmentModal();
+    load();
+
+    searchEl?.addEventListener('input', debounce(renderFiltered, 250));
+    sortEl?.addEventListener('change', renderFiltered);
+
+    document.getElementById('resetFilters')?.addEventListener('click', () => {
+      if (searchEl) searchEl.value = '';
+      if (sortEl) sortEl.value = 'name';
+      renderFiltered();
     });
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && modalEl && modalEl.style.display === 'flex') window.closeDepartmentModal();
+
+    document.querySelectorAll('.view-toggle .view-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        currentView = btn.dataset.view === 'table' ? 'table' : 'cards';
+        document.querySelectorAll('.view-toggle .view-btn').forEach(b => {
+          const active = b === btn;
+          b.classList.toggle('active', active);
+          b.setAttribute('aria-pressed', String(active));
+        });
+        applyView();
+      });
+    });
+
+    [bodyEl, cardsEl].forEach(container => {
+      container?.addEventListener('click', (e) => {
+        if (e.target.closest('.dept-retry')) load();
+      });
     });
   });
-
-  document.addEventListener('DOMContentLoaded', load);
 })();

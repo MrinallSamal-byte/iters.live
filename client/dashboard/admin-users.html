@@ -116,7 +116,7 @@
                         <label for="filterRole" class="filter-label">
                             Role
                         </label>
-                        <select id="filterRole" class="filter-select" onchange="loadUsers()">
+                        <select id="filterRole" class="filter-select" onchange="onUsersFilterChange()">
                             <option value="">All Roles</option>
                             <option value="student">Students</option>
                             <option value="teacher">Teachers</option>
@@ -128,7 +128,7 @@
                         <label for="filterDept" class="filter-label">
                             Department
                         </label>
-                        <select id="filterDept" class="filter-select" onchange="loadUsers()">
+                        <select id="filterDept" class="filter-select" onchange="onUsersFilterChange()">
                             <option value="">All Departments</option>
                             <option value="CSE">Computer Science</option>
                             <option value="ECE">Electronics</option>
@@ -143,7 +143,7 @@
                         <label for="filterStatus" class="filter-label">
                             Status
                         </label>
-                        <select id="filterStatus" class="filter-select" onchange="loadUsers()">
+                        <select id="filterStatus" class="filter-select" onchange="onUsersFilterChange()">
                             <option value="">All Status</option>
                             <option value="active">Active</option>
                             <option value="inactive">Inactive</option>
@@ -158,7 +158,7 @@
             <div class="section-header-formal">
                 <h2 class="section-title-formal">
                     All Users
-                    <span id="userCount" class="result-count"></span>
+                    <span id="userCount" class="result-count" aria-live="polite"></span>
                 </h2>
             </div>
             
@@ -166,13 +166,13 @@
                 <table class="data-table modern-table">
                     <thead>
                         <tr>
-                            <th>Reg No</th>
-                            <th>Name</th>
-                            <th>Role</th>
-                            <th>Department</th>
-                            <th>Email</th>
-                            <th>Status</th>
-                            <th>Actions</th>
+                            <th scope="col">Reg No</th>
+                            <th scope="col">Name</th>
+                            <th scope="col">Role</th>
+                            <th scope="col">Department</th>
+                            <th scope="col">Email</th>
+                            <th scope="col">Status</th>
+                            <th scope="col">Actions</th>
                         </tr>
                     </thead>
                     <tbody id="usersTableBody">
@@ -184,35 +184,35 @@
     </main>
 
     <!-- Add User Modal -->
-    <div id="addUserModal" class="modal" style="display: none;">
+    <div id="addUserModal" class="modal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="addUserModalTitle">
         <div class="modal-overlay" onclick="closeAddUserModal()"></div>
         <div class="modal-content glass-card">
             <div class="modal-header">
-                <h3 class="modal-title">
+                <h3 class="modal-title" id="addUserModalTitle">
                     Add New User
                 </h3>
-                <button class="modal-close" onclick="closeAddUserModal()">×</button>
+                <button class="modal-close" aria-label="Close" onclick="closeAddUserModal()">×</button>
             </div>
             <form id="addUserForm" class="modal-body" method="post" autocomplete="off">
                 <div class="form-group">
-                    <label class="form-label">Full Name</label>
-                    <input type="text" name="name" class="form-input" placeholder="Enter full name" required>
+                    <label class="form-label" for="addUserName">Full Name</label>
+                    <input type="text" id="addUserName" name="name" class="form-input" placeholder="Enter full name" required>
                 </div>
                 
                 <div class="form-group">
-                    <label class="form-label">Registration Number</label>
-                    <input type="text" name="registration_number" class="form-input" placeholder="Enter reg number" required>
+                    <label class="form-label" for="addUserRegistrationNumber">Registration Number</label>
+                    <input type="text" id="addUserRegistrationNumber" name="registration_number" class="form-input" placeholder="Enter reg number" required maxlength="40" pattern="[A-Za-z0-9][A-Za-z0-9_-]{2,39}" title="3-40 letters, digits, hyphens or underscores, starting with a letter or digit">
                 </div>
                 
                 <div class="form-group">
-                    <label class="form-label">Email Address</label>
-                    <input type="email" name="email" class="form-input" placeholder="user@example.com" required>
+                    <label class="form-label" for="addUserEmail">Email Address</label>
+                    <input type="email" id="addUserEmail" name="email" class="form-input" placeholder="user@example.com" required>
                 </div>
                 
                 <div class="form-row">
                     <div class="form-group">
-                        <label class="form-label">Role</label>
-                        <select name="role" class="form-select" required>
+                        <label class="form-label" for="addUserRole">Role</label>
+                        <select id="addUserRole" name="role" class="form-select" required>
                             <option value="">Select Role</option>
                             <option value="student">Student</option>
                             <option value="teacher">Teacher</option>
@@ -221,8 +221,8 @@
                     </div>
                     
                     <div class="form-group">
-                        <label class="form-label">Department</label>
-                        <select name="department" class="form-select" required>
+                        <label class="form-label" for="addUserDepartment">Department</label>
+                        <select id="addUserDepartment" name="department" class="form-select" required>
                             <option value="">Select Department</option>
                             <option value="CSE">Computer Science</option>
                             <option value="ECE">Electronics</option>
@@ -235,8 +235,8 @@
                 </div>
                 
                 <div class="form-group">
-                    <label class="form-label">Password</label>
-                    <input type="password" name="password" class="form-input" placeholder="At least 8 characters" required minlength="8" maxlength="128" autocomplete="new-password">
+                    <label class="form-label" for="addUserPassword">Password</label>
+                    <input type="password" id="addUserPassword" name="password" class="form-input" placeholder="At least 8 characters" required minlength="8" maxlength="128" autocomplete="new-password">
                 </div>
                 
                 <div class="modal-actions">
@@ -252,7 +252,7 @@
     </div>
 
     <!-- Theme Toggle -->
-    <button class="theme-toggle" id="themeToggle" title="Toggle theme">
+    <button class="theme-toggle" id="themeToggle" title="Toggle theme" aria-label="Toggle theme">
             <span class="theme-icon" aria-hidden="true"></span>
         </button>
 

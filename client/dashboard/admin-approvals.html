@@ -122,19 +122,19 @@
             </div>
 
             <div class="filter-buttons-container">
-                <button class="filter-btn active" data-filter="all" onclick="filterApprovals('all')">
+                <button type="button" class="filter-btn active" data-filter="all" aria-pressed="true" onclick="filterApprovals('all')">
                     All Items
                 </button>
-                <button class="filter-btn" data-filter="notes" onclick="filterApprovals('notes')">
+                <button type="button" class="filter-btn" data-filter="notes" aria-pressed="false" onclick="filterApprovals('notes')">
                     Notes
                 </button>
-                <button class="filter-btn" data-filter="assignments" onclick="filterApprovals('assignments')">
+                <button type="button" class="filter-btn" data-filter="assignments" aria-pressed="false" onclick="filterApprovals('assignments')">
                     Assignments
                 </button>
-                <button class="filter-btn" data-filter="events" onclick="filterApprovals('events')">
+                <button type="button" class="filter-btn" data-filter="events" aria-pressed="false" onclick="filterApprovals('events')">
                     Events
                 </button>
-                <button class="filter-btn" data-filter="announcements" onclick="filterApprovals('announcements')">
+                <button type="button" class="filter-btn" data-filter="announcements" aria-pressed="false" onclick="filterApprovals('announcements')">
                     Announcements
                 </button>
             </div>
@@ -143,7 +143,7 @@
         <!-- Approvals Table -->
         <section class="dashboard-section glass-card scroll-reveal">
             <div class="section-header-formal">
-                <h2 class="section-title-formal">
+                <h2 class="section-title-formal" id="approvalsHeading" tabindex="-1">
                     Approval Queue
                     <span id="approvalCount" class="result-count"></span>
                 </h2>
@@ -153,13 +153,13 @@
                 <table class="data-table modern-table">
                     <thead>
                         <tr>
-                            <th>Type</th>
-                            <th>Title</th>
-                            <th>Uploaded By</th>
-                            <th>Department</th>
-                            <th>Submitted Date</th>
-                            <th>Priority</th>
-                            <th>Actions</th>
+                            <th scope="col">Type</th>
+                            <th scope="col">Title</th>
+                            <th scope="col">Uploaded By</th>
+                            <th scope="col">Department</th>
+                            <th scope="col">Submitted Date</th>
+                            <th scope="col">Priority</th>
+                            <th scope="col">Actions</th>
                         </tr>
                     </thead>
                     <tbody id="approvalsTableBody">
@@ -186,7 +186,7 @@
     </main>
 
     <!-- Theme Toggle -->
-    <button class="theme-toggle" id="themeToggle" title="Toggle theme">
+    <button class="theme-toggle" id="themeToggle" title="Toggle theme" aria-label="Toggle theme">
             <span class="theme-icon" aria-hidden="true"></span>
         </button>
 
@@ -318,6 +318,8 @@
             padding: var(--space-md);
             border-bottom: 1px dotted var(--r-line, var(--color-rule));
             color: var(--r-text-2, var(--color-ink-2));
+            /* Real original filenames can be long unbroken strings */
+            overflow-wrap: anywhere;
         }
 
         .modern-table tbody tr {

@@ -104,14 +104,14 @@
             <section class="dashboard-section glass-card">
                 <h2>User Distribution</h2>
                 <div class="chart-wrapper">
-                    <canvas id="userChart" height="250"></canvas>
+                    <canvas id="userChart" height="250" role="img" aria-label="Pie chart showing total students, teachers and admins">Chart: distribution of students, teachers and admins.</canvas>
                 </div>
             </section>
 
             <section class="dashboard-section glass-card">
                 <h2>Department Statistics</h2>
                 <div class="chart-wrapper">
-                    <canvas id="deptChart" height="250"></canvas>
+                    <canvas id="deptChart" height="250" role="img" aria-label="Bar chart showing users per department">Chart: users per department.</canvas>
                 </div>
             </section>
         </div>
@@ -121,10 +121,10 @@
             <table class="data-table">
                 <thead>
                     <tr>
-                        <th>Time</th>
-                        <th>User</th>
-                        <th>Action</th>
-                        <th>Details</th>
+                        <th scope="col">Time</th>
+                        <th scope="col">User</th>
+                        <th scope="col">Action</th>
+                        <th scope="col">Details</th>
                     </tr>
                 </thead>
                 <tbody id="activityLogBody">
@@ -134,7 +134,7 @@
         </section>
     </main>
 
-    <button class="theme-toggle" id="themeToggle" title="Toggle theme">
+    <button class="theme-toggle" id="themeToggle" title="Toggle theme" aria-label="Toggle theme">
             <span class="theme-icon" aria-hidden="true"></span>
         </button>
 
@@ -181,7 +181,7 @@
             color: var(--r-text-3, var(--color-ink-2));
         }
 
-        .dashboard-section > h3 {
+        .dashboard-section > h2 {
             font-family: var(--font-body);
             font-size: 1.15rem;
             font-weight: 800;
@@ -247,6 +247,7 @@
             padding: var(--space-md);
             border-bottom: 1px dotted var(--r-line, var(--color-rule));
             color: var(--r-text-2, var(--color-ink-2));
+            overflow-wrap: anywhere;
         }
 
         .data-table tbody tr {
@@ -307,7 +308,7 @@
 
         /* Light theme normalization */
         body.light-theme .page-title,
-        body.light-theme .dashboard-section > h3,
+        body.light-theme .dashboard-section > h2,
         body.light-theme .stat-number {
             color: var(--color-ink);
         }

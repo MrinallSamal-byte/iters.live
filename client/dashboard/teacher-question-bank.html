@@ -172,7 +172,7 @@
                         <label for="marks" class="form-label">
                             Marks
                         </label>
-                        <input type="number" id="marks" name="marks" class="form-input" placeholder="e.g., 5" min="1" required>
+                        <input type="number" id="marks" name="marks" class="form-input" placeholder="e.g., 5" min="0" max="100" step="1" inputmode="numeric" required>
                     </div>
 
                     <div class="form-group">
@@ -207,28 +207,28 @@
                                 <input type="radio" name="correctOption" value="A">
                                 <span>Option A (Correct)</span>
                             </label>
-                            <textarea class="option-input" id="optionA" placeholder="Enter option A..."></textarea>
+                            <textarea class="option-input" id="optionA" aria-label="Option A text" placeholder="Enter option A..."></textarea>
                         </div>
                         <div class="option-group">
                             <label class="option-label">
                                 <input type="radio" name="correctOption" value="B">
                                 <span>Option B (Correct)</span>
                             </label>
-                            <textarea class="option-input" id="optionB" placeholder="Enter option B..."></textarea>
+                            <textarea class="option-input" id="optionB" aria-label="Option B text" placeholder="Enter option B..."></textarea>
                         </div>
                         <div class="option-group">
                             <label class="option-label">
                                 <input type="radio" name="correctOption" value="C">
                                 <span>Option C (Correct)</span>
                             </label>
-                            <textarea class="option-input" id="optionC" placeholder="Enter option C..."></textarea>
+                            <textarea class="option-input" id="optionC" aria-label="Option C text" placeholder="Enter option C..."></textarea>
                         </div>
                         <div class="option-group">
                             <label class="option-label">
                                 <input type="radio" name="correctOption" value="D">
                                 <span>Option D (Correct)</span>
                             </label>
-                            <textarea class="option-input" id="optionD" placeholder="Enter option D..."></textarea>
+                            <textarea class="option-input" id="optionD" aria-label="Option D text" placeholder="Enter option D..."></textarea>
                         </div>
                     </div>
                 </div>
@@ -255,7 +255,7 @@
                         <span aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4.5v4h4"/></svg></span> Reset
                     </button>
                     <button type="button" class="btn btn-secondary" onclick="importQuestions()">
-                        Import CSV
+                        Import CSV/XLSX
                     </button>
                 </div>
             </form>
@@ -295,14 +295,14 @@
                         <label for="totalMarks" class="form-label">
                             Total Marks
                         </label>
-                        <input type="number" id="totalMarks" class="form-input" placeholder="100" min="1" required>
+                        <input type="number" id="totalMarks" class="form-input" placeholder="100" min="1" step="1" inputmode="numeric" required>
                     </div>
 
                     <div class="form-group">
                         <label for="duration" class="form-label">
                             Duration (mins)
                         </label>
-                        <input type="number" id="duration" class="form-input" placeholder="180" min="1" required>
+                        <input type="number" id="duration" class="form-input" placeholder="180" min="1" step="1" inputmode="numeric" required>
                     </div>
                 </div>
 
@@ -310,16 +310,16 @@
                     <h4>Difficulty Distribution</h4>
                     <div class="form-row">
                         <div class="form-group">
-                            <label>Easy Questions</label>
-                            <input type="number" id="easyCount" class="form-input" placeholder="0" min="0" value="0">
+                            <label for="easyCount">Easy Questions</label>
+                            <input type="number" id="easyCount" class="form-input" placeholder="0" min="0" step="1" inputmode="numeric" value="0">
                         </div>
                         <div class="form-group">
-                            <label>Medium Questions</label>
-                            <input type="number" id="mediumCount" class="form-input" placeholder="0" min="0" value="0">
+                            <label for="mediumCount">Medium Questions</label>
+                            <input type="number" id="mediumCount" class="form-input" placeholder="0" min="0" step="1" inputmode="numeric" value="0">
                         </div>
                         <div class="form-group">
-                            <label>Hard Questions</label>
-                            <input type="number" id="hardCount" class="form-input" placeholder="0" min="0" value="0">
+                            <label for="hardCount">Hard Questions</label>
+                            <input type="number" id="hardCount" class="form-input" placeholder="0" min="0" step="1" inputmode="numeric" value="0">
                         </div>
                     </div>
                 </div>
@@ -342,49 +342,49 @@
                     Question Bank
                 </h2>
                 <div class="filter-tabs">
-                    <button class="tab-btn active" data-filter="all">All</button>
-                    <button class="tab-btn" data-filter="mcq">Mcq</button>
-                    <button class="tab-btn" data-filter="short_answer">Short</button>
-                    <button class="tab-btn" data-filter="essay">Long</button>
+                    <button type="button" class="tab-btn active" data-filter="all" aria-pressed="true">All</button>
+                    <button type="button" class="tab-btn" data-filter="mcq" aria-pressed="false">Mcq</button>
+                    <button type="button" class="tab-btn" data-filter="short_answer" aria-pressed="false">Short</button>
+                    <button type="button" class="tab-btn" data-filter="essay" aria-pressed="false">Long</button>
                 </div>
             </div>
 
             <div class="search-filter-bar">
                 <div class="search-box">
                     <span class="search-icon" aria-hidden="true">#</span>
-                    <input type="text" id="questionSearch" placeholder="Search questions..." class="search-input">
+                    <input type="text" id="questionSearch" placeholder="Search questions..." class="search-input" aria-label="Search questions">
                 </div>
-                <select id="subjectFilter" class="filter-select-small">
+                <select id="subjectFilter" class="filter-select-small" aria-label="Filter by subject">
                     <option value="">All Subjects</option>
                 </select>
-                <select id="difficultyFilter" class="filter-select-small">
+                <select id="difficultyFilter" class="filter-select-small" aria-label="Filter by difficulty">
                     <option value="">All Difficulties</option>
                     <option value="easy">Easy</option>
                     <option value="medium">Medium</option>
                     <option value="hard">Hard</option>
                 </select>
-                <button class="btn btn-secondary" onclick="exportQuestions()">
+                <button type="button" class="btn btn-secondary" onclick="exportQuestions()">
                     Export
                 </button>
             </div>
 
-            <div class="questions-list" id="questionsList">
+            <div class="questions-list" id="questionsList" aria-live="polite">
                 <div class="loading-text">Loading questions…</div>
             </div>
         </section>
     </main>
 
     <!-- Theme Toggle -->
-    <button class="theme-toggle" id="themeToggle" title="Toggle theme">
+    <button type="button" class="theme-toggle" id="themeToggle" title="Toggle theme" aria-label="Toggle dark and light theme">
             <span class="theme-icon" aria-hidden="true"></span>
         </button>
 
     <!-- Question Preview Modal -->
-    <div id="questionModal" class="modal" style="display:none;">
+    <div id="questionModal" class="modal" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="questionModalTitle">
         <div class="modal-content glass-card">
             <div class="modal-header">
-                <h3>Question Details</h3>
-                <button class="modal-close" onclick="closeQuestionModal()">&times;</button>
+                <h3 id="questionModalTitle">Question Details</h3>
+                <button type="button" class="modal-close" aria-label="Close question details" onclick="closeQuestionModal()">&times;</button>
             </div>
             <div class="modal-body" id="questionModalBody">
                 <!-- Dynamic content -->
@@ -712,6 +712,35 @@
             color: var(--color-accent-ink);
         }
 
+        /* Pager buttons (rendered by teacher-question-bank.js) */
+        .view-btn {
+            font-family: var(--font-body);
+            font-size: 0.72rem;
+            font-weight: 600;
+            padding: 0.45rem 0.8rem;
+            min-width: 2.5rem;
+            background: transparent;
+            border: 1px solid var(--np-line-strong);
+            border-radius: 2px;
+            color: var(--np-text-2);
+            cursor: pointer;
+            transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+        }
+
+        .view-btn:hover,
+        .view-btn.active {
+            background: var(--np-red);
+            border-color: var(--np-red);
+            color: var(--color-accent-ink);
+        }
+
+        .tab-btn:focus-visible,
+        .view-btn:focus-visible,
+        .modal-close:focus-visible {
+            outline: 2px solid var(--np-red);
+            outline-offset: 2px;
+        }
+
         /* Search / filter bar */
         .search-filter-bar {
             display: flex;
@@ -778,6 +807,7 @@
         }
 
         .question-card {
+            min-width: 0;
             padding: 1.25rem 1.35rem;
             background: var(--np-panel);
             border: 1px solid var(--np-line);
@@ -847,6 +877,7 @@
             font-size: 0.98rem;
             line-height: 1.6;
             margin-bottom: var(--space-md);
+            overflow-wrap: anywhere;
         }
 
         .question-actions {
@@ -1043,7 +1074,8 @@
 
             .btn,
             .btn-lg,
-            .tab-btn {
+            .tab-btn,
+            .view-btn {
                 min-height: 44px;
             }
 

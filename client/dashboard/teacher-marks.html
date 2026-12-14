@@ -92,22 +92,22 @@
             <div class="stat-box success scroll-reveal">
                 <div class="stat-number" id="marksEntered">--</div>
                 <div class="stat-text">Marks Entered</div>
-                <div class="stat-subtext">This semester</div>
+                <div class="stat-subtext">For this exam</div>
             </div>
             <div class="stat-box info scroll-reveal">
                 <div class="stat-number" id="classAvg">--</div>
                 <div class="stat-text">Class Average</div>
-                <div class="stat-subtext">Overall score</div>
+                <div class="stat-subtext">Of entered marks</div>
             </div>
             <div class="stat-box warning scroll-reveal">
                 <div class="stat-number" id="pending">--</div>
                 <div class="stat-text">Pending</div>
-                <div class="stat-subtext">To be graded</div>
+                <div class="stat-subtext">Not yet entered</div>
             </div>
             <div class="stat-box scroll-reveal">
-                <div class="stat-number" id="passPercentage">--%</div>
+                <div class="stat-number" id="passPercentage">--</div>
                 <div class="stat-text">Pass Rate</div>
-                <div class="stat-subtext">Above passing</div>
+                <div class="stat-subtext">At or above pass mark</div>
             </div>
         </section>
 
@@ -148,14 +148,14 @@
                         <label for="maxMarks" class="filter-label">
                             Max Marks
                         </label>
-                        <input type="number" id="maxMarks" name="maxMarks" class="filter-input" placeholder="100" min="1" max="100" required>
+                        <input type="number" id="maxMarks" name="maxMarks" class="filter-input" placeholder="100" min="1" step="1" inputmode="numeric" required>
                     </div>
                     
                     <div class="filter-group">
                         <label for="passingMarks" class="filter-label">
                             Passing Marks
                         </label>
-                        <input type="number" id="passingMarks" name="passingMarks" class="filter-input" placeholder="40" min="1" max="100" required>
+                        <input type="number" id="passingMarks" name="passingMarks" class="filter-input" placeholder="40" min="1" step="0.1" inputmode="decimal" required>
                     </div>
                 </div>
 
@@ -206,7 +206,7 @@
                     <button type="button" class="btn btn-primary" onclick="loadStudentsForMarks()">
                         Load Students
                     </button>
-                    <button type="button" class="btn btn-secondary" onclick="importCSV()">
+                    <button type="button" class="btn btn-secondary" id="importCsvBtn" onclick="importCSV()">
                         Import CSV
                     </button>
                     <button type="button" class="btn btn-secondary" onclick="downloadTemplate()">
@@ -223,18 +223,18 @@
                     Enter Marks
                     <span id="studentCount" class="result-count"></span>
                 </h2>
-                <div class="marks-summary">
+                <div class="marks-summary" aria-live="polite">
                     <span class="summary-item success">
-                        <span class="summary-icon">✓</span>
-                        Passed: <strong id="passedCount">0</strong>
+                        <span class="summary-icon" aria-hidden="true">✓</span>
+                        Passed: <strong id="passedCount">--</strong>
                     </span>
                     <span class="summary-item warning">
-                        <span class="summary-icon">✕</span>
-                        Failed: <strong id="failedCount">0</strong>
+                        <span class="summary-icon" aria-hidden="true">✕</span>
+                        Failed: <strong id="failedCount">--</strong>
                     </span>
                     <span class="summary-item info">
-                        <span class="summary-icon">%</span>
-                        Average: <strong id="avgMarks">0</strong>
+                        <span class="summary-icon" aria-hidden="true">%</span>
+                        Average: <strong id="avgMarks">--</strong>
                     </span>
                 </div>
             </div>
@@ -243,11 +243,11 @@
                 <table class="data-table modern-table">
                     <thead>
                         <tr>
-                            <th>Roll No</th>
-                            <th>Reg No</th>
-                            <th>Name</th>
-                            <th>Marks (out of <span id="maxMarksDisplay">--</span>)</th>
-                            <th>Status</th>
+                            <th scope="col">Roll No</th>
+                            <th scope="col">Reg No</th>
+                            <th scope="col">Name</th>
+                            <th scope="col">Marks (out of <span id="maxMarksDisplay">--</span>)</th>
+                            <th scope="col">Status</th>
                         </tr>
                     </thead>
                     <tbody id="studentsTableBody">
@@ -280,44 +280,44 @@
             <div class="marks-distribution">
                 <div class="grade-stats">
                     <div class="grade-item">
-                        <div class="grade-label">A+ (90-100)</div>
+                        <div class="grade-label">A+ (90-100%)</div>
                         <div class="grade-bar">
-                            <div class="grade-fill" style="width: 0%" id="gradeA"></div>
+                            <div class="grade-fill" style="width: 0%" id="gradeA" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Share of entered marks in A+ band"></div>
                         </div>
                         <div class="grade-count" id="countA">0</div>
                     </div>
                     <div class="grade-item">
-                        <div class="grade-label">A (80-89)</div>
+                        <div class="grade-label">A (80-89%)</div>
                         <div class="grade-bar">
-                            <div class="grade-fill" style="width: 0%" id="gradeB"></div>
+                            <div class="grade-fill" style="width: 0%" id="gradeB" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Share of entered marks in A band"></div>
                         </div>
                         <div class="grade-count" id="countB">0</div>
                     </div>
                     <div class="grade-item">
-                        <div class="grade-label">B+ (70-79)</div>
+                        <div class="grade-label">B+ (70-79%)</div>
                         <div class="grade-bar">
-                            <div class="grade-fill" style="width: 0%" id="gradeC"></div>
+                            <div class="grade-fill" style="width: 0%" id="gradeC" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Share of entered marks in B+ band"></div>
                         </div>
                         <div class="grade-count" id="countC">0</div>
                     </div>
                     <div class="grade-item">
-                        <div class="grade-label">B (60-69)</div>
+                        <div class="grade-label">B (60-69%)</div>
                         <div class="grade-bar">
-                            <div class="grade-fill" style="width: 0%" id="gradeD"></div>
+                            <div class="grade-fill" style="width: 0%" id="gradeD" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Share of entered marks in B band"></div>
                         </div>
                         <div class="grade-count" id="countD">0</div>
                     </div>
                     <div class="grade-item">
-                        <div class="grade-label">C (50-59)</div>
+                        <div class="grade-label">C (50-59%)</div>
                         <div class="grade-bar">
-                            <div class="grade-fill" style="width: 0%" id="gradeE"></div>
+                            <div class="grade-fill" style="width: 0%" id="gradeE" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Share of entered marks in C band"></div>
                         </div>
                         <div class="grade-count" id="countE">0</div>
                     </div>
                     <div class="grade-item">
-                        <div class="grade-label">F (<50)</div>
+                        <div class="grade-label">F (below 50%)</div>
                         <div class="grade-bar">
-                            <div class="grade-fill fail" style="width: 0%" id="gradeF"></div>
+                            <div class="grade-fill fail" style="width: 0%" id="gradeF" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Share of entered marks in F band"></div>
                         </div>
                         <div class="grade-count" id="countF">0</div>
                     </div>
@@ -325,37 +325,25 @@
             </div>
         </section>
 
-        <!-- Recent Submissions -->
-        <section class="dashboard-section glass-card scroll-reveal">
-            <div class="section-header-formal">
-                <h2 class="section-title-formal">
-                    Recent Marks Submissions
-                </h2>
-            </div>
-            
-            <div class="recent-records" id="recentRecords">
-                <div class="loading-text">Loading recent submissions…</div>
-            </div>
-        </section>
     </main>
 
     <!-- Theme Toggle -->
-    <button class="theme-toggle" id="themeToggle" title="Toggle theme">
+    <button class="theme-toggle" id="themeToggle" type="button" title="Toggle theme" aria-label="Toggle dark and light theme">
             <span class="theme-icon" aria-hidden="true"></span>
         </button>
 
     <!-- File Upload Modal -->
-    <div id="csvModal" class="modal" style="display:none;">
+    <div id="csvModal" class="modal" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="csvModalTitle">
         <div class="modal-content glass-card">
             <div class="modal-header">
-                <h3>Import Marks from CSV</h3>
-                <button class="modal-close" onclick="closeCsvModal()">&times;</button>
+                <h3 id="csvModalTitle">Import Marks from CSV</h3>
+                <button type="button" class="modal-close" onclick="closeCsvModal()" aria-label="Close import dialog">&times;</button>
             </div>
             <div class="modal-body">
                 <div class="upload-area" id="csvUploadArea">
-                    <div class="upload-icon">+</div>
+                    <div class="upload-icon" aria-hidden="true">+</div>
                     <p>Drag & drop CSV file here or click to browse</p>
-                    <input type="file" id="csvFileInput" accept=".csv" style="display:none;">
+                    <input type="file" id="csvFileInput" accept=".csv" style="display:none;" aria-label="CSV file to import">
                     <button class="btn btn-primary" onclick="document.getElementById('csvFileInput').click()">
                         Select CSV File
                     </button>
@@ -427,7 +415,8 @@
 
         .filter-input:focus,
         .filter-select:focus {
-            outline: none;
+            outline: 2px solid var(--r-accent);
+            outline-offset: 1px;
             border-color: var(--r-accent);
             box-shadow: none;
         }
@@ -545,7 +534,8 @@
         }
 
         .marks-input:focus {
-            outline: none;
+            outline: 2px solid var(--r-accent);
+            outline-offset: 1px;
             border-color: var(--r-accent);
         }
 
@@ -720,6 +710,11 @@
             text-align: center;
             padding: 2rem;
             color: var(--r-text-3);
+        }
+
+        .marks-state-error {
+            color: var(--r-accent);
+            font-weight: 600;
         }
 
         .recent-records {

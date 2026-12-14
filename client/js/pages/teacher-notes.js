@@ -13,6 +13,36 @@
     let materialsLoadFailed = false;
     let statusFilter = 'all';
     let currentDetail = null;
+    let lastFocusedElement = null;
+
+    // Server file limits (server/routes/file.routes.js, the /api/files/upload
+    // endpoint this page uses): MAX_FILE_SIZE env or 10 MB by default (render.yaml
+    // sets 10485760), MIME allow-list enforced there; the extension check here
+    // is advisory so oversized/wrong files fail before the upload round-trip.
+    const MAX_FILE_BYTES = 10 * 1024 * 1024;
+    const ALLOWED_FILE_EXTS = ['pdf', 'doc', 'docx', 'ppt', 'pptx', 'jpg', 'jpeg', 'png', 'txt', 'zip'];
+
+    function validateSelectedFile(file) {
+        if (!file) return '';
+        if (file.size > MAX_FILE_BYTES) return 'File is too large. Maximum size is 10 MB.';
+        if (file.size === 0) return 'Selected file is empty.';
+        const name = String(file.name || '');
+        const dot = name.lastIndexOf('.');
+        const ext = dot >= 0 ? name.slice(dot + 1).toLowerCase() : '';
+        if (ext && !ALLOWED_FILE_EXTS.includes(ext)) {
+            return 'Unsupported file type. Allowed: PDF, DOC, DOCX, PPT, PPTX, JPG, PNG, TXT, ZIP.';
+        }
+        return '';
+    }
+
+    // files carry approved (boolean) + status ('approved'|'pending'|'rejected',
+    // see file.routes toPublicFile and admin reject in admin.routes.js).
+    function materialStatus(m) {
+        const status = String(m?.status || '').toLowerCase();
+        if (status === 'rejected') return 'rejected';
+        if (m?.approved === true || status === 'approved') return 'approved';
+        return 'pending';
+    }
 
     const els = {};
 
@@ -34,10 +64,6 @@
         else console.log(`[${type}] ${message}`);
     }
 
-    function currentUser() {
-        return window.APP?.Storage?.get?.('user') || {};
-    }
-
     function cacheEls() {
         els.form = document.getElementById('uploadNotesForm');
         els.file = document.getElementById('file');
@@ -56,9 +82,19 @@
         els.file?.addEventListener('change', () => {
             const file = els.file.files?.[0];
             if (!els.filePreview) return;
+            const problem = validateSelectedFile(file);
+            if (problem) {
+                notify(problem, 'error');
+                els.file.value = '';
+                els.filePreview.innerHTML = '';
+                els.filePreview.classList.remove('active');
+                return;
+            }
             els.filePreview.innerHTML = file
                 ? `<div style="padding:0.75rem;"> <strong>${esc(file.name)}</strong> (${(file.size / 1024 / 1024).toFixed(2)} MB)</div>`
                 : '';
+            // .file-preview is display:none until .active (page CSS).
+            els.filePreview.classList.toggle('active', Boolean(file));
         });
 
         els.form?.addEventListener('submit', handleUpload);
@@ -69,8 +105,12 @@
 
         document.querySelectorAll('.filter-tabs .tab-btn[data-filter]').forEach(btn => {
             btn.addEventListener('click', () => {
-                document.querySelectorAll('.filter-tabs .tab-btn').forEach(b => b.classList.remove('active'));
+                document.querySelectorAll('.filter-tabs .tab-btn').forEach(b => {
+                    b.classList.remove('active');
+                    b.setAttribute('aria-pressed', 'false');
+                });
                 btn.classList.add('active');
+                btn.setAttribute('aria-pressed', 'true');
                 statusFilter = btn.dataset.filter || 'all';
                 renderTable();
             });
@@ -79,18 +119,34 @@
         els.modal?.addEventListener('click', (e) => {
             if (e.target === els.modal) closeDetailsModal();
         });
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && currentDetail) closeDetailsModal();
+        });
     }
 
     function debounce(fn, ms) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn.apply(null, a), ms); }; }
 
     async function loadMaterials() {
         try {
-            const resp = await fetch('/api/files?mine=true&limit=100', { headers: authHeaders() });
-            if (!resp.ok) throw new Error(`Request failed (${resp.status})`);
-            const payload = await resp.json();
-            const me = String(currentUser().id ?? '');
+            // Server caps limit at 100 and returns pagination.totalPages; walk
+            // every page so stats/table are not silently truncated at 100.
+            // mine=true is filtered server-side by uploaded_by (file.routes),
+            // so no client-side owner re-filter on a possibly-different id shape.
+            let all = [];
+            let page = 1;
+            let totalPages = 1;
+            do {
+                const resp = await fetch(`/api/files?mine=true&limit=100&page=${page}`, { headers: authHeaders() });
+                if (!resp.ok) throw new Error(`Request failed (${resp.status})`);
+                const payload = await resp.json();
+                all = all.concat(payload?.data?.files || []);
+                const reported = Number(payload?.data?.pagination?.totalPages);
+                totalPages = Number.isFinite(reported) && reported > 0 ? reported : page;
+                page += 1;
+            } while (page <= totalPages);
             materialsLoadFailed = false;
-            materials = (payload?.data?.files || []).filter(f => String(f.uploaded_by ?? '') === me);
+            materials = all;
         } catch (err) {
             console.error('Failed to load study materials:', err);
             materials = [];
@@ -112,8 +168,8 @@
     function updateStats() {
         const setEl = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
         setEl('totalNotes', materials.length);
-        setEl('approvedNotes', materials.filter(m => m.approved).length);
-        setEl('pendingNotes', materials.filter(m => !m.approved).length);
+        setEl('approvedNotes', materials.filter(m => materialStatus(m) === 'approved').length);
+        setEl('pendingNotes', materials.filter(m => materialStatus(m) === 'pending').length);
         setEl('totalDownloads', materials.reduce((sum, m) => sum + Number(m.download_count || 0), 0));
     }
 
@@ -131,8 +187,14 @@
         const semester = document.getElementById('semester')?.value;
         const tags = document.getElementById('tags')?.value?.trim();
 
-        if (!title || !subject || !description || !category || !file) {
+        if (!title || !subject || !description || !category || !unit || !department || !year || !semester || !file) {
             notify('Please fill in all required fields and choose a file', 'error');
+            return;
+        }
+
+        const fileProblem = validateSelectedFile(file);
+        if (fileProblem) {
+            notify(fileProblem, 'error');
             return;
         }
 
@@ -149,7 +211,11 @@
         formData.append('description', composedDescription);
 
         const submitBtn = els.form.querySelector('[type="submit"]');
-        submitBtn && (submitBtn.disabled = true);
+        const submitBtnHtml = submitBtn ? submitBtn.innerHTML : '';
+        if (submitBtn) {
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Uploading…';
+        }
 
         try {
             const resp = await fetch('/api/files/upload', {
@@ -166,13 +232,19 @@
             console.error('Upload failed:', err);
             notify(err.message || 'Failed to upload material', 'error');
         } finally {
-            submitBtn && (submitBtn.disabled = false);
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = submitBtnHtml;
+            }
         }
     }
 
     window.resetForm = function () {
         els.form?.reset();
-        if (els.filePreview) els.filePreview.innerHTML = '';
+        if (els.filePreview) {
+            els.filePreview.innerHTML = '';
+            els.filePreview.classList.remove('active');
+        }
     };
 
     function visibleMaterials() {
@@ -187,9 +259,7 @@
             return true;
         }).filter(m => {
             if (statusFilter === 'all') return true;
-            if (statusFilter === 'approved') return Boolean(m.approved);
-            if (statusFilter === 'pending') return !m.approved;
-            return false;
+            return materialStatus(m) === statusFilter;
         });
     }
 
@@ -200,18 +270,24 @@
         if (!items.length) {
             els.tableBody.innerHTML = materialsLoadFailed
                 ? '<tr><td colspan="9" class="loading-text">Could not load your uploads. Check your connection and refresh.</td></tr>'
-                : '<tr><td colspan="9" class="loading-text">No study materials uploaded yet</td></tr>';
+                : materials.length
+                    ? '<tr><td colspan="9" class="loading-text">No materials match your filters</td></tr>'
+                    : '<tr><td colspan="9" class="loading-text">No study materials uploaded yet</td></tr>';
             return;
         }
 
-        els.tableBody.innerHTML = items.map(m => `
+        els.tableBody.innerHTML = items.map(m => {
+            const st = materialStatus(m);
+            const badgeClass = st === 'approved' ? 'badge badge-success' : st === 'rejected' ? 'badge badge-danger' : 'badge badge-warning';
+            const badgeLabel = st === 'approved' ? 'Approved' : st === 'rejected' ? 'Rejected' : 'Pending';
+            return `
             <tr>
                 <td><strong>${esc(prettyName(m))}</strong></td>
                 <td>${esc(m.subject || '-')}</td>
                 <td>${esc(m.category || '-')}</td>
                 <td>${esc(deptFromDescription(m.description))}</td>
                 <td>${esc(yearFromDescription(m.description))}</td>
-                <td><span class="badge ${m.approved ? 'success' : 'warning'}">${m.approved ? 'Approved' : 'Pending'}</span></td>
+                <td><span class="${badgeClass}">${badgeLabel}</span></td>
                 <td>${Number(m.download_count || 0)}</td>
                 <td>${m.created_at ? esc(new Date(m.created_at).toLocaleDateString()) : '-'}</td>
                 <td>
@@ -226,7 +302,8 @@
                     </button>
                 </td>
             </tr>
-        `).join('');
+        `;
+        }).join('');
     }
 
     function prettyName(m) {
@@ -266,21 +343,27 @@
         currentDetail = m;
 
         if (els.modalTitle) els.modalTitle.textContent = prettyName(m);
+        const st = materialStatus(m);
+        const statusLabel = st === 'approved' ? 'Approved' : st === 'rejected' ? 'Rejected' : 'Pending approval';
         els.modalBody.innerHTML = `
             <p><strong>File:</strong> ${esc(m.original_name || '-')}</p>
             <p><strong>Subject:</strong> ${esc(m.subject || '-')}</p>
             <p><strong>Category:</strong> ${esc(m.category || '-')}</p>
-            <p><strong>Status:</strong> ${m.approved ? 'Approved' : 'Pending approval'}</p>
+            <p><strong>Status:</strong> ${statusLabel}</p>
             <p><strong>Downloads:</strong> ${Number(m.download_count || 0)}</p>
             <p><strong>Description:</strong></p>
             <p style="white-space:pre-wrap;">${esc(m.description || '-')}</p>
         `;
+        lastFocusedElement = document.activeElement;
         if (els.modal) els.modal.style.display = 'flex';
+        els.modal?.querySelector('.modal-close')?.focus();
     };
 
     window.closeDetailsModal = function () {
         if (els.modal) els.modal.style.display = 'none';
         currentDetail = null;
+        if (lastFocusedElement && lastFocusedElement.isConnected) lastFocusedElement.focus();
+        lastFocusedElement = null;
     };
 
     const DELETE_ICON_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9.5 4h5"/><path d="M6.5 7l1 13h9l1-13"/></svg>';
@@ -288,14 +371,18 @@
         if (!btn.dataset.confirming) {
             btn.dataset.confirming = 'true';
             btn.textContent = 'Confirm?';
+            const target = materials.find(item => String(item.id) === String(id));
+            btn.setAttribute('aria-label', target ? `Confirm delete ${prettyName(target)}` : 'Confirm delete');
             setTimeout(() => {
                 if (btn.isConnected) {
                     delete btn.dataset.confirming;
                     btn.innerHTML = DELETE_ICON_SVG;
+                    btn.setAttribute('aria-label', 'Delete material');
                 }
             }, 4000);
             return;
         }
+        btn.disabled = true;
         fetch(`/api/files/${encodeURIComponent(id)}`, { method: 'DELETE', headers: authHeaders() })
             .then(async resp => {
                 if (!resp.ok) {
@@ -307,6 +394,7 @@
             })
             .catch(err => {
                 console.error('Delete failed:', err);
+                btn.disabled = false;
                 notify(err.message || 'Failed to delete material', 'error');
             });
     };

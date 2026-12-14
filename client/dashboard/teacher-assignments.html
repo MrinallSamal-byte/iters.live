@@ -125,7 +125,7 @@
                         <label for="assignmentTitle" class="form-label">
                             Assignment Title
                         </label>
-                        <input type="text" id="assignmentTitle" name="title" class="form-input" placeholder="e.g., Data Structures Lab Assignment 1" required>
+                        <input type="text" id="assignmentTitle" name="title" class="form-input" placeholder="e.g., Data Structures Lab Assignment 1" maxlength="200" required>
                     </div>
                     
                     <div class="form-group">
@@ -172,19 +172,6 @@
                         </select>
                     </div>
 
-                    <div class="form-group">
-                        <label for="section" class="form-label">
-                            Section
-                        </label>
-                        <select id="section" name="section" class="form-select" required>
-                            <option value="">Select Section</option>
-                            <option value="A">Section A</option>
-                            <option value="B">Section B</option>
-                            <option value="C">Section C</option>
-                            <option value="D">Section D</option>
-                            <option value="ALL">All Sections</option>
-                        </select>
-                    </div>
                 </div>
 
                 <div class="form-row">
@@ -203,9 +190,9 @@
                     </div>
 
                     <div class="form-group">
-                        <label for="allowLate" class="form-label">
+                        <span class="form-label">
                             Late Submissions
-                        </label>
+                        </span>
                         <label style="display:flex;align-items:center;gap:0.5rem;">
                             <input type="checkbox" id="allowLate" name="allowLate">
                             <span>Accept after the deadline (flagged as late)</span>
@@ -218,21 +205,6 @@
                         </label>
                         <input type="number" id="maxMarks" name="maxMarks" class="form-input" placeholder="100" min="1" required>
                     </div>
-                </div>
-
-                <div class="form-group">
-                    <label for="attachments" class="form-label">
-                        Attachments (Optional)
-                    </label>
-                    <div class="file-upload-area">
-                        <input type="file" id="attachments" name="attachments" multiple class="file-input">
-                        <div class="file-upload-text">
-                            <span class="upload-icon">+</span>
-                            <p>Click to upload or drag and drop</p>
-                            <small>PDF, DOC, DOCX, PPT, ZIP (Max 50MB)</small>
-                        </div>
-                    </div>
-                    <div id="fileList" class="file-list"></div>
                 </div>
 
                 <div class="form-actions">
@@ -253,14 +225,14 @@
                     Active Assignments
                 </h2>
                 <div class="filter-tabs">
-                    <button class="tab-btn active" data-filter="all">All</button>
-                    <button class="tab-btn" data-filter="active">Active</button>
-                    <button class="tab-btn" data-filter="closed">Closed</button>
-                    <button class="tab-btn" data-filter="graded">Graded</button>
+                    <button type="button" class="tab-btn active" data-filter="all" aria-pressed="true">All</button>
+                    <button type="button" class="tab-btn" data-filter="active" aria-pressed="false">Active</button>
+                    <button type="button" class="tab-btn" data-filter="closed" aria-pressed="false">Closed</button>
+                    <button type="button" class="tab-btn" data-filter="graded" aria-pressed="false">Graded</button>
                 </div>
             </div>
 
-            <div class="assignments-grid" id="assignmentsList">
+            <div class="assignments-grid" id="assignmentsList" aria-live="polite">
                 <div class="loading-text">Loading assignments…</div>
             </div>
         </section>
@@ -286,7 +258,7 @@
                             <th>Actions</th>
                         </tr>
                     </thead>
-                    <tbody id="submissionsTableBody">
+                    <tbody id="submissionsTableBody" aria-live="polite">
                         <tr><td colspan="6" class="loading-text">Loading submissions…</td></tr>
                     </tbody>
                 </table>
@@ -295,16 +267,16 @@
     </main>
 
     <!-- Theme Toggle -->
-    <button class="theme-toggle" id="themeToggle" title="Toggle theme">
+    <button class="theme-toggle" id="themeToggle" title="Toggle theme" aria-label="Toggle colour theme">
             <span class="theme-icon" aria-hidden="true"></span>
         </button>
 
     <!-- Assignment Details Modal -->
-    <div id="assignmentModal" class="modal" style="display:none;">
+    <div id="assignmentModal" class="modal" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="modalTitle" tabindex="-1">
         <div class="modal-content glass-card modal-large">
             <div class="modal-header">
                 <h3 id="modalTitle">Assignment Details</h3>
-                <button class="modal-close" onclick="closeModal()">&times;</button>
+                <button type="button" class="modal-close" onclick="closeModal()" aria-label="Close assignment details">&times;</button>
             </div>
             <div class="modal-body" id="modalBody">
                 <!-- Dynamic content -->
@@ -313,30 +285,30 @@
     </div>
 
     <!-- Grading Modal -->
-    <div id="gradingModal" class="modal" style="display:none;">
+    <div id="gradingModal" class="modal" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="gradingModalTitle" tabindex="-1">
         <div class="modal-content glass-card">
             <div class="modal-header">
-                <h3>Grade Submission</h3>
-                <button class="modal-close" onclick="closeGradingModal()">&times;</button>
+                <h3 id="gradingModalTitle">Grade Submission</h3>
+                <button type="button" class="modal-close" onclick="closeGradingModal()" aria-label="Close grading dialog">&times;</button>
             </div>
             <div class="modal-body">
                 <form id="gradingForm">
                     <div class="form-group">
-                        <label>Student Submission</label>
+                        <label for="gradeStudent">Student Submission</label>
                         <select id="gradeStudent" class="form-select" required>
                             <option value="">Select a submission</option>
                         </select>
                     </div>
                     <div class="form-group" id="gradeSubmissionPreviewGroup" style="display:none;">
-                        <label>Submitted Answer</label>
-                        <pre id="gradeSubmissionPreview" style="white-space:pre-wrap;word-break:break-word;max-height:12rem;overflow:auto;margin:0;"></pre>
+                        <span class="form-label">Submitted Answer</span>
+                        <pre id="gradeSubmissionPreview" aria-label="Submitted answer preview" style="white-space:pre-wrap;word-break:break-word;max-height:12rem;overflow:auto;margin:0;"></pre>
                     </div>
                     <div class="form-group">
-                        <label>Marks Obtained</label>
-                        <input type="number" id="marksObtained" class="form-input" placeholder="Enter marks" required>
+                        <label for="marksObtained">Marks Obtained</label>
+                        <input type="number" id="marksObtained" class="form-input" placeholder="Enter marks" min="0" step="any" required>
                     </div>
                     <div class="form-group">
-                        <label>Feedback</label>
+                        <label for="feedback">Feedback</label>
                         <textarea id="feedback" class="form-textarea" rows="4" placeholder="Provide feedback to student..."></textarea>
                     </div>
                     <div class="form-actions">

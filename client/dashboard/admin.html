@@ -162,7 +162,7 @@
                     <span class="section-badge">System Overview</span>
                 </div>
                 <div class="chart-wrapper">
-                    <canvas id="userChart" height="250"></canvas>
+                    <canvas id="userChart" height="250" role="img" aria-label="User distribution chart"></canvas>
                 </div>
             </section>
 
@@ -170,12 +170,12 @@
             <section class="dashboard-section glass-card scroll-reveal">
                 <div class="section-header-formal">
                     <h2 class="section-title-formal">
-                        Department-wise Students
+                        Department-wise Users
                     </h2>
                     <span class="section-badge">Enrollment Data</span>
                 </div>
                 <div class="chart-wrapper">
-                    <canvas id="deptChart" height="250"></canvas>
+                    <canvas id="deptChart" height="250" role="img" aria-label="Department chart"></canvas>
                 </div>
             </section>
         </div>
@@ -192,11 +192,11 @@
                 <table class="data-table modern-table">
                     <thead>
                         <tr>
-                            <th>Type</th>
-                            <th>Uploaded By</th>
-                            <th>Title</th>
-                            <th>Date</th>
-                            <th>Actions</th>
+                            <th scope="col">Type</th>
+                            <th scope="col">Uploaded By</th>
+                            <th scope="col">Title</th>
+                            <th scope="col">Date</th>
+                            <th scope="col">Actions</th>
                         </tr>
                     </thead>
                     <tbody id="approvalsTableBody">
@@ -217,28 +217,28 @@
                 </div>
                 <div class="analytics-grid">
                     <div class="analytics-item">
-                        <div class="analytics-icon">+</div>
+                        <div class="analytics-icon" aria-hidden="true">+</div>
                         <div class="analytics-content">
                             <div class="analytics-value" id="totalFiles">--</div>
                             <div class="analytics-label">Total Files</div>
                         </div>
                     </div>
                     <div class="analytics-item">
-                        <div class="analytics-icon">></div>
+                        <div class="analytics-icon" aria-hidden="true">></div>
                         <div class="analytics-content">
                             <div class="analytics-value" id="totalAssignments">--</div>
                             <div class="analytics-label">Assignments</div>
                         </div>
                     </div>
                     <div class="analytics-item">
-                        <div class="analytics-icon">#</div>
+                        <div class="analytics-icon" aria-hidden="true">#</div>
                         <div class="analytics-content">
                             <div class="analytics-value" id="totalEvents">--</div>
                             <div class="analytics-label">Events</div>
                         </div>
                     </div>
                     <div class="analytics-item">
-                        <div class="analytics-icon">%</div>
+                        <div class="analytics-icon" aria-hidden="true">%</div>
                         <div class="analytics-content">
                             <div class="analytics-value" id="avgAttendance">--%</div>
                             <div class="analytics-label">Avg Attendance</div>
@@ -269,30 +269,30 @@
             </div>
             <div class="quick-links-grid">
                 <a href="/dashboard/admin-users.html" class="quick-link">
-                    <div class="quick-link-icon">></div>
+                    <div class="quick-link-icon" aria-hidden="true">></div>
                     <div class="quick-link-content">
-                        <h4>User Management</h4>
+                        <h3>User Management</h3>
                         <p>Manage students, teachers & admins</p>
                     </div>
                 </a>
                 <a href="/dashboard/admin-approvals.html" class="quick-link">
-                    <div class="quick-link-icon">#</div>
+                    <div class="quick-link-icon" aria-hidden="true">#</div>
                     <div class="quick-link-content">
-                        <h4>Approvals</h4>
+                        <h3>Approvals</h3>
                         <p>Review pending submissions</p>
                     </div>
                 </a>
                 <a href="/dashboard/admin-analytics.html" class="quick-link">
-                    <div class="quick-link-icon">%</div>
+                    <div class="quick-link-icon" aria-hidden="true">%</div>
                     <div class="quick-link-content">
-                        <h4>Analytics</h4>
+                        <h3>Analytics</h3>
                         <p>View detailed reports</p>
                     </div>
                 </a>
                 <a href="/dashboard/admin-settings.html" class="quick-link">
-                    <div class="quick-link-icon">+</div>
+                    <div class="quick-link-icon" aria-hidden="true">+</div>
                     <div class="quick-link-content">
-                        <h4>Settings</h4>
+                        <h3>Settings</h3>
                         <p>System configuration</p>
                     </div>
                 </a>
@@ -301,7 +301,7 @@
     </main>
 
     <!-- Theme Toggle -->
-    <button class="theme-toggle" id="themeToggle" title="Toggle theme">
+    <button type="button" class="theme-toggle" id="themeToggle" title="Toggle theme" aria-label="Toggle dark and light theme">
             <span class="theme-icon" aria-hidden="true"></span>
         </button>
 
@@ -395,7 +395,7 @@
             flex-shrink: 0;
         }
 
-        .quick-link-content h4 {
+        .quick-link-content h3 {
             color: var(--r-text, var(--color-ink));
             margin-bottom: var(--space-2xs);
             font-size: 0.86rem;
@@ -977,7 +977,9 @@
                 width: 100%;
             }
 
-            #approvalsTableBody td.action-btns .btn {
+            #approvalsTableBody td.action-btns .btn,
+            #approvalsTableBody td.action-btns .btn-small,
+            #approvalsTableBody td.action-btns .btn-sm {
                 flex: 1 1 calc(50% - 0.25rem);
                 justify-content: center;
                 text-align: center;
@@ -1006,7 +1008,9 @@
                 letter-spacing: normal;
             }
 
-            #approvalsTableBody td.action-btns .btn {
+            #approvalsTableBody td.action-btns .btn,
+            #approvalsTableBody td.action-btns .btn-small,
+            #approvalsTableBody td.action-btns .btn-sm {
                 flex: 1 1 100%;
             }
         }

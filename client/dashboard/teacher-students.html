@@ -192,20 +192,20 @@
             <div class="section-header-formal">
                 <h2 class="section-title-formal">
                     Student List
-                    <span id="studentCount" class="result-count"></span>
+                    <span id="studentCount" class="result-count" aria-live="polite"></span>
                 </h2>
                 <div class="view-toggle">
-                    <button class="view-btn active" data-view="table" onclick="switchView('table')">
+                    <button class="view-btn active" data-view="table" onclick="switchView('table')" aria-pressed="true">
                         Table
                     </button>
-                    <button class="view-btn" data-view="cards" onclick="switchView('cards')">
+                    <button class="view-btn" data-view="cards" onclick="switchView('cards')" aria-pressed="false">
                         Cards
                     </button>
                 </div>
             </div>
 
             <!-- Table View -->
-            <div id="tableView" class="table-responsive">
+            <div id="tableView" class="table-responsive" tabindex="0" aria-label="Students table. Scroll horizontally to view all columns.">
                 <table class="data-table modern-table">
                     <thead>
                         <tr>
@@ -244,7 +244,8 @@
             </div>
 
             <div class="chart-wrapper">
-                <canvas id="performanceChart" height="250"></canvas>
+                <canvas id="performanceChart" height="250" role="img" aria-describedby="perfChartSummary" aria-label="Class performance distribution chart">Class performance distribution chart. Exact counts per performance band are in the following text summary.</canvas>
+                <p id="perfChartSummary" class="visually-hidden" aria-live="polite">Class performance distribution chart. Student data is loading.</p>
             </div>
         </section>
 
@@ -263,16 +264,16 @@
     </main>
 
     <!-- Theme Toggle -->
-    <button class="theme-toggle" id="themeToggle" title="Toggle theme">
+    <button class="theme-toggle" id="themeToggle" title="Toggle theme" aria-label="Toggle theme">
             <span class="theme-icon" aria-hidden="true"></span>
         </button>
 
     <!-- Student Details Modal -->
-    <div id="studentModal" class="modal" style="display:none;">
+    <div id="studentModal" class="modal" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="studentModalTitle">
         <div class="modal-content glass-card modal-large">
             <div class="modal-header">
-                <h3>Student Details</h3>
-                <button class="modal-close" onclick="closeStudentModal()">&times;</button>
+                <h3 id="studentModalTitle">Student Details</h3>
+                <button class="modal-close" onclick="closeStudentModal()" aria-label="Close student details">&times;</button>
             </div>
             <div class="modal-body" id="studentModalBody">
                 <!-- Dynamic content -->

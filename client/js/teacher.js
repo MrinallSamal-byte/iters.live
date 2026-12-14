@@ -16,8 +16,9 @@
   
   const user = APP.Storage.get('user') || {};
 
-  // Client-side cache with TTL (5 minutes)
-  const CACHE_TTL = 5 * 60 * 1000;
+  // Client-side cache TTL aligned with the server /stats analytics cache
+  // (60s) so a return visit does not keep burying fresh numbers for 5 minutes.
+  const CACHE_TTL = 60 * 1000;
   const dataCache = {
     get(key) {
       try {
@@ -57,14 +58,20 @@
 
     // Update stats as soon as data is available
     const stats = statsResult.stats || {};
+    const trend = Array.isArray(stats.attendanceTrend) ? stats.attendanceTrend : [];
+    const distribution = Array.isArray(stats.gradeDistribution) ? stats.gradeDistribution : [];
+    // The server reports 0 for both "no data" and a genuine 0 average; a
+    // zero with underlying rows is a real measurement, without them it is not.
+    const hasAttendance = trend.length > 0;
+    const hasMarks = distribution.some((row) => row && row.count > 0);
     setText('totalStudents', stats.totalStudents ?? '\u2014');
-    setText('avgAttendance', stats.avgAttendance != null ? stats.avgAttendance + '%' : '\u2014');
+    setText('avgAttendance', stats.avgAttendance != null && (stats.avgAttendance !== 0 || hasAttendance) ? stats.avgAttendance + '%' : '\u2014');
     setText('pendingSubmissions', stats.pendingSubmissions ?? '\u2014');
-    setText('classAverage', stats.classAverage != null ? stats.classAverage + '%' : '\u2014');
+    setText('classAverage', stats.classAverage != null && (stats.classAverage !== 0 || hasMarks) ? stats.classAverage + '%' : '\u2014');
 
     // Render charts with real data (empty arrays -> empty state)
-    renderAttendanceChart(stats.attendanceTrend);
-    renderPerformanceChart(stats.gradeDistribution);
+    renderAttendanceChart(trend, !statsResult.ok);
+    renderPerformanceChart(distribution, !statsResult.ok);
 
     if (!statsResult.ok) {
       showConnectHint('totalStudents', '/dashboard/teacher-students.html', 'Connect: Students \u2192');
@@ -104,16 +111,40 @@
     }
   }
 
-  function showChartEmptyState(canvas){
+  function showChartEmptyState(canvas, label){
     const wrapper = canvas.parentElement;
-    if (!wrapper || wrapper.querySelector('.chart-empty-state')) return;
+    if (!wrapper) return;
     canvas.style.display = 'none';
-    const msg = document.createElement('div');
-    msg.className = 'chart-empty-state';
-    msg.style.cssText = 'display:flex;align-items:center;justify-content:center;height:100%;color:var(--text-secondary);font-size:0.85rem;';
-    msg.textContent = '// No data yet';
-    wrapper.appendChild(msg);
+    let msg = wrapper.querySelector('.chart-empty-state');
+    if (!msg) {
+      msg = document.createElement('div');
+      msg.className = 'chart-empty-state';
+      msg.style.cssText = 'display:flex;align-items:center;justify-content:center;height:100%;color:var(--text-secondary);font-size:0.85rem;';
+      wrapper.appendChild(msg);
+    }
+    msg.textContent = label || '// No data yet';
   }
+
+  function clearChartEmptyState(canvas){
+    const wrapper = canvas.parentElement;
+    if (!wrapper) return;
+    const msg = wrapper.querySelector('.chart-empty-state');
+    if (msg) msg.remove();
+    canvas.style.display = '';
+  }
+
+  // Last rendered inputs, re-rendered on app:themechange so tick/grid colours
+  // baked at creation follow the theme (main.js toggles body.light-theme and
+  // dispatches the event first; render* destroy/recreate the charts).
+  let lastAttendanceTrend = null;
+  let lastAttendanceLoadFailed = false;
+  let lastGradeDistribution = null;
+  let lastPerformanceLoadFailed = false;
+
+  window.addEventListener('app:themechange', () => {
+    if (lastAttendanceTrend !== null) renderAttendanceChart(lastAttendanceTrend, lastAttendanceLoadFailed);
+    if (lastGradeDistribution !== null) renderPerformanceChart(lastGradeDistribution, lastPerformanceLoadFailed);
+  });
 
   function isLightTheme() {
     return document.body.classList.contains('light-theme');
@@ -127,16 +158,23 @@
     return isLightTheme() ? 'rgba(29, 29, 32, 0.12)' : 'rgba(255, 255, 255, 0.12)';
   }
 
-  function renderAttendanceChart(trend){
+  function renderAttendanceChart(trend, loadFailed){
     const el = document.getElementById('attendanceChart');
-    if (!el || typeof Chart === 'undefined') return;
+    if (!el) return;
 
     const rows = Array.isArray(trend) ? trend : [];
+    lastAttendanceTrend = rows;
+    lastAttendanceLoadFailed = !!loadFailed;
+    if (typeof Chart === 'undefined') {
+      showChartEmptyState(el, '// Chart unavailable');
+      return;
+    }
     if (rows.length === 0) {
-      showChartEmptyState(el);
+      showChartEmptyState(el, loadFailed ? '// Data unavailable' : '// No data yet');
       return;
     }
 
+    clearChartEmptyState(el);
     try {
       const existing = typeof Chart.getChart === 'function' ? Chart.getChart(el) : null;
       if (existing) existing.destroy();
@@ -145,7 +183,9 @@
         data: {
           labels: rows.map((row) => {
             const d = new Date(row.date);
-            return Number.isNaN(d.getTime()) ? row.date : d.toLocaleDateString('en-US', { weekday: 'short' });
+            // Month/day, not weekday: the last 7 recorded days can span weeks,
+            // where weekday-only labels repeat identically.
+            return Number.isNaN(d.getTime()) ? row.date : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
           }),
           datasets: [{
             label: 'Attendance %',
@@ -178,19 +218,27 @@
       });
     } catch(err) {
       console.error('Chart error:', err);
+      showChartEmptyState(el, '// Chart unavailable');
     }
   }
 
-  function renderPerformanceChart(distribution){
+  function renderPerformanceChart(distribution, loadFailed){
     const el = document.getElementById('performanceChart');
-    if (!el || typeof Chart === 'undefined') return;
+    if (!el) return;
 
     const rows = Array.isArray(distribution) ? distribution : [];
-    if (rows.length === 0 || rows.every((row) => !(row.count > 0))) {
-      showChartEmptyState(el);
+    lastGradeDistribution = rows;
+    lastPerformanceLoadFailed = !!loadFailed;
+    if (typeof Chart === 'undefined') {
+      showChartEmptyState(el, '// Chart unavailable');
+      return;
+    }
+    if (rows.length === 0 || rows.every((row) => !row || !(row.count > 0))) {
+      showChartEmptyState(el, loadFailed ? '// Data unavailable' : '// No data yet');
       return;
     }
 
+    clearChartEmptyState(el);
     try {
       const existing = typeof Chart.getChart === 'function' ? Chart.getChart(el) : null;
       if (existing) existing.destroy();
@@ -229,6 +277,7 @@
       });
     } catch(err) {
       console.error('Chart error:', err);
+      showChartEmptyState(el, '// Chart unavailable');
     }
   }
 
@@ -249,8 +298,12 @@
       }
 
       tbody.innerHTML = submissions.map(s => {
-        const date = new Date(s.submitted_at);
-        const dateStr = date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        // Missing/invalid submitted_at (server sends null) must not render as
+        // the epoch ("Jan 1" for new Date(null)) or "Invalid Date".
+        const parsedDate = s.submitted_at ? new Date(s.submitted_at) : null;
+        const dateStr = parsedDate && !Number.isNaN(parsedDate.getTime())
+          ? parsedDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+          : '\u2014';
 
         return `
           <tr>
