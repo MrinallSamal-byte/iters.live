@@ -12,6 +12,7 @@ const { body, query, validationResult } = require('express-validator');
 const { authMiddleware: authenticate, roleMiddleware: authorize } = require('../middleware/auth');
 const bulkOperationsService = require('../services/bulk-operations.service');
 const { recordAudit } = require('../services/audit.service');
+const { listRecords } = require('../services/firebase-data.service');
 const { ensureUploadsDir } = require('../utils/uploads-dir.util');
 const { isFirebaseAdminReady } = require('../database/firebase');
 
@@ -62,6 +63,49 @@ function unlinkUpload(req) {
   if (req.file) {
     fsp.unlink(req.file.path).catch(() => {});
   }
+}
+
+const IMPORT_LOOKUP_CHUNK = 30;
+
+/**
+ * Department gate for teacher imports. The single-entry attendance/marks
+ * endpoints refuse other-department students (teacher-scope), but the bulk
+ * service only received a teacher id and checked that each row named a
+ * student — so a CSE teacher could import marks/attendance for ECE students
+ * wholesale. The route therefore reads the file's student ids (via the
+ * service's own parsers) and refuses the whole import when the caller is a
+ * teacher with no department, or any named student belongs to another
+ * department. Unknown ids are left for the service to report per-row.
+ * Returns a message for a 403, or null when the import may proceed.
+ */
+async function importScopeViolation(req, fileType) {
+  if (req.user.role === 'admin') return null;
+  if (!req.user.department) {
+    return 'Your account has no department, so imports are unavailable. Ask an administrator to set it.';
+  }
+
+  const records = fileType === 'csv'
+    ? await bulkOperationsService.parseCSV(req.file.path)
+    : await bulkOperationsService.parseExcel(req.file.path);
+  const ids = Array.from(new Set(
+    records.map((record) => String(record?.student_id ?? '').trim()).filter(Boolean)
+  ));
+
+  const byId = new Map();
+  for (let index = 0; index < ids.length; index += IMPORT_LOOKUP_CHUNK) {
+    const rows = await listRecords('users', {
+      filters: [{ field: 'id', op: 'in', value: ids.slice(index, index + IMPORT_LOOKUP_CHUNK) }]
+    });
+    rows.forEach((row) => byId.set(String(row.id), row));
+  }
+
+  for (const id of ids) {
+    const student = byId.get(id);
+    if (student && student.role === 'student' && String(student.department ?? '') !== String(req.user.department)) {
+      return 'This file contains students outside your department. Teachers can only import records for their own department.';
+    }
+  }
+  return null;
 }
 
 /**
@@ -132,6 +176,10 @@ router.post('/attendance/import',
       }
 
       const fileType = path.extname(req.file.originalname).toLowerCase() === '.csv' ? 'csv' : 'xlsx';
+      const scopeViolation = await importScopeViolation(req, fileType);
+      if (scopeViolation) {
+        return res.status(403).json({ success: false, message: scopeViolation });
+      }
       const results = await bulkOperationsService.bulkMarkAttendance(req.file.path, req.user.id, fileType);
 
       // Emit socket event for bulk attendance update
@@ -186,6 +234,10 @@ router.post('/marks/import',
       }
 
       const fileType = path.extname(req.file.originalname).toLowerCase() === '.csv' ? 'csv' : 'xlsx';
+      const scopeViolation = await importScopeViolation(req, fileType);
+      if (scopeViolation) {
+        return res.status(403).json({ success: false, message: scopeViolation });
+      }
       const results = await bulkOperationsService.bulkUploadMarks(req.file.path, req.user.id, fileType);
 
       // Emit socket event for bulk marks update
@@ -297,6 +349,15 @@ router.get('/templates/:type',
     try {
       const { type } = req.params;
       const format = req.query.format || 'csv';
+
+      // The users template feeds the admin-only user import (and the user
+      // directory export is admin-only too), so teachers do not get it.
+      if (type === 'users' && req.user.role !== 'admin') {
+        return res.status(403).json({
+          success: false,
+          message: 'Only administrators can download the user import template'
+        });
+      }
 
       let headers = [];
 

@@ -186,7 +186,7 @@ router.put(
     try {
       const existing = await getRecord('question_bank', req.params.id);
       if (!existing) return res.status(404).json({ success: false, message: 'Not found' });
-      if (req.user.role === 'teacher' && existing.teacher_id !== req.user.id) {
+      if (req.user.role === 'teacher' && String(existing.teacher_id ?? '') !== String(req.user.id)) {
         return res.status(403).json({ success: false, message: 'Forbidden' });
       }
 
@@ -212,7 +212,7 @@ router.delete('/:id', authMiddleware, roleMiddleware('teacher', 'admin'), [param
   try {
     const existing = await getRecord('question_bank', req.params.id);
     if (!existing) return res.status(404).json({ success: false, message: 'Not found' });
-    if (req.user.role === 'teacher' && existing.teacher_id !== req.user.id) {
+    if (req.user.role === 'teacher' && String(existing.teacher_id ?? '') !== String(req.user.id)) {
       return res.status(403).json({ success: false, message: 'Forbidden' });
     }
 

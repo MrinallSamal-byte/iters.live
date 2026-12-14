@@ -13,6 +13,7 @@ const {
 } = require('../services/firebase-data.service');
 const { isFirebaseAdminReady } = require('../database/firebase');
 const { getUploadsBaseDir } = require('../utils/uploads-dir.util');
+const { hasValidFileSignature, getMaxFileSize, cleanupUploadedFiles } = require('../config/multer');
 
 // Extension whitelist keyed by validated MIME type — the stored extension is
 // always derived from the accepted MIME, never from user input.
@@ -52,7 +53,9 @@ const storage = multer.diskStorage({
 
 const upload = multer({
   storage,
-  limits: { fileSize: 20 * 1024 * 1024 },
+  // Same limit as /api/files/upload (MAX_FILE_SIZE env, 10MB default) so the
+  // two upload surfaces cannot drift apart.
+  limits: { fileSize: getMaxFileSize() },
   fileFilter: (req, file, cb) => {
     if (Object.prototype.hasOwnProperty.call(NOTE_MIME_EXT, file.mimetype)) {
       return cb(null, true);
@@ -61,6 +64,29 @@ const upload = multer({
     cb(Object.assign(new Error('Only PDF, DOC, DOCX, PPT, PPTX, and TXT files are allowed!'), { statusCode: 400 }));
   }
 });
+
+// Multer errors (oversize, rejected type) can leave a written file behind and
+// would otherwise surface as a 500; clean up and report limit errors as 400.
+const cleanupUploadError = async (err, req, res, next) => {
+  await cleanupUploadedFiles(req).catch(() => {});
+  if (err && typeof err.code === 'string' && err.code.startsWith('LIMIT_')) {
+    err.statusCode = 400;
+  }
+  next(err);
+};
+
+// Download filename: the (teacher-supplied) title is reused as a filename, so
+// strip CR/LF/control characters, quotes and path separators that could
+// otherwise inject or corrupt Content-Disposition headers.
+function noteDownloadFilename(note) {
+  const rawExt = path.extname(note.file_path || '').toLowerCase();
+  const ext = /^\.[a-z0-9]{1,10}$/.test(rawExt) ? rawExt : '.bin';
+  const stem = String(note.title || 'note')
+    .replace(/[\u0000-\u001f\u007f"\\/]/g, '_')
+    .trim()
+    .slice(0, 150);
+  return `${stem || 'note'}${ext}`;
+}
 
 function toNumber(value, fallback = 0) {
   const parsed = Number(value);
@@ -246,7 +272,7 @@ router.get('/:id/download', authMiddleware, async (req, res) => {
       downloaded_at: new Date().toISOString()
     });
 
-    res.download(filePath, `${note.title}${path.extname(note.file_path)}`);
+    res.download(filePath, noteDownloadFilename(note));
   } catch (error) {
     console.error('Error downloading note:', error);
     res.status(500).json({ success: false, message: 'Failed to download note' });
@@ -282,7 +308,7 @@ router.get('/:id/view', authMiddleware, async (req, res) => {
     const extension = path.extname(filePath).toLowerCase();
     const contentType = INLINE_PREVIEW_TYPES[extension];
     if (!contentType) {
-      return res.download(filePath, `${note.title}${extension}`);
+      return res.download(filePath, noteDownloadFilename(note));
     }
 
     // Uploaded content is same-origin: never let it run script or be sniffed as HTML.
@@ -297,7 +323,7 @@ router.get('/:id/view', authMiddleware, async (req, res) => {
   }
 });
 
-router.post('/upload', authMiddleware, upload.single('file'), async (req, res) => {
+router.post('/upload', authMiddleware, upload.single('file'), cleanupUploadError, async (req, res) => {
   try {
     const { title, subject, branch, semester, type, description } = req.body;
 
@@ -314,13 +340,23 @@ router.post('/upload', authMiddleware, upload.single('file'), async (req, res) =
 
     // Without a title/subject the note shows as "null.pdf" and cannot be found by
     // subject; branch is optional but, when given, must be plain text.
-    const isText = (value, max) => typeof value === 'string' && value.trim().length > 0 && value.trim().length <= max;
+    // Control characters (incl. CR/LF) are rejected: the title is later reused
+    // as a download filename, where they could corrupt response headers.
+    const isText = (value, max) => typeof value === 'string' && value.trim().length > 0 && value.trim().length <= max
+      && !/[\u0000-\u001f\u007f]/.test(value);
     if (!isText(title, 200) || !isText(subject, 100) || (branch !== undefined && branch !== '' && !isText(branch, 60))) {
       await fs.unlink(req.file.path).catch(() => {});
       return res.status(400).json({ success: false, message: 'title (max 200) and subject (max 100) are required; branch must be at most 60 characters' });
     }
 
     if (!isFirebaseAdminReady) { await fs.unlink(req.file.path).catch(() => {}); return res.status(503).json({ success: false, message: 'Note uploads require database configuration' }); }
+
+    // Magic-byte check (see config/multer): the declared MIME must match the
+    // actual bytes, so HTML/script cannot be stored under a PDF/DOCX name.
+    if (!(await hasValidFileSignature(req.file.path, req.file.mimetype))) {
+      await fs.unlink(req.file.path).catch(() => {});
+      return res.status(400).json({ success: false, message: 'File content does not match its declared type' });
+    }
 
     const stats = await fs.stat(req.file.path);
     const fileSizeMB = `${(stats.size / (1024 * 1024)).toFixed(2)} MB`;
@@ -364,6 +400,14 @@ router.post('/:id/favorite', authMiddleware, async (req, res) => {
     if (existing) {
       await deleteRecord('note_favorites', existing.id);
       return res.json({ success: true, message: 'Removed from favorites', is_favorited: false });
+    }
+
+    // Favorites are taken only on published notes, like every other read,
+    // download and view path in this router. (Un-favoriting above stays
+    // allowed so a stale row on a since-unpublished note can be removed.)
+    const note = await getRecord('notes', req.params.id);
+    if (!note || note.status !== 'approved') {
+      return res.status(404).json({ success: false, message: 'Note not found' });
     }
 
     await createRecord('note_favorites', {

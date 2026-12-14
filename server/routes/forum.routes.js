@@ -400,11 +400,18 @@ async function toggleUpvote(collection, id, userId) {
     if (!snapshot.exists) return { status: 'not_found' };
 
     const data = snapshot.data();
-    if (data.user_id === userId) return { status: 'own_post' };
+    // Ids arrive as strings from one auth channel and numbers from another
+    // (doc id vs stored registration_number), so authorship/voter identity
+    // must compare textually or the same person can self-vote / vote twice.
+    if (data.user_id !== undefined && data.user_id !== null && String(data.user_id) === String(userId)) {
+      return { status: 'own_post' };
+    }
 
     const voters = Array.isArray(data.upvotedBy) ? data.upvotedBy : [];
-    const hasUpvoted = voters.includes(userId);
-    const nextVoters = hasUpvoted ? voters.filter((voterId) => voterId !== userId) : [...voters, userId];
+    const hasUpvoted = voters.some((voterId) => String(voterId) === String(userId));
+    const nextVoters = hasUpvoted
+      ? voters.filter((voterId) => String(voterId) !== String(userId))
+      : [...voters, userId];
     const upvotes = nextVoters.length;
 
     tx.update(ref, { upvotes, upvotedBy: nextVoters });
@@ -483,7 +490,9 @@ router.post('/answers/:id/accept', verifyToken, async (req, res, next) => {
       return res.status(404).json({ success: false, message: 'Question not found' });
     }
 
-    if (question.user_id !== userId && req.user.role !== 'admin') {
+    const isQuestionAuthor = question.user_id !== undefined && question.user_id !== null
+      && String(question.user_id) === String(userId);
+    if (!isQuestionAuthor && req.user.role !== 'admin') {
       return res.status(403).json({
         success: false,
         message: 'Only the question author can accept an answer'

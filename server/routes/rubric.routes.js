@@ -64,7 +64,35 @@ router.get('/:assignment_id', authMiddleware, [param('assignment_id').isString()
       limit: 1
     });
     if (rows.length === 0) return res.status(404).json({ success: false, message: 'Rubric not found' });
-    res.json({ success: true, data: rows[0] });
+
+    // Reading a rubric is scoped like the assignment it grades: the teacher
+    // who owns the assignment (or wrote the rubric), a student in that
+    // assignment's class (department + year, as assignment reads scope),
+    // or an admin. Anyone else gets the same 404 as a missing rubric, so
+    // another teacher's or department's grading criteria never leak.
+    const rubric = rows[0];
+    const assignment = await getRecord('assignments', String(rubric.assignment_id || req.params.assignment_id));
+    let allowed = req.user.role === 'admin';
+    if (!allowed && assignment) {
+      if (req.user.role === 'teacher') {
+        allowed = String(assignment.created_by ?? '') === String(req.user.id)
+          || String(rubric.created_by ?? '') === String(req.user.id)
+          || String(rubric.teacher_id ?? '') === String(req.user.id);
+      } else if (req.user.role === 'student') {
+        const assignmentYear = assignment.year === null || assignment.year === undefined || assignment.year === ''
+          ? null : Number(assignment.year);
+        const studentYear = req.user.year === null || req.user.year === undefined || req.user.year === ''
+          ? null : Number(req.user.year);
+        allowed = Boolean(assignment.department && req.user.department)
+          && String(assignment.department) === String(req.user.department)
+          && assignmentYear !== null && studentYear !== null
+          && Number.isFinite(assignmentYear) && Number.isFinite(studentYear)
+          && assignmentYear === studentYear;
+      }
+    }
+    if (!allowed) return res.status(404).json({ success: false, message: 'Rubric not found' });
+
+    res.json({ success: true, data: rubric });
   } catch (error) {
     console.error('Error context:', error);
     res.status(500).json({ success: false, message: 'Failed to fetch rubric' });

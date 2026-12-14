@@ -134,13 +134,24 @@ router.get('/', optionalAuth, async (req, res, next) => {
       mine = new Set(mineRows.map((row) => row.event_id));
     }
 
-    const data = events.map((event) => ({
-      ...event,
-      registration_count: Number.isFinite(Number(event.registration_count))
-        ? Number(event.registration_count)
-        : (legacyCounts?.get(event.id) || 0),
-      is_registered: req.user ? mine.has(event.id) : undefined
-    }));
+    const data = events.map((event) => {
+      const item = {
+        ...event,
+        registration_count: Number.isFinite(Number(event.registration_count))
+          ? Number(event.registration_count)
+          : (legacyCounts?.get(event.id) || 0),
+        is_registered: req.user ? mine.has(event.id) : undefined
+      };
+      // Organizer ids are registration numbers (login ids): signed-in viewers
+      // keep them (the UI needs them to spot their own events), anonymous
+      // callers get the display name only.
+      if (!req.user) {
+        delete item.created_by;
+        delete item.cancelled_by;
+        delete item.updated_by;
+      }
+      return item;
+    });
 
     res.json({ success: true, data });
   } catch (error) {

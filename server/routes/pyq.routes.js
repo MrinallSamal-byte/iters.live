@@ -93,7 +93,7 @@ router.get('/papers', verifyToken, async (req, res) => {
       success: true,
       papers: pagePapers.map((paper) => ({
         ...paper,
-        uploaded_by: usersById.get(String(paper.uploaded_by))?.name || paper.uploaded_by || null
+        uploaded_by: usersById.get(String(paper.uploaded_by))?.name || null
       })),
       pagination: {
         page: pageNum,
@@ -120,6 +120,9 @@ router.get('/papers/:id', verifyToken, async (req, res) => {
       success: true,
       paper: {
         ...paper,
+        // Uploader login ids (registration numbers) stay server-side; both
+        // the list and detail views expose only the display name.
+        uploaded_by: user?.name || null,
         uploaded_by_name: user?.name || null
       }
     });

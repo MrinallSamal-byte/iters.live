@@ -224,12 +224,25 @@ async function loadTimetable(user) {
 }
 
 async function loadAssignments(user) {
-  const filters = user.role === 'student'
-    ? [
+  // Students: their class (department + year); a student missing either on
+  // record gets no assignment deadlines (a null-department filter would
+  // otherwise match orphan rows). Teachers: only assignments they created
+  // (the same ownership scope as /assignments/mine and teacher submissions)
+  // — never the whole institution. Admins: everything.
+  let filters;
+  if (user.role === 'student') {
+    if (!user.department || user.year === undefined || user.year === null || user.year === '') {
+      return [];
+    }
+    filters = [
       { field: 'department', value: user.department },
       { field: 'year', value: user.year }
-    ]
-    : [];
+    ];
+  } else if (user.role === 'teacher') {
+    filters = [{ field: 'created_by', value: String(user.id) }];
+  } else {
+    filters = [];
+  }
   const assignments = await listRecords('assignments', { filters });
   return assignments.filter((assignment) => assignment.is_active !== false);
 }

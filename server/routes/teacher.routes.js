@@ -127,18 +127,23 @@ router.post('/rubrics', auth, teacherOnly, async (req, res) => {
 // attendance/marks writes invalidate the whole analytics: pattern.
 router.get('/stats', auth, teacherOnly, analyticsCacheMiddleware(60), async (req, res, next) => {
   try {
-    // A teacher sees their own department; an admin (or a teacher without a
-    // department on record) sees the whole institution.
+    // A teacher sees their own department; an admin sees the whole institution.
+    // A teacher with no department on record sees no student data at all
+    // (mirrors teacher-scope/bulk-export policy): only the count of pending
+    // submissions to their own assignments, which is ownership-scoped below.
+    const hasDepartmentScope = req.user.role !== 'teacher' || Boolean(req.user.department);
     const scope = req.user.role === 'teacher' && req.user.department
       ? [{ field: 'department', value: req.user.department }]
       : [];
 
     const ownAssignmentIds = await ownedAssignmentIds(req.user);
     const [students, attendance, submissions, marks] = await Promise.all([
-      listRecords('users', { filters: [{ field: 'role', value: 'student' }, ...scope] }),
-      listRecords('attendance', { filters: scope }),
+      hasDepartmentScope
+        ? listRecords('users', { filters: [{ field: 'role', value: 'student' }, ...scope] })
+        : Promise.resolve([]),
+      hasDepartmentScope ? listRecords('attendance', { filters: scope }) : Promise.resolve([]),
       loadSubmissions(ownAssignmentIds, [{ field: 'status', value: 'submitted' }]),
-      listRecords('marks', { filters: scope })
+      hasDepartmentScope ? listRecords('marks', { filters: scope }) : Promise.resolve([])
     ]);
 
     const attendanceByStudent = new Map();

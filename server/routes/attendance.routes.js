@@ -596,22 +596,44 @@ router.get('/student/:id', authMiddleware, async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'Invalid student id' });
     }
 
+    // Resolve the data subject to a verified users doc before ANY read
+    // (cache, Firestore, or portal snapshot). The :id param may be a doc id
+    // or, for self reads, the caller's own registration_number. Resolving
+    // registration numbers through the users collection is what lets the
+    // teacher department check run for reg-number params too: previously a
+    // getRecord(users, registrationNumber) miss skipped scopeViolation and
+    // the cache/Firestore lookup keyed by the raw param leaked another
+    // department student's attendance. Students always read as their
+    // verified id, never the :id param / claimed registration number.
     let targetUser = null;
-    if (req.user.role === 'teacher') {
+    let effectiveStudentId = studentId;
+    if (req.user.role === 'student') {
+      effectiveStudentId = String(req.user.id || '');
+    } else if (req.user.role === 'teacher' || req.user.role === 'admin') {
       targetUser = await getRecord('users', studentId);
-      const violation = targetUser ? scopeViolation(req.user, targetUser.department) : null;
-      if (violation) {
-        return res.status(violation.status).json({ success: false, message: violation.message });
+      if (!targetUser) {
+        targetUser = await findOne('users', {
+          filters: [{ field: 'registration_number', value: studentId }]
+        }).catch(() => null);
       }
+      if (req.user.role === 'teacher') {
+        if (!targetUser || targetUser.role !== 'student') {
+          return res.status(404).json({ success: false, message: 'Student not found' });
+        }
+        const violation = scopeViolation(req.user, targetUser.department);
+        if (violation) {
+          return res.status(violation.status).json({ success: false, message: violation.message });
+        }
+      }
+      if (targetUser) effectiveStudentId = String(targetUser.id || studentId);
+    } else {
+      return res.status(403).json({ success: false, message: 'Access denied' });
     }
 
-    // Snapshot owner: the caller for student self-reads (verified doc id,
-    // never the :id param / claimed registration number), else the
-    // authorized target student (teacher scope / admin above).
     const snapshotOwner = req.user.role === 'student'
-      ? { ownerId: String(req.user.id || '') }
-      : { ownerId: String((targetUser && targetUser.id) || studentId), ownerDoc: targetUser || undefined };
-    const data = await loadAttendanceData(studentId, !req.variationSeed, snapshotOwner);
+      ? { ownerId: effectiveStudentId }
+      : { ownerId: effectiveStudentId, ownerDoc: targetUser || undefined };
+    const data = await loadAttendanceData(effectiveStudentId, !req.variationSeed, snapshotOwner);
 
     if (req.variationSeed) {
       const varied = varyStudentSnapshot({ summary: data.summary || [] }, req.variationSeed);
