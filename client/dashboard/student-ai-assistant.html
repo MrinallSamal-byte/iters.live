@@ -1057,6 +1057,22 @@
             return (data && data.message) || fallback;
         }
 
+        // APP.API_URL (main.js) already ends with '/api': '/api' in prod
+        // (single-origin) or 'http://localhost:5000/api' in split-dev.
+        // Evaluated at call time (this inline script runs before deferred
+        // main.js): fall back to same-origin '/api' when APP is absent, so
+        // prod URLs are unchanged. An origin-only base gets '/api' added,
+        // and a legacy '/api/...' path has its prefix stripped to avoid
+        // doubling it.
+        function aiApiUrl(path) {
+            const rawBase = (typeof window !== 'undefined' && window.APP && window.APP.API_URL) || '/api';
+            const base = String(rawBase).replace(/\/+$/, '');
+            const prefix = base.endsWith('/api') ? base : `${base}/api`;
+            const cleanPath = String(path || '').replace(/^\/+/, '');
+            const relPath = cleanPath.startsWith('api/') ? cleanPath.slice(4) : cleanPath;
+            return `${prefix}/${relPath}`;
+        }
+
         async function fetchAiJson(url, body, fallbackMessage) {
             const controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
             const timer = controller
@@ -1066,7 +1082,7 @@
                 const headers = { 'Content-Type': 'application/json' };
                 const token = getAiAccessToken();
                 if (token) headers.Authorization = `Bearer ${token}`;
-                const response = await fetch(url, {
+                const response = await fetch(aiApiUrl(url), {
                     method: 'POST',
                     headers,
                     body: JSON.stringify(body || {}),
@@ -1174,7 +1190,7 @@
 
             aiInFlight.prediction = true;
             try {
-                const data = await fetchAiJson('/api/ai/predict-performance', { studyHours }, 'Failed to get prediction');
+                const data = await fetchAiJson('/ai/predict-performance', { studyHours }, 'Failed to get prediction');
                 if (loadingDiv) loadingDiv.style.display = 'none';
                 if (bodyDiv) bodyDiv.style.display = '';
                 displayPrediction(data.prediction);
@@ -1263,7 +1279,7 @@
 
             aiInFlight.tutor = true;
             try {
-                const data = await fetchAiJson('/api/ai/tutor-recommendations', {
+                const data = await fetchAiJson('/ai/tutor-recommendations', {
                     learningStyle: 'visual',
                     goals: 'Improve overall academic performance'
                 }, 'Failed to get recommendations');
@@ -1349,7 +1365,7 @@
 
             aiInFlight.studyPlan = true;
             try {
-                const data = await fetchAiJson('/api/ai/study-plan', {
+                const data = await fetchAiJson('/ai/study-plan', {
                     preferences: {
                         studyHours: 4,
                         preferredTime: 'morning'
@@ -1425,7 +1441,7 @@
 
         // --- Study tools (Phase 3) -------------------------------------------
         // Summarize / flashcards / practice questions / attendance helper.
-        // Each tool first tries its /api/ai/* endpoint via fetchAiJson(); on
+        // Each tool first tries its AI endpoint via fetchAiJson(); on
         // ANY failure (offline, 503 with no AI provider configured, a missing
         // route, a timeout, or an unusable payload) it falls back to the
         // local offline utils (StudyTools / FlashcardGenerator, loaded with
@@ -1737,10 +1753,10 @@
                 }
 
                 const requests = {
-                    summary: ['/api/ai/summarize-notes', { notes: notesText, text: notesText }, 'Summarizing your notes'],
-                    flashcards: ['/api/ai/flashcards', { notes: notesText, text: notesText }, 'Making flashcards from your notes'],
-                    practice: ['/api/ai/practice-questions', { notes: notesText, text: notesText }, 'Making practice questions from your notes'],
-                    attendance: ['/api/ai/attendance-question',
+                    summary: ['/ai/summarize-notes', { notes: notesText, text: notesText }, 'Summarizing your notes'],
+                    flashcards: ['/ai/flashcards', { notes: notesText, text: notesText }, 'Making flashcards from your notes'],
+                    practice: ['/ai/practice-questions', { notes: notesText, text: notesText }, 'Making practice questions from your notes'],
+                    attendance: ['/ai/attendance-question',
                         attendanceInput ? { attended: attendanceInput.attended, held: attendanceInput.held, targetPercent: attendanceInput.target } : attendanceInput,
                         'Checking your attendance']
                 };

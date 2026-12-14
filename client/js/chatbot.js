@@ -883,7 +883,16 @@ class Chatbot {
             const baseContext = `User role: ${userRole}, Page context: ${pageContext}, Question type: ${questionType}`;
             const contextStr = this.buildConversationContext(baseContext, message);
 
-            const response = await fetch('/api/ai/chat', {
+            // APP.API_URL (main.js) already ends with '/api': '/api' in prod
+            // (single-origin) or 'http://localhost:5000/api' in split-dev.
+            // Fall back to same-origin '/api' when APP is absent (e.g. tests
+            // loading this file without main.js), so the URL is unchanged.
+            // An origin-only base ('http://localhost:5000') gets '/api' added.
+            const rawApiBase = (typeof window !== 'undefined' && window.APP && window.APP.API_URL) || '/api';
+            const apiBase = String(rawApiBase).replace(/\/+$/, '');
+            const apiPrefix = apiBase.endsWith('/api') ? apiBase : `${apiBase}/api`;
+
+            const response = await fetch(`${apiPrefix}/ai/chat`, {
                 method: 'POST',
                 headers: headers,
                 body: JSON.stringify({

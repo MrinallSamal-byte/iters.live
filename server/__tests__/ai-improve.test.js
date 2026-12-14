@@ -218,6 +218,89 @@ describe('OpenRouter fallback chain', () => {
     ]);
   });
 
+  test('interleaves env models with code defaults so a default is reachable within the attempt cap when the catalog is down', async () => {
+    const staleEnv = {
+      ...CHAT_ENV,
+      OPENROUTER_CHAT_MODEL: 'stale/e1:free',
+      OPENROUTER_CHAT_FALLBACK_MODELS:
+        'stale/e2:free,stale/e3:free,stale/e4:free,stale/e5:free,stale/e6:free'
+    };
+    const { openRouter } = loadServices(staleEnv);
+
+    // Round-robin interleave: env and default relative orders preserved,
+    // and a code default lands inside the first 4 attempts.
+    expect(openRouter.getPreferredModels('chatbot').slice(0, 4)).toEqual([
+      'stale/e1:free', 'google/gemma-4-26b-a4b-it:free',
+      'stale/e2:free', 'nvidia/nemotron-3.5-lightning:free'
+    ]);
+
+    const calls = [];
+    global.fetch = jest.fn(async (url, opts = {}) => {
+      if (String(url).endsWith('/models')) {
+        throw new Error('catalog down');
+      }
+      const body = JSON.parse(opts.body || '{}');
+      calls.push(body.model);
+      return body.model === 'stale/e1:free' ? errorStatus(503) : okText('default answered');
+    });
+
+    await expect(openRouter.answerQuestion('hi')).resolves.toBe('default answered');
+    expect(calls).toEqual(['stale/e1:free', 'google/gemma-4-26b-a4b-it:free']);
+  });
+
+  test('catalog-resolved ordering follows the configured order when the catalog is up', async () => {
+    const { openRouter } = loadServices(CHAT_ENV);
+    // Catalog returns the models in reverse order; resolution must keep
+    // the configured (interleaved, defaults filtered out) relative order.
+    installFetch(() => okText('unused'), [
+      textModel('test/model-c:free'), textModel('test/model-b:free'), textModel('test/model-a:free')
+    ]);
+
+    await expect(openRouter.getResolvedModels('chatbot')).resolves.toEqual([
+      'test/model-a:free', 'test/model-b:free', 'test/model-c:free'
+    ]);
+  });
+
+  test('catalog fetch time counts toward the OpenRouter overall deadline', async () => {
+    const { openRouter } = loadServices({
+      ...CHAT_ENV,
+      OPENROUTER_TIMEOUT_MS: '2000',
+      OPENROUTER_OVERALL_TIMEOUT_MS: '400',
+      OPENROUTER_RETRY_BASE_DELAY_MS: '0'
+    });
+    const calls = [];
+    global.fetch = jest.fn(async (url, opts = {}) => {
+      if (String(url).endsWith('/models')) {
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        return chatResponse({ data: CATALOG });
+      }
+      const body = JSON.parse(opts.body || '{}');
+      calls.push(body.model);
+      return new Promise((resolve, reject) => {
+        opts.signal.addEventListener('abort', () => {
+          const error = new Error('aborted');
+          error.name = 'AbortError';
+          reject(error);
+        });
+      });
+    });
+
+    const startedAt = Date.now();
+    let caught = null;
+    try {
+      await openRouter.answerQuestion('hi');
+    } catch (error) {
+      caught = error;
+    }
+
+    expect(caught).toMatchObject({ statusCode: 504 });
+    // 250ms catalog + ~150ms remaining segment ≈ 400ms total. If catalog
+    // time were outside the budget this would take >= 650ms and try more
+    // than one model.
+    expect(Date.now() - startedAt).toBeLessThan(600);
+    expect(calls).toEqual(['test/model-a:free']);
+  });
+
   test('missing API key fails fast without any chat-completions call', async () => {
     const { openRouter } = loadServices({ ...CHAT_ENV, OPENROUTER_API_KEY: '' });
     const calls = installFetch(() => okText('should not be called'));
@@ -336,6 +419,104 @@ describe('AIService provider chain', () => {
 
     await expect(ai.generateAssignmentFeedback('my essay', 'standard rubric'))
       .resolves.toMatchObject({ gradeRange: '80-90%' });
+  });
+
+  test('chat deadline is shared end to end: slow catalog eats the OpenRouter segment and Gemini gets only the remainder', async () => {
+    const { ai, openRouter, geminiSdk } = loadServices({
+      ...CHAT_ENV,
+      GEMINI_API_KEY: 'gemini-test-key',
+      OPENROUTER_TIMEOUT_MS: '2000',
+      OPENROUTER_OVERALL_TIMEOUT_MS: '2000',
+      GEMINI_TIMEOUT_MS: '2000'
+    });
+    geminiSdk.__generateContent.mockResolvedValue({ response: { text: () => 'gemini answer' } });
+
+    let capturedOptions = null;
+    const originalAnswer = openRouter.answerQuestion.bind(openRouter);
+    openRouter.answerQuestion = async (...args) => {
+      capturedOptions = args[3];
+      return originalAnswer(...args);
+    };
+
+    global.fetch = jest.fn(async (url, opts = {}) => {
+      if (String(url).endsWith('/models')) {
+        await new Promise((resolve) => setTimeout(resolve, 1200));
+        return chatResponse({ data: CATALOG });
+      }
+      return new Promise((resolve, reject) => {
+        opts.signal.addEventListener('abort', () => {
+          const error = new Error('aborted');
+          error.name = 'AbortError';
+          reject(error);
+        });
+      });
+    });
+
+    const startedAt = Date.now();
+    await expect(ai.answerQuestion('hi')).resolves.toBe('gemini answer');
+    const elapsed = Date.now() - startedAt;
+
+    // ai.service threads ONE deadline: 2000ms OpenRouter segment (catalog
+    // included) + 2000ms Gemini reserve.
+    expect(capturedOptions).toBeTruthy();
+    expect(capturedOptions.deadlineAt - capturedOptions.startedAt).toBe(4000);
+    // OpenRouter segment ends ~2000ms from operation start despite the
+    // 1200ms catalog fetch; uncounted catalog time would end it ~3200ms.
+    expect(elapsed).toBeLessThan(3000);
+    const geminiCalls = geminiSdk.__getGenerativeModel.mock.calls;
+    const geminiTimeout = geminiCalls[geminiCalls.length - 1][1].timeout;
+    expect(geminiTimeout).toBeLessThanOrEqual(2000);
+    expect(geminiTimeout).toBeGreaterThan(1000);
+  });
+
+  test('default chat deadline budget is 25s (18s OpenRouter + 7s Gemini)', async () => {
+    const { ai, openRouter } = loadServices({
+      ...CHAT_ENV,
+      OPENROUTER_OVERALL_TIMEOUT_MS: '',
+      GEMINI_TIMEOUT_MS: ''
+    });
+    let capturedOptions = null;
+    openRouter.answerQuestion = async (...args) => {
+      capturedOptions = args[3];
+      throw new Error('boom');
+    };
+
+    await expect(ai.answerQuestion('hi')).rejects.toMatchObject({ code: 'AI_PROVIDER_UNAVAILABLE' });
+    expect(capturedOptions.deadlineAt - capturedOptions.startedAt).toBe(25000);
+  });
+
+  test('env-raised OpenRouter and Gemini caps are clamped so the shared chat deadline cannot exceed ~45s', async () => {
+    const { ai, openRouter } = loadServices({
+      ...CHAT_ENV,
+      OPENROUTER_OVERALL_TIMEOUT_MS: '999999',
+      GEMINI_TIMEOUT_MS: '999999'
+    });
+    let capturedOptions = null;
+    openRouter.answerQuestion = async (...args) => {
+      capturedOptions = args[3];
+      throw new Error('boom');
+    };
+
+    await expect(ai.answerQuestion('hi')).rejects.toMatchObject({ code: 'AI_PROVIDER_UNAVAILABLE' });
+    const budgetMs = capturedOptions.deadlineAt - capturedOptions.startedAt;
+    // Clamped caps: OpenRouter 30000 max + Gemini 12000 max = 42000,
+    // and in any case <= the 45000 hard max (Vercel limit 60s).
+    expect(budgetMs).toBe(42000);
+    expect(budgetMs).toBeLessThanOrEqual(45000);
+  });
+
+  test('assignment feedback sends text well beyond the old 1000-char slice to the provider prompt (route allows 20000)', async () => {
+    const { ai } = loadServices(CHAT_ENV);
+    const calls = installFetch(() => okText(JSON.stringify({ gradeRange: '70-80%' })));
+
+    const longAssignment = `${'a'.repeat(14000)}UNIQUE_ASSIGNMENT_TAIL`;
+    await expect(ai.generateAssignmentFeedback(longAssignment, 'standard rubric'))
+      .resolves.toMatchObject({ gradeRange: '70-80%' });
+
+    expect(calls).toHaveLength(1);
+    const userMessage = calls[0].body.messages.find((m) => m.role === 'user');
+    expect(userMessage.content).toContain('UNIQUE_ASSIGNMENT_TAIL');
+    expect(userMessage.content.indexOf('UNIQUE_ASSIGNMENT_TAIL')).toBeGreaterThan(1000);
   });
 
   test('study plan returns the deterministic fallback when every model returns malformed JSON', async () => {

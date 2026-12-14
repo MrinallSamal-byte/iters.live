@@ -13,12 +13,17 @@ const DEFAULT_TIMEOUT_MS = 20_000;
 // One chat request may try several models in sequence; bound the whole chain
 // (not just each attempt) so it stays inside the 60s Vercel function budget
 // (vercel.json maxDuration) with room left for the catalog fetch and the
-// Gemini fallback in ai.service.js.
-const DEFAULT_OVERALL_TIMEOUT_MS = 30_000;
-const MAX_OVERALL_TIMEOUT_MS = 45_000;
+// Gemini fallback in ai.service.js. Defaults form an end-to-end chat budget:
+// OpenRouter segment 18s (catalog fetch included) + Gemini fallback 7s = 25s,
+// inside the chatbot client's 30s abort with margin. Env-raised caps are
+// clamped below so OpenRouter (30s max) + Gemini (12s max in ai.service.js)
+// + catalog (3s max) can never exceed ~45s even before ai.service.js applies
+// its own 45s hard deadline clamp on top.
+const DEFAULT_OVERALL_TIMEOUT_MS = 18_000;
+const MAX_OVERALL_TIMEOUT_MS = 30_000;
 const DEFAULT_RETRY_BASE_DELAY_MS = 250;
 const DEFAULT_MODEL_CATALOG_TTL_MS = 30 * 60 * 1000;
-const MAX_MODEL_CATALOG_TIMEOUT_MS = 8_000;
+const MAX_MODEL_CATALOG_TIMEOUT_MS = 3_000;
 const MODEL_CATALOG_FAILURE_TTL_MS = 60_000;
 const MAX_MODEL_ATTEMPTS = 4;
 const MAX_ERROR_BODY_CHARS = 300;
@@ -112,13 +117,42 @@ function dedupeModels(models) {
     return [...new Set((models || []).filter(Boolean))];
 }
 
+function finiteTimestamp(value) {
+    return Number.isFinite(value) && value > 0 ? value : undefined;
+}
+
+// Resolve the absolute deadline for an OpenRouter segment from the caller's
+// operation start + segment budget, additionally capped by a caller-supplied
+// end-to-end deadline when present. Measuring the segment budget from the
+// operation start (not from after the catalog fetch) is what makes catalog
+// time count toward the budget.
+function resolveSegmentDeadlineAt(options, segmentBudgetMs, now = Date.now()) {
+    const startedAt = finiteTimestamp(options?.startedAt) ?? now;
+    let deadlineAt = startedAt + segmentBudgetMs;
+    const totalDeadlineAt = finiteTimestamp(options?.deadlineAt);
+    if (totalDeadlineAt) {
+        deadlineAt = Math.min(deadlineAt, totalDeadlineAt);
+    }
+    return deadlineAt;
+}
+
+function resolveSegmentBudgetMs(options, fallbackBudgetMs) {
+    if (Number.isFinite(options?.overallTimeoutMs) && options.overallTimeoutMs > 0) {
+        return Math.min(Math.floor(options.overallTimeoutMs), MAX_OVERALL_TIMEOUT_MS);
+    }
+    return fallbackBudgetMs;
+}
+
 class OpenRouterService {
     constructor() {
         this.apiKey = process.env.OPENROUTER_API_KEY || '';
         this.baseUrl = process.env.OPENROUTER_BASE_URL || DEFAULT_BASE_URL;
         this.siteUrl = process.env.OPENROUTER_SITE_URL || process.env.CLIENT_URL || DEFAULT_SITE_URL;
         this.siteName = process.env.OPENROUTER_SITE_NAME || DEFAULT_SITE_NAME;
-        this.requestTimeoutMs = parsePositiveInteger(process.env.OPENROUTER_TIMEOUT_MS, DEFAULT_TIMEOUT_MS);
+        this.requestTimeoutMs = Math.min(
+            parsePositiveInteger(process.env.OPENROUTER_TIMEOUT_MS, DEFAULT_TIMEOUT_MS),
+            MAX_OVERALL_TIMEOUT_MS
+        );
         this.overallTimeoutMs = Math.min(
             parsePositiveInteger(process.env.OPENROUTER_OVERALL_TIMEOUT_MS, DEFAULT_OVERALL_TIMEOUT_MS),
             MAX_OVERALL_TIMEOUT_MS
@@ -161,11 +195,26 @@ class OpenRouterService {
         const primaryEnvKey = isCaptcha ? 'OPENROUTER_CAPTCHA_MODEL' : 'OPENROUTER_CHAT_MODEL';
         const fallbackEnvKey = isCaptcha ? 'OPENROUTER_CAPTCHA_FALLBACK_MODELS' : 'OPENROUTER_CHAT_FALLBACK_MODELS';
 
-        return dedupeModels([
+        const envModels = dedupeModels([
             ...parseModelList(process.env[primaryEnvKey]),
-            ...parseModelList(process.env[fallbackEnvKey]),
-            ...DEFAULT_MODELS[useCase]
+            ...parseModelList(process.env[fallbackEnvKey])
         ]);
+        const defaultModels = DEFAULT_MODELS[useCase] || [];
+
+        // Interleave env-configured and code-default models (round-robin,
+        // relative order within each source preserved) instead of placing
+        // every env model first. When the catalog is down and the operator
+        // env list is stale/dead, a long env list previously crowded the
+        // good code defaults past the 4-attempt cap, making them
+        // unreachable. With the catalog up, dead entries are filtered out
+        // and the surviving models keep this same relative order.
+        const interleaved = [];
+        const maxLen = Math.max(envModels.length, defaultModels.length);
+        for (let index = 0; index < maxLen; index += 1) {
+            if (envModels[index]) interleaved.push(envModels[index]);
+            if (defaultModels[index]) interleaved.push(defaultModels[index]);
+        }
+        return dedupeModels(interleaved);
     }
 
     getPreferredModels(useCase) {
@@ -206,7 +255,7 @@ class OpenRouterService {
         return inputModalities.includes('text') && !AVOIDED_PLAIN_CHAT_MODELS.has(model.id);
     }
 
-    async fetchModelCatalog() {
+    async fetchModelCatalog(options = {}) {
         const hasFreshCache = this.modelCatalog && (Date.now() - this.modelCatalogFetchedAt) < this.modelCatalogTtlMs;
         if (hasFreshCache) {
             return this.modelCatalog;
@@ -226,10 +275,28 @@ class OpenRouterService {
             return this.modelCatalog || [];
         }
 
+        // The catalog fetch lives inside the caller's segment deadline:
+        // its timeout is capped by the time remaining until that deadline,
+        // so a slow catalog eats the OpenRouter budget instead of adding
+        // to it. An already-exhausted deadline fails fast without fetching.
+        const deadlineAt = finiteTimestamp(options?.deadlineAt);
+        const remainingMs = deadlineAt ? deadlineAt - Date.now() : Infinity;
+        if (remainingMs <= 0) {
+            throw providerError('OpenRouter model catalog fetch exceeded deadline', 504);
+        }
+        const catalogTimeoutMs = Math.min(
+            this.requestTimeoutMs,
+            MAX_MODEL_CATALOG_TIMEOUT_MS,
+            Number.isFinite(remainingMs) ? remainingMs : MAX_MODEL_CATALOG_TIMEOUT_MS
+        );
+        if (catalogTimeoutMs <= 0) {
+            throw providerError('OpenRouter model catalog fetch exceeded deadline', 504);
+        }
+
         const controller = new AbortController();
         const timeout = setTimeout(
             () => controller.abort(),
-            Math.min(this.requestTimeoutMs, MAX_MODEL_CATALOG_TIMEOUT_MS)
+            catalogTimeoutMs
         );
 
         this.modelCatalogPromise = (async () => {
@@ -263,11 +330,11 @@ class OpenRouterService {
         return this.modelCatalogPromise;
     }
 
-    async getModelsForUseCase(useCase) {
+    async getModelsForUseCase(useCase, options = {}) {
         const preferredModels = this.getPreferredModels(useCase);
 
         try {
-            const catalog = await this.fetchModelCatalog();
+            const catalog = await this.fetchModelCatalog(options);
             const byId = new Map(catalog.map(model => [model.id, model]));
             const availablePreferredModels = preferredModels.filter(modelId => {
                 const metadata = byId.get(modelId);
@@ -294,8 +361,8 @@ class OpenRouterService {
 
     // ponytail: getResolvedModels kept — audit flagged zero callers, but
     // server/__tests__/openrouter.service.test.js:47,59 calls it; delete together with that test
-    async getResolvedModels(useCase) {
-        return this.getModelsForUseCase(useCase);
+    async getResolvedModels(useCase, options = {}) {
+        return this.getModelsForUseCase(useCase, options);
     }
 
     /**
@@ -420,13 +487,19 @@ class OpenRouterService {
             ? options.overallTimeoutMs
             : this.overallTimeoutMs;
         const overallTimeoutMs = Math.min(requestedOverallMs, MAX_OVERALL_TIMEOUT_MS);
+        // One absolute deadline for the chain. Callers that already spent
+        // part of the budget (e.g. on the catalog fetch) pass deadlineAt
+        // (and optionally startedAt) so the chain ends at that instant
+        // instead of getting a fresh overall budget from now. Without
+        // deadlineAt this is exactly the historical now + overall budget.
+        const segmentDeadlineAt = resolveSegmentDeadlineAt(options, overallTimeoutMs);
         const maxAttempts = Number.isFinite(options.maxAttempts) && options.maxAttempts > 0
             ? Math.min(Math.floor(options.maxAttempts), MAX_MODEL_ATTEMPTS)
             : MAX_MODEL_ATTEMPTS;
         const baseDelayMs = Number.isFinite(options.retryDelayMs) && options.retryDelayMs >= 0
             ? options.retryDelayMs
             : this.retryBaseDelayMs;
-        const deadline = Date.now() + overallTimeoutMs;
+        const deadline = segmentDeadlineAt;
 
         let lastError = null;
         let attempts = 0;
@@ -509,18 +582,32 @@ class OpenRouterService {
         }
         messages.push({ role: 'user', content: String(prompt ?? '') });
 
-        const models = options.models || await this.getModelsForUseCase(options.useCase || 'chatbot');
+        // Backward-compatible overrides: overallTimeoutMs remains an
+        // optional segment budget measured from the operation start
+        // (startedAt, defaulting to now). Callers may also thread an
+        // end-to-end deadlineAt (e.g. ai.service.js chat path) — the
+        // catalog fetch and the model chain then share the earlier of
+        // the segment deadline and deadlineAt.
+        const segmentBudgetMs = resolveSegmentBudgetMs(options, this.overallTimeoutMs);
+        const segmentDeadlineAt = resolveSegmentDeadlineAt(options, segmentBudgetMs);
+
+        const models = options.models || await this.getModelsForUseCase(
+            options.useCase || 'chatbot',
+            { deadlineAt: segmentDeadlineAt }
+        );
         return this.makeRequestWithFallback(models, messages, {
             temperature: options.temperature,
             maxTokens: options.maxTokens,
             validateResponse: options.validateResponse,
-            overallTimeoutMs: options.overallTimeoutMs,
+            overallTimeoutMs: segmentBudgetMs,
+            deadlineAt: segmentDeadlineAt,
+            startedAt: options.startedAt,
             retryDelayMs: options.retryDelayMs,
             maxAttempts: options.maxAttempts
         });
     }
 
-    async answerQuestion(question, context = '', systemPrompt = null) {
+    async answerQuestion(question, context = '', systemPrompt = null, options = {}) {
         const defaultSystemPrompt = `You are a helpful educational assistant for college students.
 Answer clearly, accurately, and concisely.
 For general questions, reply in 1 to 3 short sentences or up to 3 short bullet points.
@@ -553,11 +640,25 @@ If unsure, say so briefly.`;
         ];
 
         try {
-            const models = await this.getModelsForUseCase('chatbot');
+            // Segment deadline measured from the caller's operation start
+            // so catalog time counts toward the OpenRouter budget; an
+            // end-to-end deadlineAt from ai.service.js caps it further
+            // (reserving the remainder for the Gemini fallback). Callers
+            // that pass no options get the historical behaviour: a fresh
+            // overall budget starting now.
+            const segmentBudgetMs = resolveSegmentBudgetMs(options, this.overallTimeoutMs);
+            const segmentDeadlineAt = resolveSegmentDeadlineAt(options, segmentBudgetMs);
+            const models = await this.getModelsForUseCase('chatbot', { deadlineAt: segmentDeadlineAt });
             const response = await this.makeRequestWithFallback(
                 models,
                 messages,
-                { temperature: 0.5, maxTokens: 900 }
+                {
+                    temperature: 0.5,
+                    maxTokens: 900,
+                    overallTimeoutMs: segmentBudgetMs,
+                    deadlineAt: segmentDeadlineAt,
+                    startedAt: options.startedAt
+                }
             );
 
             return response;
@@ -572,7 +673,7 @@ If unsure, say so briefly.`;
      * @param {Object} studentData - Student performance data
      * @returns {Promise<Object>} Study plan
      */
-    async generateStudyPlan(studentData) {
+    async generateStudyPlan(studentData, options = {}) {
         const safeData = studentData && typeof studentData === 'object' ? studentData : {};
         const subjects = Array.isArray(safeData.subjects) ? safeData.subjects : [];
         const attendance = Array.isArray(safeData.attendance) ? safeData.attendance : [];
@@ -632,7 +733,9 @@ Format as JSON with structure:
         ];
 
         try {
-            const models = await this.getModelsForUseCase('chatbot');
+            const segmentBudgetMs = resolveSegmentBudgetMs(options, this.overallTimeoutMs);
+            const segmentDeadlineAt = resolveSegmentDeadlineAt(options, segmentBudgetMs);
+            const models = await this.getModelsForUseCase('chatbot', { deadlineAt: segmentDeadlineAt });
             // Validate inside the fallback chain: a model that answers with
             // prose instead of JSON should lose its turn to the next model,
             // not abort the whole chain (previously parse failure threw after
@@ -643,6 +746,9 @@ Format as JSON with structure:
                 {
                     temperature: 0.5,
                     maxTokens: 3000,
+                    overallTimeoutMs: segmentBudgetMs,
+                    deadlineAt: segmentDeadlineAt,
+                    startedAt: options.startedAt,
                     validateResponse: (text) => {
                         const parsed = parseJsonObject(text);
                         return Boolean(parsed && Array.isArray(parsed.weeks) && parsed.weeks.length > 0);

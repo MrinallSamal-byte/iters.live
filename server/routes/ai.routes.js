@@ -4,6 +4,7 @@ const { verifyToken, optionalAuth } = require('../middleware/auth');
 const aiService = require('../services/ai.service');
 const { db, isFirebaseAdminReady } = require('../database/firebase');
 const { getRecord, listRecords } = require('../services/firebase-data.service');
+const { getPortalSnapshotForUser, buildMarksRouteData, buildAttendanceRouteData } = require('../services/soa-data.service');
 const rateLimit = require('express-rate-limit');
 const { rateLimitKey } = require('../middleware/request-context');
 const { planAttendance } = require('../services/attendance-planner.service');
@@ -52,13 +53,103 @@ const expensiveAiLimiter = rateLimit({
  */
 
 /**
- * Helper function to calculate percentage from marks data
+ * Finite percentage or null. Null/undefined/non-numeric values mean
+ * "unknown" (portal rows carry percentage:null when counts are missing)
+ * and must be excluded by callers rather than coerced to a false 0%.
+ * @param {*} value - Raw percentage value
+ * @returns {number|null} Parsed percentage or null when unknown
+ */
+function pctOf(value) {
+    const parsed = parseFloat(value);
+    return Number.isFinite(parsed) ? parsed : null;
+}
+
+/**
+ * Subject display name across the marks/attendance/courses dialects:
+ * structured rows use name/subject, table-derived portal rows use the
+ * normalized headers subjectname/coursename/subname.
+ * @param {Object|string} entry - Marks, attendance or course row
+ * @returns {string|null} Subject name or null when absent
+ */
+function subjectNameOf(entry) {
+    if (typeof entry === 'string') return entry || null;
+    if (!entry || typeof entry !== 'object') return null;
+    return entry.name || entry.subject || entry.subjectname || entry.coursename || entry.subname || null;
+}
+
+/**
+ * Helper function to calculate percentage from marks data.
+ * Accepts the teacher-collection dialect (marks_obtained/total_marks),
+ * the camelCase marksObtained/totalMarks form, and the portal dialect
+ * (marks/total_marks, optionally with a precomputed percentage).
  * @param {Object} marksItem - Marks data object
- * @returns {number} Calculated percentage
+ * @returns {number|null} Calculated percentage, or null when the row
+ *   carries no score (callers exclude nulls instead of scoring 0%)
  */
 function calculatePercentage(marksItem) {
-    if (!marksItem.marks || !marksItem.total_marks) return 0;
-    return (parseFloat(marksItem.marks) / parseFloat(marksItem.total_marks)) * 100;
+    if (!marksItem || typeof marksItem !== 'object') return null;
+    const obtained = Number(marksItem.marks_obtained ?? marksItem.marksObtained ?? marksItem.marks);
+    const total = Number(marksItem.total_marks ?? marksItem.totalMarks);
+    if (Number.isFinite(obtained) && Number.isFinite(total) && total > 0) {
+        return (obtained / total) * 100;
+    }
+    return pctOf(marksItem.percentage);
+}
+
+/**
+ * Normalize marks rows to the [{subject, percentage}] shape ai.service
+ * consumes, dropping rows whose percentage is unknown (null) instead of
+ * passing them through as a false 0%.
+ */
+function normalizeMarksForAi(marksData) {
+    const normalized = [];
+    for (const item of Array.isArray(marksData) ? marksData : []) {
+        const percentage = calculatePercentage(item);
+        if (percentage === null) continue;
+        normalized.push({ subject: subjectNameOf(item), percentage });
+    }
+    return normalized;
+}
+
+/**
+ * Normalize attendance rows to [{subject, percentage}], dropping rows
+ * with an unknown (null) percentage instead of coercing them to 0%.
+ */
+function normalizeAttendanceForAi(attendanceData) {
+    const normalized = [];
+    for (const item of Array.isArray(attendanceData) ? attendanceData : []) {
+        const percentage = pctOf(item && item.percentage);
+        if (percentage === null) continue;
+        normalized.push({ subject: subjectNameOf(item), percentage });
+    }
+    return normalized;
+}
+
+/**
+ * customData is spread over the prediction input for what-if scenarios,
+ * but raw client marks entries ({marks_obtained, ...}) would otherwise
+ * reach ai.service, which reads only .percentage and would score them a
+ * present-but-zero 0%. Run marks/attendance entries through the same
+ * normalization as server-loaded data; non-array values are dropped.
+ */
+function sanitizeCustomData(customData) {
+    if (!customData || typeof customData !== 'object' || Array.isArray(customData)) return {};
+    const { marks, attendance, ...rest } = customData;
+    const safe = { ...rest };
+    if (Array.isArray(marks)) safe.marks = normalizeMarksForAi(marks);
+    if (Array.isArray(attendance)) safe.attendance = normalizeAttendanceForAi(attendance);
+    return safe;
+}
+
+/**
+ * Registration number as carried on req.user (absent when the users doc
+ * id already is the registration number). The portal snapshot tier is
+ * keyed by registration number, so the loader needs it alongside the
+ * users doc id.
+ */
+function registrationNumberOf(reqUser) {
+    if (!reqUser || typeof reqUser !== 'object') return undefined;
+    return reqUser.registration_number || reqUser.portalRegistrationNumber || reqUser.registrationNumber || undefined;
 }
 
 const STUDY_NOTES_MAX = 20000;
@@ -214,18 +305,23 @@ async function tryPersistAiRecord(collectionName, entry) {
     }
 }
 
-async function loadStudentAiContext(userId) {
+async function loadStudentAiContext(userId, registrationNumber) {
     const uid = String(userId || '');
     const userData = (uid ? await getRecord('users', uid) : null) || {};
-    let marksData = Array.isArray(userData.marks_data) ? userData.marks_data : [];
-    let attendanceData = Array.isArray(userData.attendance_data) ? userData.attendance_data : [];
-    const coursesData = Array.isArray(userData.courses_data) ? userData.courses_data : [];
+    const embeddedMarksData = Array.isArray(userData.marks_data) ? userData.marks_data : [];
+    const embeddedAttendanceData = Array.isArray(userData.attendance_data) ? userData.attendance_data : [];
+    let coursesData = Array.isArray(userData.courses_data) ? userData.courses_data : [];
 
-    if (!marksData.length && uid && isFirebaseAdminReady) {
+    // Precedence mirrors marks.routes.js / attendance.routes.js: teacher
+    // collections first, then the portal tiers. (Previously the embedded
+    // portal arrays won over newer teacher rows, so the AI context could
+    // disagree with the marks page for the same student.)
+    let marksData = [];
+    let attendanceData = [];
+
+    if (uid && isFirebaseAdminReady) {
         marksData = await listRecords('marks', { filters: [{ field: 'student_id', value: uid }] }).catch(() => []);
-    }
 
-    if (!attendanceData.length && uid && isFirebaseAdminReady) {
         const rawAttendance = await listRecords('attendance', { filters: [{ field: 'student_id', value: uid }] }).catch(() => []);
         if (rawAttendance.length) {
             const bySubject = new Map();
@@ -240,6 +336,40 @@ async function loadStudentAiContext(userId) {
                 subject: entry.subject,
                 percentage: entry.total ? (entry.present / entry.total) * 100 : 0
             }));
+        }
+    }
+
+    // Embedded portal arrays on the users doc (portalData-only users are
+    // resurfaced by the snapshot tier below).
+    if (!marksData.length) marksData = embeddedMarksData;
+    if (!attendanceData.length) attendanceData = embeddedAttendanceData;
+
+    // Portal snapshot tier (SQL / registration-number-keyed / in-memory),
+    // as in loadStudentMarks / loadStudentAttendance. This additionally
+    // finds portal data stored only in a SQL snapshot or under a
+    // registration-number key, which the uid-keyed reads above miss.
+    // The synthetic route rows are read-only here and must never be
+    // persisted: their student_id is the registration number, not the
+    // users doc id the collections above are keyed by.
+    if ((!marksData.length || !attendanceData.length || !coursesData.length) && (uid || registrationNumber)) {
+        const regNumber = registrationNumber
+            || userData.registration_number
+            || userData.portalRegistrationNumber
+            || (userData.profile && (userData.profile.registrationNumber || userData.profile.registration_number))
+            || (userData.portalData && userData.portalData.profile && userData.portalData.profile.registrationNumber)
+            || undefined;
+        const snapshot = await getPortalSnapshotForUser({
+            userId: uid || undefined,
+            registrationNumber: regNumber
+        }).catch(() => null);
+        if (!marksData.length) {
+            marksData = buildMarksRouteData(snapshot && snapshot.normalizedData).marks || [];
+        }
+        if (!attendanceData.length) {
+            attendanceData = buildAttendanceRouteData(snapshot && snapshot.normalizedData).summary || [];
+        }
+        if (!coursesData.length && snapshot && snapshot.normalizedData && Array.isArray(snapshot.normalizedData.subjects)) {
+            coursesData = snapshot.normalizedData.subjects;
         }
     }
 
@@ -286,18 +416,18 @@ router.post('/study-plan', verifyToken, expensiveAiLimiter, async (req, res) => 
             }
         }
 
-        const { marksData, attendanceData, coursesData } = await loadStudentAiContext(userId);
+        const { marksData, attendanceData, coursesData } = await loadStudentAiContext(userId, registrationNumberOf(req.user));
+
+        let subjectNames = coursesData.map(subjectNameOf).filter(Boolean);
+        if (!subjectNames.length) {
+            subjectNames = [...new Set([...marksData, ...attendanceData]
+                .map((row) => subjectNameOf(row)).filter(Boolean))];
+        }
 
         const studentData = {
-            subjects: coursesData.map(c => c.name || c.subject).filter(Boolean),
-            attendance: attendanceData.map(a => ({
-                subject: a.subject,
-                percentage: parseFloat(a.percentage) || 0
-            })),
-            marks: marksData.map(m => ({
-                subject: m.subject,
-                percentage: calculatePercentage(m)
-            })),
+            subjects: subjectNames,
+            attendance: normalizeAttendanceForAi(attendanceData),
+            marks: normalizeMarksForAi(marksData),
             preferences
         };
         
@@ -333,17 +463,11 @@ router.post('/study-plan', verifyToken, expensiveAiLimiter, async (req, res) => 
 router.get('/recommendations', verifyToken, async (req, res) => {
     try {
         const userId = req.user.id || req.user.uid;
-        const { marksData, attendanceData } = await loadStudentAiContext(userId);
-        
+        const { marksData, attendanceData } = await loadStudentAiContext(userId, registrationNumberOf(req.user));
+
         const recommendations = await aiService.getSubjectRecommendations(
-            marksData.map(m => ({ 
-                subject: m.subject, 
-                percentage: calculatePercentage(m)
-            })),
-            attendanceData.map(a => ({
-                subject: a.subject,
-                percentage: parseFloat(a.percentage) || 0
-            }))
+            normalizeMarksForAi(marksData),
+            normalizeAttendanceForAi(attendanceData)
         );
         
         res.json({
@@ -367,10 +491,11 @@ router.get('/recommendations', verifyToken, async (req, res) => {
 router.post('/chat', optionalAuth, guestChatLimiter, authChatLimiter, async (req, res) => {
     try {
         // Accept both 'message' (primary) and 'question' (fallback for backward compatibility)
-        const { message, question, context } = req.body;
+        const body = req.body || {};
+        const { message, question, context } = body;
         // Guests may not supply their own system prompt (guardrail override / free LLM proxy).
         const isSignedIn = Boolean(req.user && (req.user.id || req.user.uid));
-        const systemPrompt = isSignedIn ? req.body.systemPrompt : null;
+        const systemPrompt = isSignedIn ? body.systemPrompt : null;
         const userMessage = message || question;
         
         // Validate input - check for empty/whitespace-only strings
@@ -666,7 +791,8 @@ router.get('/study-plans/history', verifyToken, async (req, res) => {
 router.post('/predict-performance', verifyToken, async (req, res) => {
     try {
         const userId = req.user.id || req.user.uid;
-        const { studyHours, customData } = req.body;
+        const body = req.body || {};
+        const { studyHours, customData } = body;
 
         // studyHours feeds the prediction maths: accept a plain number of hours/day only.
         let hoursPerDay = 4;
@@ -677,27 +803,22 @@ router.post('/predict-performance', verifyToken, async (req, res) => {
             }
         }
         
-        const { marksData, attendanceData, userData } = await loadStudentAiContext(userId);
+        const { marksData, attendanceData, userData } = await loadStudentAiContext(userId, registrationNumberOf(req.user));
         const assignmentsData = userData.assignments_data || {};
-        
-        // Calculate weak subjects
-        const weakSubjects = marksData
-            .filter(m => calculatePercentage(m) < 60)
+
+        // Calculate weak subjects (unknown percentages are excluded, not 0%)
+        const normalizedMarks = normalizeMarksForAi(marksData);
+        const weakSubjects = normalizedMarks
+            .filter(m => m.percentage < 60)
             .map(m => m.subject);
-        
+
         const studentData = {
-            marks: marksData.map(m => ({
-                subject: m.subject,
-                percentage: calculatePercentage(m)
-            })),
-            attendance: attendanceData.map(a => ({
-                subject: a.subject,
-                percentage: parseFloat(a.percentage) || 0
-            })),
+            marks: normalizedMarks,
+            attendance: normalizeAttendanceForAi(attendanceData),
             assignments: assignmentsData,
             studyHours: hoursPerDay,
             weakSubjects,
-            ...(customData && typeof customData === 'object' && !Array.isArray(customData) ? customData : {})
+            ...sanitizeCustomData(customData)
         };
         // customData is spread for what-if inputs but must not smuggle a bad studyHours back in.
         const customHours = Number(studentData.studyHours);
@@ -749,23 +870,27 @@ router.post('/tutor-recommendations', verifyToken, expensiveAiLimiter, async (re
             return res.status(400).json({ success: false, message: 'goals must be text of 1000 characters or fewer' });
         }
 
-        const { marksData, attendanceData } = await loadStudentAiContext(userId);
-        
-        // Calculate averages and identify weak/strong subjects
-        const avgMarks = marksData.length > 0 
-            ? marksData.reduce((sum, m) => sum + calculatePercentage(m), 0) / marksData.length 
+        const { marksData, attendanceData } = await loadStudentAiContext(userId, registrationNumberOf(req.user));
+
+        // Averages run over known percentages only: rows with an unknown
+        // (null) percentage are excluded instead of dragging it down as 0%.
+        const normalizedMarks = normalizeMarksForAi(marksData);
+        const normalizedAttendance = normalizeAttendanceForAi(attendanceData);
+
+        const avgMarks = normalizedMarks.length > 0
+            ? normalizedMarks.reduce((sum, m) => sum + m.percentage, 0) / normalizedMarks.length
             : 0;
-            
-        const avgAttendance = attendanceData.length > 0
-            ? attendanceData.reduce((sum, a) => sum + parseFloat(a.percentage || 0), 0) / attendanceData.length
+
+        const avgAttendance = normalizedAttendance.length > 0
+            ? normalizedAttendance.reduce((sum, a) => sum + a.percentage, 0) / normalizedAttendance.length
             : 0;
-        
-        const weakSubjects = marksData
-            .filter(m => calculatePercentage(m) < 60)
+
+        const weakSubjects = normalizedMarks
+            .filter(m => m.percentage < 60)
             .map(m => m.subject);
-            
-        const strongSubjects = marksData
-            .filter(m => calculatePercentage(m) >= 80)
+
+        const strongSubjects = normalizedMarks
+            .filter(m => m.percentage >= 80)
             .map(m => m.subject);
         
         const studentProfile = {

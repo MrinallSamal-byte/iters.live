@@ -8,8 +8,22 @@ const openRouterService = require('./openrouter.service');
 // and is the documented replacement target for gemini-2.5-flash.
 const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 const RETIRED_GEMINI_MODELS = new Set(['gemini-1.5-flash', 'gemini-1.5-pro', 'gemini-pro']);
-const DEFAULT_GEMINI_TIMEOUT_MS = 15_000;
-const MAX_GEMINI_TIMEOUT_MS = 30_000;
+// Chat defaults sum to the 25s end-to-end server-side budget (OpenRouter
+// overall default 18s in openrouter.service.js + Gemini 7s below), inside
+// the chatbot client's 30s abort with margin. Env-raised caps are clamped
+// (OpenRouter 30s max + Gemini 12s max + catalog 3s max ≈ 45s) and
+// getOperationDeadlineAt() additionally hard-clamps every threaded
+// operation to CHAT_DEADLINE_HARD_MAX_MS, so no env combination can push
+// the combined chain past ~45s (Vercel function limit is 60s).
+const DEFAULT_GEMINI_TIMEOUT_MS = 7_000;
+const MAX_GEMINI_TIMEOUT_MS = 12_000;
+const CHAT_DEADLINE_HARD_MAX_MS = 45_000;
+// Matches the assignment-feedback route cap (ai.routes.js allows 20,000
+// chars). The service previously sliced to 1,000, silently judging long
+// assignments on their first 1,000 chars. 20,000 chars costs more prompt
+// tokens/latency than 1,000, but it is the route-advertised limit and the
+// call still runs inside the shared operation deadline above.
+const ASSIGNMENT_FEEDBACK_MAX_CHARS = 20000;
 
 function parsePositiveInteger(value, fallback) {
     const parsed = Number.parseInt(value, 10);
@@ -517,6 +531,29 @@ class AIService {
         );
     }
 
+    // ONE end-to-end deadline for a provider operation: the OpenRouter
+    // segment budget (which includes the model-catalog fetch, threaded via
+    // startedAt/deadlineAt into openrouter.service.js) plus the configured
+    // Gemini budget, hard-clamped so env-raised caps cannot exceed ~45s
+    // combined. Defaults: 18s + 7s = 25s for chat. Study tools keep their
+    // own 12s + 8s budgets (see runStudyJsonTask) and do not use this.
+    getOperationDeadlineAt(startedAt = Date.now()) {
+        const orBudgetMs = Number.isFinite(openRouterService.overallTimeoutMs)
+            && openRouterService.overallTimeoutMs > 0
+            ? openRouterService.overallTimeoutMs
+            : 18000;
+        const budgetMs = Math.min(orBudgetMs + this.geminiTimeoutMs, CHAT_DEADLINE_HARD_MAX_MS);
+        return startedAt + budgetMs;
+    }
+
+    // Gemini share of the remaining operation budget: the configured
+    // Gemini timeout, shortened to whatever is left of the shared
+    // deadline (<= 0 once the deadline has passed, i.e. do not start).
+    geminiTimeoutForDeadline(deadlineAt) {
+        const remainingMs = deadlineAt - Date.now();
+        return remainingMs > 0 ? Math.min(this.geminiTimeoutMs, remainingMs) : 0;
+    }
+
     /**
      * Generate personalized study plan based on student performance
      */
@@ -572,18 +609,21 @@ Format as JSON with structure:
 }`;
 
         try {
+            const startedAt = Date.now();
+            const deadlineAt = this.getOperationDeadlineAt(startedAt);
             // Try OpenRouter first
             if (this.useOpenRouter) {
                 try {
-                    return await openRouterService.generateStudyPlan(safeData);
+                    return await openRouterService.generateStudyPlan(safeData, { startedAt, deadlineAt });
                 } catch (openRouterError) {
                     console.log('OpenRouter failed, falling back to Gemini:', openRouterError.message);
                 }
             }
-            
-            // Fallback to Gemini
-            if (this.genAI) {
-                const model = this.getGeminiModel();
+
+            // Fallback to Gemini, only with budget left on the shared deadline
+            const geminiTimeoutMs = this.geminiTimeoutForDeadline(deadlineAt);
+            if (this.genAI && geminiTimeoutMs > 0) {
+                const model = this.getGeminiModel(geminiTimeoutMs);
                 const result = await model.generateContent(prompt);
                 const response = await result.response;
                 const content = typeof response.text === 'function' ? response.text() : '';
@@ -664,10 +704,17 @@ Please provide a concise and helpful response:`;
             : defaultPrompt;
 
         try {
+            // ONE deadline threads the whole chat path: catalog fetch and
+            // the OpenRouter chain run inside the OpenRouter segment of
+            // it, and the Gemini fallback below gets only the remainder.
+            const startedAt = Date.now();
+            const deadlineAt = this.getOperationDeadlineAt(startedAt);
             // Try OpenRouter first
             if (this.useOpenRouter) {
                 try {
-                    const response = await openRouterService.answerQuestion(safeQuestion, safeContext, safeSystemPrompt);
+                    const response = await openRouterService.answerQuestion(
+                        safeQuestion, safeContext, safeSystemPrompt, { startedAt, deadlineAt }
+                    );
                     if (typeof response === 'string' && response.trim()) {
                         console.log('✅ OpenRouter successfully answered question');
                         return response;
@@ -680,10 +727,11 @@ Please provide a concise and helpful response:`;
                 console.log('⚠️ OpenRouter not available (API key not configured)');
             }
 
-            // Fallback to Gemini
-            if (this.genAI) {
+            // Fallback to Gemini — only the budget left on the shared deadline
+            const geminiTimeoutMs = this.geminiTimeoutForDeadline(deadlineAt);
+            if (this.genAI && geminiTimeoutMs > 0) {
                 console.log('Using Gemini as fallback AI service');
-                const model = this.getGeminiModel();
+                const model = this.getGeminiModel(geminiTimeoutMs);
                 const result = await model.generateContent(prompt);
                 const response = await result.response;
                 const text = response && typeof response.text === 'function' ? response.text() : '';
@@ -697,7 +745,11 @@ Please provide a concise and helpful response:`;
             }
             
             console.error('❌ No AI service available - both OpenRouter and Gemini are not configured');
-            throw this.providerUnavailableError('No AI provider is configured');
+            throw this.providerUnavailableError(
+                this.genAI && geminiTimeoutMs <= 0
+                    ? 'AI deadline exhausted before Gemini fallback could run'
+                    : 'No AI provider is configured'
+            );
         } catch (error) {
             console.error('AI chat error:', error.message);
             // An apology is not an answer: returning it as text made the route report
@@ -722,7 +774,12 @@ Please provide a concise and helpful response:`;
      * Generate assignment feedback and suggestions
      */
     async generateAssignmentFeedback(assignmentText, rubric) {
-        const safeAssignmentText = typeof assignmentText === 'string' ? assignmentText.slice(0, 1000) : '';
+        // Aligned with the route's 20,000-char cap (see
+        // ASSIGNMENT_FEEDBACK_MAX_CHARS): long assignments are judged on
+        // their full submitted text, not silently truncated to 1,000 chars.
+        const safeAssignmentText = typeof assignmentText === 'string'
+            ? assignmentText.slice(0, ASSIGNMENT_FEEDBACK_MAX_CHARS)
+            : '';
         if (!safeAssignmentText.trim()) {
             return this.getBasicFeedback();
         }
@@ -742,6 +799,8 @@ Provide:
 Format as JSON.`;
 
         try {
+            const startedAt = Date.now();
+            const deadlineAt = this.getOperationDeadlineAt(startedAt);
             // OpenRouter first, like every other AI feature: previously this
             // endpoint only tried Gemini, so an OpenRouter-only deployment
             // silently returned the canned basic feedback.
@@ -751,6 +810,8 @@ Format as JSON.`;
                         systemPrompt: 'You are an expert academic assessor. Always respond with valid JSON only, no additional text.',
                         temperature: 0.3,
                         maxTokens: 1200,
+                        startedAt,
+                        deadlineAt,
                         validateResponse: (text) => safeParseJsonObject(text) !== null
                     });
                     const parsed = safeParseJsonObject(raw);
@@ -766,7 +827,11 @@ Format as JSON.`;
                 return this.getBasicFeedback();
             }
 
-            const model = this.getGeminiModel();
+            const geminiTimeoutMs = this.geminiTimeoutForDeadline(deadlineAt);
+            if (geminiTimeoutMs <= 0) {
+                return this.getBasicFeedback();
+            }
+            const model = this.getGeminiModel(geminiTimeoutMs);
             const result = await model.generateContent(prompt);
             const response = await result.response;
             const content = response && typeof response.text === 'function' ? response.text() : '';
@@ -1173,6 +1238,8 @@ Provide:
 Format as JSON with clear structure.`;
 
         try {
+            const startedAt = Date.now();
+            const deadlineAt = this.getOperationDeadlineAt(startedAt);
             // OpenRouter first (see generateAssignmentFeedback): this method
             // previously only tried Gemini and silently used the canned
             // fallback whenever only an OpenRouter key was configured.
@@ -1182,6 +1249,8 @@ Format as JSON with clear structure.`;
                         systemPrompt: 'You are an expert academic tutor. Always respond with valid JSON only, no additional text.',
                         temperature: 0.5,
                         maxTokens: 2000,
+                        startedAt,
+                        deadlineAt,
                         validateResponse: (text) => safeParseJsonObject(text) !== null
                     });
                     const parsed = safeParseJsonObject(raw);
@@ -1197,7 +1266,11 @@ Format as JSON with clear structure.`;
                 return this.getFallbackTutorRecommendations(safeProfile);
             }
 
-            const model = this.getGeminiModel();
+            const geminiTimeoutMs = this.geminiTimeoutForDeadline(deadlineAt);
+            if (geminiTimeoutMs <= 0) {
+                return this.getFallbackTutorRecommendations(safeProfile);
+            }
+            const model = this.getGeminiModel(geminiTimeoutMs);
             const result = await model.generateContent(prompt);
             const response = await result.response;
             const content = response && typeof response.text === 'function' ? response.text() : '';
@@ -1302,8 +1375,14 @@ Format as JSON with clear structure.`;
                     systemPrompt,
                     temperature,
                     maxTokens,
+                    // Study budgets unchanged (12s OpenRouter segment + 8s
+                    // Gemini below); threading startedAt/deadlineAt only
+                    // makes the catalog fetch count inside the 12s segment
+                    // instead of extending it.
                     overallTimeoutMs: STUDY_OPENROUTER_TIMEOUT_MS,
                     maxAttempts: STUDY_MAX_ATTEMPTS,
+                    startedAt,
+                    deadlineAt: startedAt + STUDY_ELAPSED_GUARD_MS,
                     validateResponse: (text) => sanitize(safeParseJsonObject(text)) !== null
                 });
                 const parsed = sanitize(safeParseJsonObject(raw));

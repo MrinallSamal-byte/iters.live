@@ -7,8 +7,17 @@ describe('OpenRouterService', () => {
 
     beforeEach(() => {
         jest.resetModules();
+        // Isolation: strip any OPENROUTER_*_MODEL* / GEMINI_* vars from the
+        // runner shell so resolved-model order assertions below always see
+        // the code defaults, regardless of local .env/shell configuration.
+        const env = { ...originalEnv };
+        Object.keys(env).forEach((key) => {
+            if (/^OPENROUTER_.*MODEL/.test(key) || /^GEMINI_/.test(key)) {
+                delete env[key];
+            }
+        });
         process.env = {
-            ...originalEnv,
+            ...env,
             OPENROUTER_API_KEY: 'sk-or-v1-test-key-12345678901234567890'
         };
         global.fetch = jest.fn();

@@ -298,7 +298,9 @@ describe('misc hardening', () => {
 describe('student-ai-assistant.html and chatbot CSS (static checks)', () => {
   const page = fs.readFileSync(path.join(__dirname, '../client/dashboard/student-ai-assistant.html'), 'utf8');
   const siteCss = fs.readFileSync(path.join(__dirname, '../client/css/site/chatbot.css'), 'utf8');
-  const legacyCss = fs.readFileSync(path.join(__dirname, '../client/css/chatbot.css'), 'utf8');
+  // Legacy client/css/chatbot.css was deleted (cleanup-legacy-css12.md):
+  // it was never loaded at runtime (all pages/SW precache resolve to
+  // site/chatbot.css), so its mirrored assertions now target siteCss only.
 
   test('page AI fetches go through the timeout/abort helper with in-flight guards', () => {
     expect(page).toContain('fetchAiJson');
@@ -310,12 +312,10 @@ describe('student-ai-assistant.html and chatbot CSS (static checks)', () => {
     expect(page).toContain('bot.open()');
   });
 
-  test('both chatbot stylesheets style the Stop button, typing dots, and code blocks', () => {
-    [siteCss, legacyCss].forEach((css) => {
-      expect(css).toContain('.chatbot-stop');
-      expect(css).toContain('pre-line');
-      expect(css).toContain('.chat-message code');
-    });
+  test('chatbot stylesheet styles the Stop button, typing dots, and code blocks', () => {
+    expect(siteCss).toContain('.chatbot-stop');
+    expect(siteCss).toContain('pre-line');
+    expect(siteCss).toContain('.chat-message code');
     expect(siteCss).toContain('.typing-indicator span');
     expect(siteCss).toMatch(/@keyframes chatbot-typing/);
     expect(siteCss).toContain('font-size: 16px');
