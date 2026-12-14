@@ -383,9 +383,11 @@ const downloadReceipt = async (req, res) => {
         const safePaymentId = String(paymentId || 'receipt').replace(/[^a-zA-Z0-9_-]/g, '');
         const filename = `receipt-${safePaymentId || 'payment'}.pdf`;
 
-        // Set response headers
+        // Set response headers. pipe(res) bypasses the index.js send-time
+        // Cache-Control wrapper, so set it here before streaming the PDF.
         res.setHeader('Content-Type', 'application/pdf');
         res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+        res.setHeader('Cache-Control', 'private, no-store');
 
         // Pipe PDF to response. Once headers are sent a JSON error body is impossible, so
         // a failure while rendering has to abort the download instead.

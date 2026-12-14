@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { authMiddleware, roleMiddleware } = require('../middleware/auth');
 const { analyticsCacheMiddleware } = require('../middleware/cache.middleware');
-const { listRecords, getRecord } = require('../services/firebase-data.service');
+const { listRecords, getRecord, countRecords } = require('../services/firebase-data.service');
 const { todayInIst } = require('../utils/date.util');
 
 function toNumber(value, fallback = 0) {
@@ -44,23 +44,40 @@ function getGradeLabel(percentage) {
 
 router.get('/overview', authMiddleware, roleMiddleware('admin'), analyticsCacheMiddleware(600), async (req, res, next) => {
   try {
-    const [users, files, events, activityLog] = await Promise.all([
-      listRecords('users'),
+    // Counts go through countRecords (server-side aggregation where Firestore
+    // can evaluate the filter: no documents downloaded). `files` is still
+    // listed once because total_storage is a sum, which firebase-data has no
+    // aggregation for; its approved/pending counts come from that same pass.
+    // active_events keeps the `is_active !== false` meaning as total minus
+    // cancelled. recentActivity already pushes orderBy+limit server-side.
+    const [totalStudents, totalTeachers, files, totalEvents, cancelledEvents, activityLog] = await Promise.all([
+      countRecords('users', { filters: [{ field: 'role', value: 'student' }] }),
+      countRecords('users', { filters: [{ field: 'role', value: 'teacher' }] }),
       listRecords('files'),
-      listRecords('events'),
+      countRecords('events'),
+      countRecords('events', { filters: [{ field: 'is_active', value: false }] }),
       listRecords('activity_log', {
         orderBy: [{ field: 'created_at', direction: 'desc' }],
         limit: 20
       })
     ]);
 
+    let approvedFiles = 0;
+    let pendingFiles = 0;
+    let totalStorage = 0;
+    for (const file of files) {
+      if (file.approved === true) approvedFiles += 1;
+      else if (file.approved === false) pendingFiles += 1;
+      totalStorage += toNumber(file.file_size, 0);
+    }
+
     const stats = {
-      total_students: users.filter((user) => user.role === 'student').length,
-      total_teachers: users.filter((user) => user.role === 'teacher').length,
-      approved_files: files.filter((file) => file.approved === true).length,
-      pending_files: files.filter((file) => file.approved === false).length,
-      active_events: events.filter((event) => event.is_active !== false).length,
-      total_storage: files.reduce((sum, file) => sum + toNumber(file.file_size, 0), 0)
+      total_students: totalStudents,
+      total_teachers: totalTeachers,
+      approved_files: approvedFiles,
+      pending_files: pendingFiles,
+      active_events: Math.max(0, totalEvents - cancelledEvents),
+      total_storage: totalStorage
     };
 
     res.json({ success: true, data: { stats, recentActivity: activityLog } });
@@ -195,25 +212,31 @@ router.get('/student-performance/:studentId', authMiddleware, analyticsCacheMidd
 router.get('/attendance-patterns', authMiddleware, roleMiddleware('admin', 'teacher'), analyticsCacheMiddleware(600), async (req, res, next) => {
   try {
     const { department, year, section } = req.query;
+    // role/department/section are equality filters firebase-data pushes to
+    // Firestore where(); year stays in memory because stored years may be
+    // numbers while the query param is a string (String() comparison below).
+    // Attendance has no department key to filter on, so it is still listed
+    // and joined against this student set.
+    const userFilters = [{ field: 'role', value: 'student' }];
+    if (department) userFilters.push({ field: 'department', value: department });
+    if (section) userFilters.push({ field: 'section', value: section });
     const [users, attendance] = await Promise.all([
-      listRecords('users'),
+      listRecords('users', { filters: userFilters }),
       listRecords('attendance')
     ]);
 
     const filteredUsers = users.filter((user) => {
-      if (user.role !== 'student') return false;
-      if (department && user.department !== department) return false;
       if (year && String(user.year) !== String(year)) return false;
-      if (section && user.section !== section) return false;
       return true;
     });
     const userSet = new Set(filteredUsers.map((user) => user.id));
+    const userById = new Map(filteredUsers.map((user) => [user.id, user]));
 
     const grouped = new Map();
     for (const record of attendance) {
       if (!userSet.has(record.student_id)) continue;
       if (!grouped.has(record.student_id)) {
-        const user = filteredUsers.find((item) => item.id === record.student_id);
+        const user = userById.get(record.student_id);
         grouped.set(record.student_id, {
           studentId: record.student_id,
           name: user?.name || record.student_id,
@@ -245,18 +268,20 @@ router.get('/teacher/:teacherId', authMiddleware, roleMiddleware('admin', 'teach
       return res.status(403).json({ success: false, message: 'You can only view your own analytics' });
     }
 
-    const [assignments, timetable, marks] = await Promise.all([
-      listRecords('assignments', { filters: [{ field: 'created_by', value: teacherId }] }),
-      listRecords('timetable', { filters: [{ field: 'teacher_id', value: teacherId }] }),
-      listRecords('marks', { filters: [{ field: 'uploaded_by', value: teacherId }] })
+    // Only the three counts are used, so countRecords avoids downloading the
+    // matching documents just to measure them.
+    const [assignmentsCreated, timetableSlots, marksUploaded] = await Promise.all([
+      countRecords('assignments', { filters: [{ field: 'created_by', value: teacherId }] }),
+      countRecords('timetable', { filters: [{ field: 'teacher_id', value: teacherId }] }),
+      countRecords('marks', { filters: [{ field: 'uploaded_by', value: teacherId }] })
     ]);
 
     res.json({
       success: true,
       data: {
-        assignmentsCreated: assignments.length,
-        timetableSlots: timetable.length,
-        marksUploaded: marks.length
+        assignmentsCreated,
+        timetableSlots,
+        marksUploaded
       }
     });
   } catch (error) {
@@ -276,25 +301,30 @@ router.get('/performance-trend', authMiddleware, analyticsCacheMiddleware(600), 
     const cutoff = new Date();
     cutoff.setMonth(cutoff.getMonth() - months);
 
+    // Class percentages grouped by month in one pass (was a full allMarks
+    // filter per student mark). Encounter order within a month is unchanged,
+    // so the averages below are identical.
+    const classByMonth = new Map();
+    for (const item of allMarks) {
+      const itemTotal = toNumber(item.total_marks, 0);
+      if (itemTotal <= 0) continue;
+      const key = getMonthKey(item.exam_date || item.created_at);
+      if (!key) continue;
+      if (!classByMonth.has(key)) classByMonth.set(key, []);
+      classByMonth.get(key).push((toNumber(item.marks_obtained, 0) / itemTotal) * 100);
+    }
+
     const grouped = new Map();
     for (const mark of marks) {
       const key = getMonthKey(mark.exam_date || mark.created_at);
       if (!key || key < cutoff.toISOString().slice(0, 7)) continue;
       if (!grouped.has(key)) {
-        grouped.set(key, { student: [], class: [] });
+        grouped.set(key, { student: [], class: classByMonth.get(key) || [] });
       }
 
       const entry = grouped.get(key);
       const total = toNumber(mark.total_marks, 0);
       if (total > 0) entry.student.push((toNumber(mark.marks_obtained, 0) / total) * 100);
-
-      const related = allMarks.filter((item) => getMonthKey(item.exam_date || item.created_at) === key);
-      entry.class = related
-        .map((item) => {
-          const itemTotal = toNumber(item.total_marks, 0);
-          return itemTotal > 0 ? ((toNumber(item.marks_obtained, 0) / itemTotal) * 100) : null;
-        })
-        .filter((value) => value != null);
     }
 
     const labels = Array.from(grouped.keys()).sort();
@@ -366,6 +396,17 @@ router.get('/subject-comparison', authMiddleware, analyticsCacheMiddleware(600),
       if (total > 0) grouped.get(subject).push((toNumber(mark.marks_obtained, 0) / total) * 100);
     }
 
+    // Class percentages grouped by subject in one pass (was a full allMarks
+    // filter per subject). Keys stay the raw stored subject, matching the
+    // previous `item.subject === subject` comparison exactly.
+    const classBySubject = new Map();
+    for (const item of allMarks) {
+      const total = toNumber(item.total_marks, 0);
+      if (total <= 0) continue;
+      if (!classBySubject.has(item.subject)) classBySubject.set(item.subject, []);
+      classBySubject.get(item.subject).push((toNumber(item.marks_obtained, 0) / total) * 100);
+    }
+
     const subjects = Array.from(grouped.keys());
     res.json({
       success: true,
@@ -376,13 +417,7 @@ router.get('/subject-comparison', authMiddleware, analyticsCacheMiddleware(600),
           return values.length ? Number((values.reduce((sum, value) => sum + value, 0) / values.length).toFixed(2)) : 0;
         }),
         classAverage: subjects.map((subject) => {
-          const values = allMarks
-            .filter((item) => item.subject === subject)
-            .map((item) => {
-              const total = toNumber(item.total_marks, 0);
-              return total > 0 ? ((toNumber(item.marks_obtained, 0) / total) * 100) : null;
-            })
-            .filter((value) => value != null);
+          const values = classBySubject.get(subject) || [];
           return values.length ? Number((values.reduce((sum, value) => sum + value, 0) / values.length).toFixed(2)) : 0;
         })
       }

@@ -226,6 +226,33 @@ async function loadSnapshot(req, options = {}) {
   return getOwnedPortalSnapshot({ ownerId: req.user?.id, ...options });
 }
 
+// Response shaping for the snapshot payloads below (GET /me, POST /login and
+// /resync, POST /disconnect). Drops only fields no client of these endpoints
+// reads:
+// - `results`: normalizeSoaPortalData sets it to the very same array as
+//   `marks.records`, so the wire copy is a byte-for-byte duplicate. Every web
+//   consumer (personal-info, dashboard, timetable, admit-card, connect-portal
+//   local cache) reads `marks.records`; Android never calls /soa/* (it uses
+//   /portal/* + /mobile/snapshot, shaped by portal.controller/mobile-parity).
+// - `raw.rawHtml` / `raw.tables` / `raw.profile`: top-level raw blobs present
+//   only on the legacy-normalize path (stored snapshots already drop them via
+//   compactPortalDataForStorage). Clients read only `raw.sections.*`.
+// Response-only: returns a shallow copy and never mutates the snapshot, so
+// other routes' internal reads of normalizedData are unaffected.
+function shapePortalDataForResponse(data) {
+  if (!data || typeof data !== 'object') return data;
+  const { results, raw, ...rest } = data;
+  const shaped = { ...rest };
+  if (raw && typeof raw === 'object') {
+    shaped.raw = {
+      sections: raw.sections && typeof raw.sections === 'object' ? raw.sections : {}
+    };
+  } else if (raw !== undefined) {
+    shaped.raw = raw;
+  }
+  return shaped;
+}
+
 router.get('/status', optionalAuth, async (req, res) => {
   try {
     const featureEnabled = isPortalEnabled();
@@ -280,7 +307,7 @@ router.get('/me', authMiddleware, requireStudent, async (req, res) => {
       demoAvailable: true,
       officialPortalUrl: OFFICIAL_PORTAL_URL,
       connection: snapshot.status,
-      data: snapshot.normalizedData
+      data: shapePortalDataForResponse(snapshot.normalizedData)
     });
   } catch (error) {
     return res.status(500).json({
@@ -527,7 +554,7 @@ async function handleImport(req, res) {
             officialPortalUrl: OFFICIAL_PORTAL_URL,
             redirectTo: '/dashboard/student-personal-info',
             connection: fallbackSnapshot.status,
-            data: fallbackSnapshot.normalizedData
+            data: shapePortalDataForResponse(fallbackSnapshot.normalizedData)
           });
         }
       }
@@ -563,7 +590,7 @@ async function handleImport(req, res) {
       officialPortalUrl: OFFICIAL_PORTAL_URL,
       redirectTo: '/dashboard/student-personal-info',
       connection: snapshot.status,
-      data: snapshot.normalizedData
+      data: shapePortalDataForResponse(snapshot.normalizedData)
     });
   } catch (error) {
     const isPersistenceError = error?.code === 'PORTAL_PERSIST_FAILED';
@@ -607,7 +634,7 @@ router.post('/disconnect', authMiddleware, requireStudent, async (req, res) => {
       success: true,
       message: 'SOA portal disconnected. Cached imported data is still available in this app.',
       connection: snapshot.status,
-      data: snapshot.normalizedData
+      data: shapePortalDataForResponse(snapshot.normalizedData)
     });
   } catch (error) {
     return res.status(500).json({

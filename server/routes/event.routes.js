@@ -117,13 +117,23 @@ router.get('/', optionalAuth, async (req, res, next) => {
     })).filter((event) => event.is_active !== false);
 
     // Events written before the counter existed are counted once from the rows.
+    // Only those events' registrations are read (chunked `event_id in`),
+    // not every registration in the system; counts for events that already
+    // carry a counter are never consulted from this map.
     let legacyCounts = null;
-    if (events.some((event) => !Number.isFinite(Number(event.registration_count)))) {
-      const registrations = await listRecords('event_registrations');
-      legacyCounts = registrations.reduce((map, item) => {
-        map.set(item.event_id, (map.get(item.event_id) || 0) + 1);
-        return map;
-      }, new Map());
+    const legacyEventIds = events
+      .filter((event) => !Number.isFinite(Number(event.registration_count)))
+      .map((event) => String(event.id));
+    if (legacyEventIds.length > 0) {
+      legacyCounts = new Map();
+      for (let index = 0; index < legacyEventIds.length; index += IN_QUERY_CHUNK) {
+        const registrations = await listRecords('event_registrations', {
+          filters: [{ field: 'event_id', op: 'in', value: legacyEventIds.slice(index, index + IN_QUERY_CHUNK) }]
+        });
+        for (const item of registrations) {
+          legacyCounts.set(item.event_id, (legacyCounts.get(item.event_id) || 0) + 1);
+        }
+      }
     }
 
     let mine = new Set();

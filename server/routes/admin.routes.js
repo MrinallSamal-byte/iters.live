@@ -3,6 +3,7 @@ const router = express.Router();
 const bcrypt = require('bcrypt');
 const { auth, isFirebaseAdminReady } = require('../database/firebase');
 const { authMiddleware, roleMiddleware } = require('../middleware/auth');
+const { analyticsCacheMiddleware } = require('../middleware/cache.middleware');
 const parityService = require('../services/mobile-parity.service');
 const notificationService = require('../services/notification.service');
 const { recordAudit } = require('../services/audit.service');
@@ -17,6 +18,7 @@ const {
   updateRecord,
   deleteRecord,
   countRecords,
+  MAX_LIST_LIMIT,
   isValidDocId
 } = require('../services/firebase-data.service');
 
@@ -51,6 +53,37 @@ function publicUser(user) {
     section: user.section || null,
     is_active: user.is_active !== false,
     created_at: user.created_at || null
+  };
+}
+
+/**
+ * Public shape for a pending file in the approvals queue. Mirrors
+ * toPublicFile() in file.routes.js (not exported there) plus the fields
+ * the approvals pages read beyond it (department, priority, and the
+ * title/type fallbacks they prefer over original_name/category when a
+ * legacy record carries them). Server-side paths, stored names and
+ * checksums stay internal.
+ */
+function publicApprovalFile(file, uploadedByName) {
+  return {
+    id: file.id,
+    original_name: file.original_name,
+    title: file.title || null,
+    category: file.category,
+    type: file.type || null,
+    subject: file.subject || null,
+    description: file.description || null,
+    mime_type: file.mime_type || null,
+    file_size: file.file_size || 0,
+    download_count: file.download_count || 0,
+    approved: file.approved === true,
+    status: file.status || (file.approved === true ? 'approved' : 'pending'),
+    uploaded_by: file.uploaded_by,
+    uploaded_by_name: uploadedByName || null,
+    department: file.department || null,
+    priority: file.priority || null,
+    created_at: file.created_at || null,
+    download_url: `/api/files/download/${encodeURIComponent(file.id)}`
   };
 }
 
@@ -146,8 +179,13 @@ router.get('/departments', authMiddleware, roleMiddleware('admin'), async (req, 
   }
 });
 
-// Dashboard statistics
-router.get('/stats', authMiddleware, roleMiddleware('admin'), async (req, res, next) => {
+// Dashboard statistics. Cached 60s under the analytics: key (after auth, so
+// only admins ever see a cached body); attendance/marks writes invalidate the
+// whole analytics: pattern, as on teacher stats. Other inputs can therefore
+// be up to 60s stale.
+const KNOWN_DEPARTMENTS = ['CSE', 'IT', 'ECE', 'EEE', 'MECH', 'CIVIL'];
+
+router.get('/stats', authMiddleware, roleMiddleware('admin'), analyticsCacheMiddleware(60), async (req, res, next) => {
   try {
     // Server-side counts: no collection is downloaded for a number on a dashboard.
     const [
@@ -161,7 +199,9 @@ router.get('/stats', authMiddleware, roleMiddleware('admin'), async (req, res, n
       attendanceTotal,
       attendancePresent,
       announcementCount,
-      users
+      totalUserCount,
+      explicitNullDepartmentCount,
+      ...knownDepartmentCounts
     ] = await Promise.all([
       countRecords('users', { filters: [{ field: 'role', value: 'student' }] }),
       countRecords('users', { filters: [{ field: 'role', value: 'teacher' }] }),
@@ -174,12 +214,28 @@ router.get('/stats', authMiddleware, roleMiddleware('admin'), async (req, res, n
       countRecords('attendance', { filters: [{ field: 'status', op: 'in', value: ['present', 'late'] }] }),
       // A real count: the announcement list endpoint is capped at 25 rows.
       countRecords('announcements'),
-      listRecords('users')
+      countRecords('users'),
+      countRecords('users', { filters: [{ field: 'department', value: null }] }),
+      ...KNOWN_DEPARTMENTS.map((department) => countRecords('users', { filters: [{ field: 'department', value: department }] }))
     ]);
 
+    // Department is a free-form string (no enum is enforced when users are
+    // created), so the known list cannot be trusted on its own. Only when
+    // the known counts plus explicit-null departments account for every
+    // user is the breakdown complete without listing users; otherwise
+    // (custom department, or a record with no department field at all,
+    // which `== null` does not match) fall back to counting from one listing.
     const departmentCounts = new Map();
-    for (const user of users) {
-      if (user.department) departmentCounts.set(user.department, (departmentCounts.get(user.department) || 0) + 1);
+    const knownDepartmentTotal = knownDepartmentCounts.reduce((sum, count) => sum + count, 0);
+    if (totalUserCount - knownDepartmentTotal - explicitNullDepartmentCount === 0) {
+      KNOWN_DEPARTMENTS.forEach((department, index) => {
+        if (knownDepartmentCounts[index] > 0) departmentCounts.set(department, knownDepartmentCounts[index]);
+      });
+    } else {
+      const users = await listRecords('users');
+      for (const user of users) {
+        if (user.department) departmentCounts.set(user.department, (departmentCounts.get(user.department) || 0) + 1);
+      }
     }
 
     // Real figure, or null when nothing has been recorded yet (never an invented number).
@@ -558,10 +614,7 @@ router.get('/approvals', authMiddleware, roleMiddleware('admin'), async (req, re
 
     res.json({
       success: true,
-      data: pending.map((file) => ({
-        ...file,
-        uploaded_by_name: userNameById.get(file.uploaded_by) || null
-      }))
+      data: pending.map((file) => publicApprovalFile(file, userNameById.get(file.uploaded_by) || null))
     });
   } catch (error) {
     next(error);
@@ -654,14 +707,43 @@ router.get('/activity-log', authMiddleware, roleMiddleware('admin'), async (req,
       filters.push({ field: 'created_at', op: '<=', value: new Date(inclusiveEnd).toISOString() });
     }
 
-    const logs = await listRecords('activity_log', {
-      filters,
-      orderBy: [{ field: 'created_at', direction: 'desc' }]
-    });
-
-    const total = logs.length;
+    const orderBy = [{ field: 'created_at', direction: 'desc' }];
     const offset = (pageNum - 1) * limitNum;
-    const pageLogs = format === 'csv' ? logs.slice(0, MAX_PAGE_SIZE) : logs.slice(offset, offset + limitNum);
+    let total;
+    let pageLogs;
+    if (format === 'csv') {
+      // Same first-MAX_PAGE_SIZE rows as slicing the full sorted list; the
+      // service sorts before slicing (and pushes orderBy+limit when every
+      // filter is equality) so only that window need be read.
+      pageLogs = await listRecords('activity_log', { filters, orderBy, limit: MAX_PAGE_SIZE });
+    } else if (fromTime !== null || toTime !== null || offset + limitNum > MAX_LIST_LIMIT) {
+      // Date ranges are not pushable to Firestore, so a count+page split
+      // would download the filtered set twice. Keep the single fetch.
+      // (A window past the service limit cap takes the same path: total is
+      // measured off the fetched set, so it can never disagree with it.)
+      const logs = await listRecords('activity_log', { filters, orderBy });
+      total = logs.length;
+      pageLogs = logs.slice(offset, offset + limitNum);
+    } else {
+      // Every filter here is an equality filter: total is a server-side
+      // count and the page is an orderBy+limit read, instead of downloading
+      // every matching log to slice one page out of it. The window is
+      // fetched as limit=offset+limit and sliced here (the forum/files
+      // pattern) because listRecords only pushes orderBy+limit at offset 0;
+      // passing `offset` would silently scan on every page past the first.
+      // The count carries a created_at existence filter (`!= null`): a
+      // pushed orderBy(created_at) never returns legacy rows missing the
+      // field, so counting them would inflate the total with unreachable
+      // rows and short last pages. The list fetch is unchanged — on the
+      // in-memory fallback those rows still appear (sorted last); only the
+      // pushed total is scoped to the rows the pushed fetch can reach.
+      let windowLogs;
+      [total, windowLogs] = await Promise.all([
+        countRecords('activity_log', { filters: [...filters, { field: 'created_at', op: '!=', value: null }] }),
+        listRecords('activity_log', { filters, orderBy, limit: offset + limitNum })
+      ]);
+      pageLogs = windowLogs.slice(offset, offset + limitNum);
+    }
 
     // Names for the entries on screen only (older entries have no stored actor_name).
     const userIds = Array.from(new Set(pageLogs.map((log) => log.user_id).filter(Boolean).map(String)));

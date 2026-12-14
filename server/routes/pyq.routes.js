@@ -64,7 +64,17 @@ router.get('/papers', verifyToken, async (req, res) => {
       sortBy = 'newest'
     } = req.query;
 
-    let papers = await listRecords('pyq_papers');
+    // Only examType is pushed down: below it is compared with strict
+    // equality (paper.exam_type === examType), so the == predicate returns
+    // exactly the same set. subject/search are substring matches (search is
+    // an OR across two fields) and year/semester go through toNumber()
+    // coercion on both sides — pushing those as == would change results for
+    // legacy string-stored values, so they stay in-memory filters below.
+    // No limit is pushed either: sortPapers is a composite in-memory sort
+    // applied after those narrowing filters.
+    const listFilters = [];
+    if (examType) listFilters.push({ field: 'exam_type', value: examType });
+    let papers = await listRecords('pyq_papers', { filters: listFilters });
     if (subject) papers = papers.filter((paper) => String(paper.subject || '').toLowerCase().includes(String(subject).replace(/-/g, ' ').toLowerCase()));
     if (year) papers = papers.filter((paper) => toNumber(paper.year, null) === toNumber(year, null));
     if (semester) papers = papers.filter((paper) => toNumber(paper.semester, null) === toNumber(semester, null));

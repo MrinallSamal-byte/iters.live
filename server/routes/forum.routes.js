@@ -5,8 +5,10 @@ const { verifyToken, optionalAuth } = require('../middleware/auth');
 const { db, admin, isFirebaseAdminReady } = require('../database/firebase');
 const {
   createRecord,
+  countRecords,
   getRecord,
   listRecords,
+  MAX_LIST_LIMIT,
   isValidDocId
 } = require('../services/firebase-data.service');
 const notificationService = require('../services/notification.service');
@@ -98,7 +100,40 @@ router.get('/questions', optionalAuth, async (req, res, next) => {
     if (category && category !== 'all') filters.push({ field: 'category', value: String(category) });
     if (status === 'answered' || status === 'open') filters.push({ field: 'status', value: status });
 
-    let questions = await listRecords(QUESTIONS, { filters });
+    // Fast path: with no narrowing post-filter (tag/search) and a newest/oldest
+    // sort (single-field created_at order, the route's else-branch covers every
+    // other unrecognised sortBy as newest), the page window is exact in
+    // Firestore: push orderBy+limit(offset+limit) and get pagination.total from
+    // a server-side count instead of reading every matching question.
+    // popular (upvotes tie-break) and unanswered (answer_count post-filter)
+    // keep the full-scan path below — a server limit there would drop rows the
+    // in-memory filter/sort still needs. listRecords re-sorts/re-slices in
+    // memory and falls back to scan+sort+slice without orderBy support, so
+    // results are identical either way.
+    // The count carries a created_at existence filter (`!= null`): a pushed
+    // orderBy(created_at) never returns legacy rows missing the field, so
+    // counting them would inflate total/totalPages with unreachable rows and
+    // short last pages. The list fetch is unchanged — on the in-memory
+    // fallback those rows still appear (sorted last); only the pushed total
+    // is scoped to the rows the pushed fetch can reach.
+    const offset = (page - 1) * limit;
+    const fastPage = !tag && !search && sortBy !== 'popular' && sortBy !== 'unanswered'
+      && offset + limit <= MAX_LIST_LIMIT;
+    let totalOverride = null;
+    let questions;
+    if (fastPage) {
+      const direction = sortBy === 'oldest' ? 'asc' : 'desc';
+      [totalOverride, questions] = await Promise.all([
+        countRecords(QUESTIONS, { filters: [...filters, { field: 'created_at', op: '!=', value: null }] }),
+        listRecords(QUESTIONS, {
+          filters,
+          orderBy: [{ field: 'created_at', direction }],
+          limit: offset + limit
+        })
+      ]);
+    } else {
+      questions = await listRecords(QUESTIONS, { filters });
+    }
 
     if (tag) {
       const wanted = String(tag).trim().toLowerCase();
@@ -124,7 +159,7 @@ router.get('/questions', optionalAuth, async (req, res, next) => {
       questions.sort(byNewest);
     }
 
-    const total = questions.length;
+    const total = totalOverride !== null ? totalOverride : questions.length;
     const pageItems = await withAuthors(questions.slice((page - 1) * limit, page * limit));
 
     res.json({

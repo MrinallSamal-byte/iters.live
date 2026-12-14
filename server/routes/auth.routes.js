@@ -66,12 +66,19 @@ function sendValidationErrors(req, res) {
 // sub-objects that may hold credential-shaped keys of their own, so stripping
 // is deep and case/separator-insensitive (see redactCredentials in
 // utils/app-session.js, which also drops the internal sessions_revoked_at
-// stamp). Every non-credential field is preserved, and the original record
-// is left untouched so internal auth logic (bcrypt compare, token creation)
-// keeps working before stripping.
+// stamp). Every non-credential field is preserved — except `portalData`,
+// which is dropped entirely: it is the fat normalized portal snapshot
+// (marks, fees, raw sections; 63,778B seeded) and inflates every auth
+// response. Clients fetch that data via /soa/me (web) or the mobile
+// snapshot / /portal endpoints (Android), never from auth responses; the
+// stored record is untouched.
 function sanitizeUser(user) {
   if (!user || typeof user !== 'object') return user;
-  return redactCredentials(user);
+  const safeUser = redactCredentials(user);
+  if (safeUser && safeUser !== user && typeof safeUser === 'object') {
+    delete safeUser.portalData;
+  }
+  return safeUser;
 }
 
 function buildLocalDemoLoginResponse(user) {

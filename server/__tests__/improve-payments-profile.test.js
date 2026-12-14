@@ -13,6 +13,7 @@ const os = require('os');
 const path = require('path');
 const zlib = require('zlib');
 const { PassThrough } = require('stream');
+const sharp = require('sharp');
 
 const uploadTmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'improve-payprof-'));
 process.env.UPLOAD_DIR = uploadTmpRoot;
@@ -510,6 +511,68 @@ describe('improve: payments and profile audit fixes', () => {
       expect(res.body.data.profile_pic).toBe('/static/uploads/avatars/evil.png');
       expect(res.body.data.profile_pic).not.toContain('..');
       fs.rmSync(dir, { recursive: true, force: true });
+    });
+
+    // 688,818-byte probe fixture (see perf-images report), re-encoded here:
+    // delivery goes from the full PNG to a <=512px JPEG q80, original removed.
+    test('a 2000x2000 PNG is resized to a <=512px JPEG smaller than the original, with no orphan left', async () => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'improve-upload-'));
+      try {
+        const width = 2000;
+        const height = 2000;
+        const raw = Buffer.alloc(width * height * 3);
+        let i = 0;
+        for (let y = 0; y < height; y++) {
+          for (let x = 0; x < width; x++) {
+            raw[i++] = (x >> 3) & 255;
+            raw[i++] = (y >> 3) & 255;
+            raw[i++] = ((x ^ y) >> 2) & 255;
+          }
+        }
+        const filePath = path.join(dir, 'big.png');
+        await sharp(raw, { raw: { width, height, channels: 3 } }).png().toFile(filePath);
+        const beforeSize = fs.statSync(filePath).size;
+        const res = mockRes();
+        await profileController.uploadPhoto({
+          user: { id: 'STU1' },
+          file: { filename: 'big.png', path: filePath, mimetype: 'image/png', size: beforeSize }
+        }, res);
+
+        expect(res.statusCode).toBe(200);
+        expect(res.body.data.profile_pic).toBe('/static/uploads/avatars/big.jpg');
+        expect(fs.existsSync(filePath)).toBe(false);
+        const resizedPath = path.join(dir, 'big.jpg');
+        expect(fs.readdirSync(dir).sort()).toEqual(['big.jpg']);
+        const meta = await sharp(resizedPath).metadata();
+        expect(meta.format).toBe('jpeg');
+        expect(meta.width).toBeLessThanOrEqual(512);
+        expect(meta.height).toBeLessThanOrEqual(512);
+        expect(fs.statSync(resizedPath).size).toBeLessThan(beforeSize);
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    }, 30000);
+
+    test('a GIF avatar is stored untouched (resize would flatten animation to a JPEG still)', async () => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'improve-upload-'));
+      try {
+        // 1x1 transparent GIF89a.
+        const gif = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
+        const filePath = path.join(dir, 'anim.gif');
+        fs.writeFileSync(filePath, gif);
+        const res = mockRes();
+        await profileController.uploadPhoto({
+          user: { id: 'STU1' },
+          file: { filename: 'anim.gif', path: filePath, mimetype: 'image/gif', size: gif.length }
+        }, res);
+
+        expect(res.statusCode).toBe(200);
+        expect(res.body.data.profile_pic).toBe('/static/uploads/avatars/anim.gif');
+        expect(fs.readFileSync(filePath).equals(gif)).toBe(true);
+        expect(fs.readdirSync(dir).sort()).toEqual(['anim.gif']);
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
     });
 
     test('uploading for a missing user is 404, deletes the file, and creates no stub', async () => {

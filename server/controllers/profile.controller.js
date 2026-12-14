@@ -330,6 +330,74 @@ async function unlinkStoredAvatar(pictureUrl) {
     await fs.unlink(target).catch(() => {});
 }
 
+const AVATAR_RESIZE_MAX_PX = 512;
+const AVATAR_RESIZE_JPEG_QUALITY = 80;
+// Static raster formats only: GIF (and animated WebP, caught via metadata
+// below) keep their original bytes so animation is not flattened to a JPEG.
+const AVATAR_RESIZABLE_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.webp']);
+// 4096x4096: a <=2MB file can still claim huge dimensions, so cap the pixels
+// sharp will decode (still far above the 512px output).
+const AVATAR_RESIZE_LIMIT_INPUT_PIXELS = 16777216;
+
+// Downscale a validated raster avatar to at most 512px JPEG so viewers do
+// not download the full-size original. Returns { filename, path, size } for
+// the resized file, or null to keep the original: non-resizable/animated
+// formats, a resized output that is not smaller than the source, and every
+// sharp failure (corrupt-after-signature bytes, broken native binary, ...)
+// all fall back to serving the magic-byte-validated original untouched.
+async function resizeAvatarToJpeg(filePath, ext) {
+    if (!AVATAR_RESIZABLE_EXTENSIONS.has(ext)) return null;
+    let sharp;
+    try {
+        // Lazy require: sharp is a declared dependency, but a deployment
+        // where its native binary is unavailable must degrade to the
+        // original file, not fail to load the profile routes.
+        sharp = require('sharp');
+    } catch (_) {
+        return null;
+    }
+    const dir = path.dirname(filePath);
+    const base = path.basename(filePath);
+    const stem = base.slice(0, base.length - ext.length);
+    if (!stem) return null;
+    const resizedFilename = `${stem}.jpg`;
+    const resizedPath = path.join(dir, resizedFilename);
+    const tmpPath = path.join(
+        dir,
+        `.avatar-resize-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}.jpg`
+    );
+    try {
+        const metadata = await sharp(filePath, { limitInputPixels: AVATAR_RESIZE_LIMIT_INPUT_PIXELS }).metadata();
+        if (metadata.animated) return null;
+        const info = await sharp(filePath, { limitInputPixels: AVATAR_RESIZE_LIMIT_INPUT_PIXELS })
+            .rotate()
+            .resize({
+                width: AVATAR_RESIZE_MAX_PX,
+                height: AVATAR_RESIZE_MAX_PX,
+                fit: 'inside',
+                withoutEnlargement: true
+            })
+            .flatten({ background: '#ffffff' })
+            .jpeg({ quality: AVATAR_RESIZE_JPEG_QUALITY })
+            .toFile(tmpPath);
+        const originalSize = (await fs.stat(filePath)).size;
+        // A tiny/optimised source can re-encode larger than itself; keeping
+        // it is strictly better for every viewer.
+        if (!info.size || info.size >= originalSize) {
+            await fs.unlink(tmpPath).catch(() => {});
+            return null;
+        }
+        await fs.rename(tmpPath, resizedPath);
+        if (resizedPath !== filePath) {
+            await fs.unlink(filePath).catch(() => {});
+        }
+        return { filename: resizedFilename, path: resizedPath, size: info.size };
+    } catch (_) {
+        await fs.unlink(tmpPath).catch(() => {});
+        return null;
+    }
+}
+
 /**
  * POST /api/profile/photo
  * Upload profile photo
@@ -378,7 +446,18 @@ const uploadPhoto = async (req, res) => {
             });
         }
 
-        const publicUrl = `/static/uploads/avatars/${safeFilename}`;
+        // Downscale raster photos before anyone downloads them (avatars
+        // display at ~64px but uploads could be full-size originals);
+        // `null` keeps the validated original. Pointing req.file at the
+        // resized file keeps the catch-block orphan cleanup correct.
+        const resized = await resizeAvatarToJpeg(file.path, ext);
+        if (resized) {
+            file.path = resized.path;
+            file.filename = resized.filename;
+            file.size = resized.size;
+        }
+
+        const publicUrl = `/static/uploads/avatars/${resized ? resized.filename : safeFilename}`;
 
         // Update user profile_pic via data service
         const previousPicture = existingUser.profile_picture;

@@ -467,8 +467,15 @@ describe('improve: auth/security', () => {
       markers.forEach((marker) => expect(text).not.toContain(marker));
       expect(res.body.data.sessions_revoked_at).toBeUndefined();
       expect(res.body.data.profile.name).toBe('Asha Student');
-      expect(res.body.data.portalData.profile.registrationNumber).toBe('STU1');
-      expect(res.body.data.portalData.history[1].note).toBe('keep-me');
+      // portalData subtree is dropped entirely from auth responses (fat
+      // normalized snapshot: 63,778B seeded, /auth/me 64,104B -> 312B,
+      // probe-auth-portaldata.js); clients fetch it via /soa/me instead.
+      expect(res.body.data.portalData).toBeUndefined();
+      expect(res.body.data.name).toBe('Asha Student');
+      expect(res.body.data.registration_number).toBe('STU1');
+      expect(res.body.data.role).toBe('student');
+      // Strip shapes only the response copy: the stored record keeps portalData.
+      expect(firebase.__read('users', 'STU1').portalData.profile.registrationNumber).toBe('STU1');
     });
 
     test('POST /login strips nested credentials from the returned user', async () => {
@@ -482,6 +489,8 @@ describe('improve: auth/security', () => {
       expect(res.status).toBe(200);
       const text = JSON.stringify(res.body.data.user);
       markers.forEach((marker) => expect(text).not.toContain(marker));
+      expect(res.body.data.user.portalData).toBeUndefined();
+      expect(res.body.data.user.registration_number).toBe('STU1');
     });
 
     test('req.user (optionalAuth, Firebase branch) carries no nested credentials', async () => {

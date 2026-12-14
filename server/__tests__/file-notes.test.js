@@ -84,6 +84,9 @@ describe('uploads and student notes', () => {
     const notes = (await api.get('/api/notes', { token: tokens.student })).body.notes;
     expect(notes).toHaveLength(1);
     expect(notes[0]).toMatchObject({ title: 'unit1', subject: 'Maths', branch: 'CSE', status: 'approved', source_file_id: fileId });
+    expect(notes[0]).not.toHaveProperty('file_path');
+    expect(notes[0]).not.toHaveProperty('stored_name');
+    expect(notes[0]).not.toHaveProperty('checksum');
 
     const download = await api.get(`/api/notes/${notes[0].id}/download`, { token: tokens.student, raw: true });
     expect(download.status).toBe(200);
@@ -192,6 +195,29 @@ describe('uploads and student notes', () => {
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
     expect(res.body.note).toMatchObject({ id: 'real-note', title: 'Note real-note' });
+  });
+
+  test('list, detail and favorites strip server storage fields but keep the display shape', async () => {
+    seedNote('fat-note', { stored_name: 'stored-fat-note.pdf', checksum: 'deadbeef' });
+    firebase.__seed('note_favorites', 'fav-fat', { note_id: 'fat-note', user_id: 'STU1', created_at: '2025-01-02T00:00:00.000Z' });
+
+    const listed = (await api.get('/api/notes', { token: tokens.student })).body.notes.find((note) => note.id === 'fat-note');
+    const detail = (await api.get('/api/notes/fat-note', { token: tokens.student })).body.note;
+    const favorite = (await api.get('/api/notes/favorites/list', { token: tokens.student })).body.favorites.find((note) => note.id === 'fat-note');
+
+    for (const note of [listed, detail, favorite]) {
+      expect(note).not.toHaveProperty('file_path');
+      expect(note).not.toHaveProperty('stored_name');
+      expect(note).not.toHaveProperty('checksum');
+      expect(JSON.stringify(note)).not.toContain('stored-fat-note');
+      // file_type is still derived server-side from the (unstripped) file_path.
+      expect(note).toMatchObject({
+        id: 'fat-note', title: 'Note fat-note', subject: 'Maths', branch: 'CSE', semester: 3,
+        type: 'lecture', status: 'approved', file_size: '1.00 MB', file_type: 'PDF',
+        uploaded_by: 'TCH1', uploaded_by_name: 'Dr Teacher', uploader_role: 'teacher', downloads: 0,
+        is_favorited: true, created_at: '2025-01-01T00:00:00.000Z'
+      });
+    }
   });
 
   test('POST /:id/favorite toggles the favorite listed by /favorites/list', async () => {

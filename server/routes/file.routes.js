@@ -11,8 +11,10 @@ const { getUploadsBaseDir } = require('../utils/uploads-dir.util');
 const { getExtensionFromMime } = require('../utils/file.util');
 const {
   createRecord,
+  countRecords,
   getRecord,
   listRecords,
+  MAX_LIST_LIMIT,
   updateRecord,
   deleteRecord,
   isValidDocId
@@ -288,19 +290,47 @@ router.get('/', authMiddleware, async (req, res, next) => {
       filters.push({ field: 'approved', value: approved === 'true' });
     }
 
-    let files = await listRecords('files', {
-      filters,
-      orderBy: [{ field: 'created_at', direction: 'desc' }]
-    });
-
-    if (search) {
-      const needle = String(search).toLowerCase();
-      files = files.filter((file) => [file.original_name, file.description, file.subject]
-        .some((field) => String(field || '').toLowerCase().includes(needle)));
-    }
-
-    const total = files.length;
     const offset = (pageNum - 1) * limitNum;
+
+    // Fast path: without `search` every predicate is an exact == filter already
+    // pushed to Firestore and the ordering is the single-field created_at desc
+    // below, so the page window is exact server-side: push orderBy+limit
+    // (offset+limit) and take pagination.total from a server-side count.
+    // With `search` the substring post-filter narrows the set, so a server
+    // limit could drop matches past the window — that path still scans the
+    // filtered set and slices in memory. listRecords re-sorts/re-slices in
+    // memory and falls back to scan+sort+slice without orderBy support.
+    // The count carries a created_at existence filter (`!= null`): a pushed
+    // orderBy(created_at) never returns legacy rows missing the field, so
+    // counting them would inflate pagination.total with unreachable rows and
+    // short last pages. The list fetch is unchanged — on the in-memory
+    // fallback those rows still appear (sorted last); only the pushed total
+    // is scoped to the rows the pushed fetch can reach.
+    let files;
+    let total;
+    if (!search && offset + limitNum <= MAX_LIST_LIMIT) {
+      [total, files] = await Promise.all([
+        countRecords('files', { filters: [...filters, { field: 'created_at', op: '!=', value: null }] }),
+        listRecords('files', {
+          filters,
+          orderBy: [{ field: 'created_at', direction: 'desc' }],
+          limit: offset + limitNum
+        })
+      ]);
+    } else {
+      files = await listRecords('files', {
+        filters,
+        orderBy: [{ field: 'created_at', direction: 'desc' }]
+      });
+
+      if (search) {
+        const needle = String(search).toLowerCase();
+        files = files.filter((file) => [file.original_name, file.description, file.subject]
+          .some((field) => String(field || '').toLowerCase().includes(needle)));
+      }
+
+      total = files.length;
+    }
 
     res.json({
       success: true,

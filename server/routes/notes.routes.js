@@ -132,13 +132,17 @@ async function enrichNotes(notes, userId) {
 
   return notes.map((note) => {
     const uploader = usersById.get(String(note.uploaded_by));
+    // Server-side storage details never leave the server: clients download
+    // and preview through /notes/:id/download|view. file_path is still read
+    // here (internally) to derive file_type.
+    const { file_path: filePath, stored_name: _storedName, checksum: _checksum, ...publicNote } = note;
     return {
-      ...note,
+      ...publicNote,
       uploaded_by_name: uploader?.name || null,
       uploader_role: uploader?.role || null,
       downloads: downloadCountById.get(note.id) || 0,
       is_favorited: favoriteSet.has(note.id),
-      file_type: path.extname(note.file_path || note.file_name || '').toUpperCase().replace('.', ''),
+      file_type: path.extname(filePath || note.file_name || '').toUpperCase().replace('.', ''),
       file_size: note.file_size || 'Unknown'
     };
   });
@@ -158,6 +162,12 @@ router.get('/', authMiddleware, async (req, res) => {
     const listFilters = [{ field: 'status', value: 'approved' }];
     if (branch) listFilters.push({ field: 'branch', value: branch });
     else if (studentBranch) listFilters.push({ field: 'branch', value: studentBranch });
+    // `type` is compared with strict equality below, so it is an exact ==
+    // predicate that can be pushed down alongside status/branch (the route's
+    // in-memory re-filter stays as-is). semester is deliberately NOT pushed:
+    // it is matched through toNumber() coercion on both sides, which an ==
+    // (even numeric) pushdown would change for legacy string-stored values.
+    if (type) listFilters.push({ field: 'type', value: type });
 
     let notes = await listRecords('notes', {
       filters: listFilters,
@@ -225,9 +235,27 @@ router.get('/favorites/list', authMiddleware, async (req, res) => {
       orderBy: [{ field: 'created_at', direction: 'desc' }]
     });
     const noteIds = new Set(favorites.map((item) => item.note_id));
-    const notes = await listRecords('notes', {
-      orderBy: [{ field: 'created_at', direction: 'desc' }]
-    });
+
+    // Only the caller's favourited notes are read (chunked `id in` + the
+    // approved-status predicate, both pushed to Firestore) instead of the
+    // whole notes collection. The in-memory membership/status filter below
+    // is kept verbatim, so non-string stored ids behave exactly as before.
+    const uniqueFavoriteIds = Array.from(new Set(
+      favorites.map((item) => item.note_id).filter((id) => id !== undefined && id !== null && id !== '')
+    ));
+    const notes = [];
+    for (let index = 0; index < uniqueFavoriteIds.length; index += IN_QUERY_CHUNK) {
+      notes.push(...await listRecords('notes', {
+        filters: [
+          { field: 'id', op: 'in', value: uniqueFavoriteIds.slice(index, index + IN_QUERY_CHUNK) },
+          { field: 'status', value: 'approved' }
+        ],
+        orderBy: [{ field: 'created_at', direction: 'desc' }]
+      }));
+    }
+    // Restore the single created_at-desc order the one whole-collection
+    // query used to produce across chunks.
+    notes.sort((left, right) => String(right.created_at || '').localeCompare(String(left.created_at || '')));
 
     const enriched = await enrichNotes(notes.filter((note) => noteIds.has(note.id) && note.status === 'approved'), req.user.id);
     res.json({ success: true, favorites: enriched });
@@ -272,6 +300,8 @@ router.get('/:id/download', authMiddleware, async (req, res) => {
       downloaded_at: new Date().toISOString()
     });
 
+    // res.download bypasses the index.js send-time Cache-Control wrapper.
+    res.setHeader('Cache-Control', 'private, no-store');
     res.download(filePath, noteDownloadFilename(note));
   } catch (error) {
     console.error('Error downloading note:', error);
@@ -308,12 +338,15 @@ router.get('/:id/view', authMiddleware, async (req, res) => {
     const extension = path.extname(filePath).toLowerCase();
     const contentType = INLINE_PREVIEW_TYPES[extension];
     if (!contentType) {
+      // res.download bypasses the index.js send-time Cache-Control wrapper.
+      res.setHeader('Cache-Control', 'private, no-store');
       return res.download(filePath, noteDownloadFilename(note));
     }
 
     // Uploaded content is same-origin: never let it run script or be sniffed as HTML.
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:");
+    res.setHeader('Cache-Control', 'private, no-store');
     res.setHeader('Content-Type', contentType);
     res.setHeader('Content-Disposition', 'inline');
     res.sendFile(filePath);

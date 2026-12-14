@@ -40,6 +40,10 @@ if (process.env.NODE_ENV === 'production') {
 
 const APP_SESSION_EXPIRE = process.env.JWT_EXPIRE || '7d';
 
+// Allowlist for JWT claims / mobile-parity user payloads. `portalData` is
+// deliberately NOT copied: it is the fat normalized portal snapshot (marks,
+// fees, raw sections; ~64KB seeded) and must never ride auth responses —
+// clients fetch it via /soa/me (web) or /portal|mobile snapshot (Android).
 function sanitizeUser(user = {}) {
   return {
     id: user.id || user.uid || user.registration_number || null,

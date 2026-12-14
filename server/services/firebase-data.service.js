@@ -26,8 +26,12 @@ const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const KNOWN_FILTER_OPS = new Set(['==', '!=', 'in', 'contains', 'array-contains', '>=', '<=', '>', '<']);
 // Operators allowed to reach Firestore `where()`: `==` plus the bounded,
 // scalar-only `in` (<=30 values) and `array-contains` whose semantics match
-// the in-memory matcher exactly. `!=`, ranges, `contains` and unknown ops
-// are never pushed down; they are applied in memory only.
+// the in-memory matcher exactly. Ranges, `contains` and unknown ops are
+// never pushed down; they are applied in memory only. The one `!=` form
+// that IS pushed down is the existence filter (`field != null`, see
+// isExistenceFilter): Firestore matches exactly the documents where the
+// field exists and is not null, and applyFilters special-cases it to the
+// same meaning (a plain `!== null` would wrongly include missing fields).
 const PUSHABLE_FILTER_OPS = new Set(['==', 'in', 'array-contains']);
 
 function isDangerousKey(key) {
@@ -48,6 +52,21 @@ function isScalarFilterValue(value) {
     || typeof value === 'string'
     || typeof value === 'boolean'
     || (typeof value === 'number' && Number.isFinite(value));
+}
+
+/**
+ * Existence filter: `{ field, op: '!=', value: null }` matches documents
+ * where `field` exists and is not null. This is Firestore's `!= null`
+ * semantics and the only `!=` form that may be pushed down. The document
+ * id is excluded: a stored `id` field and the document path can diverge,
+ * and every document has a path, so `id != null` is not an existence test.
+ */
+function isExistenceFilter(filter) {
+  return Boolean(filter)
+    && filter.op === '!='
+    && filter.value === null
+    && isSafeFieldName(filter.field)
+    && filter.field !== 'id';
 }
 
 /**
@@ -205,6 +224,11 @@ function applyFilters(records, filters = []) {
       case '==':
         return actual === value;
       case '!=':
+        // Existence form: missing (undefined) and explicit null both fail,
+        // matching Firestore `where(field, '!=', null)`. The generic
+        // `actual !== value` would include missing fields (undefined !==
+        // null), which is exactly the divergence this filter exists to fix.
+        if (value === null) return actual !== undefined && actual !== null;
         return actual !== value;
       case 'in':
         return Array.isArray(value) && value.includes(actual);
@@ -263,8 +287,9 @@ function applyOrdering(records, orderBy = []) {
 
 /**
  * Decide which filters Firestore can evaluate server-side with identical
- * semantics to the in-memory matcher (strict equality, `in`, array-contains).
- * Everything else (ranges, `contains`, `!=`) is still applied in memory.
+ * semantics to the in-memory matcher (strict equality, `in`, array-contains,
+ * and the `!= null` existence form). Everything else (ranges, `contains`,
+ * other `!=` forms) is still applied in memory.
  *
  * Returns the filters to push down. The caller always re-applies *all* filters
  * in memory afterwards, so pushdown can only ever shrink the read set.
@@ -274,6 +299,10 @@ function planPushdown(filters = []) {
   const pushable = [];
   for (const filter of safeFilters) {
     const { field, op = '==', value } = filter;
+    if (isExistenceFilter(filter)) {
+      pushable.push({ field, op, value: null });
+      continue;
+    }
     if (!PUSHABLE_FILTER_OPS.has(op)) continue;
 
     if (field === 'id') {
@@ -346,7 +375,8 @@ function normalizeSingleOrderBy(orderBy) {
  *    limit there is nothing to save, and slice-then-sort would be wrong), and
  *  - every filter is a pushable `==` on a non-id field, so Firestore returns
  *    exactly the filtered set applyFilters would. Non-pushable filters
- *    (contains/ranges/!=) or `in`/`array-contains`/`id` filters would make a
+ *    (contains/ranges/!=, including the `!= null` existence form used by
+ *    countRecords callers) or `in`/`array-contains`/`id` filters would make a
  *    server-side limit drop matches that sort past the limit server-side.
  * A missing composite index makes the ordered query throw in prod; the
  * caller catches that and falls back (see listFromFirestoreOrdered).
@@ -376,7 +406,8 @@ function buildFirestoreQuery(collectionName, pushable, orderedPlan = null) {
   for (const filter of pushable) {
     // Defence in depth: only allowlisted operators and plain field names
     // may ever reach `where()`, whatever the caller of this helper passed.
-    if (!filter || !PUSHABLE_FILTER_OPS.has(filter.op) || !isSafeFieldName(filter.field)) {
+    // The single `!=` allowed through is the `!= null` existence form.
+    if (!filter || (!PUSHABLE_FILTER_OPS.has(filter.op) && !isExistenceFilter(filter)) || !isSafeFieldName(filter.field)) {
       return null;
     }
     if (filter.field === 'id') {
@@ -663,6 +694,15 @@ async function findOne(collectionName, options = {}) {
 /**
  * Count matching records. When every filter can be evaluated by Firestore this
  * uses a server-side count aggregation (no documents are downloaded).
+ *
+ * An existence filter (`{ field, op: '!=', value: null }`) counts only
+ * documents where the field exists and is not null, both in the aggregation
+ * (`where(field, '!=', null)`) and in the in-memory fallback (applyFilters).
+ * Ordered-pagination callers whose page fetch uses Firestore `orderBy(field)`
+ * add it to the count filters: orderBy never returns documents missing the
+ * field, so without it the total would count unreachable rows and inflate
+ * totalPages. (The in-memory list fallback still returns such legacy rows,
+ * sorted last; only the pushed total is existence-scoped.)
  */
 async function countRecords(collectionName, options = {}) {
   const { filters = [] } = options || {};
@@ -778,6 +818,7 @@ module.exports = {
   normalizeListLimit,
   normalizeListOffset,
   MAX_LIST_LIMIT,
+  isExistenceFilter,
   planPushdown,
   planOrderedPushdown,
   applyFilters,

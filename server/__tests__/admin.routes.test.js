@@ -9,6 +9,7 @@ const router = require('../routes/admin.routes');
 const userRouter = require('../routes/user.routes');
 const { startHarness } = require('../test-utils/route-harness');
 const { tokenFor, USERS } = require('../test-utils/fixtures');
+const cacheService = require('../services/cache.service');
 
 describe('admin routes', () => {
   let api;
@@ -23,9 +24,10 @@ describe('admin routes', () => {
 
   afterAll(() => api.close());
 
-  beforeEach(() => {
+  beforeEach(async () => {
     firebase.__reset();
     guard.clearLiveUserCache();
+    await cacheService.flush().catch(() => {});
     Object.values(USERS).forEach((user, index) => firebase.__seed('users', user.id, {
       ...user, created_at: `2025-01-0${index + 1}T00:00:00.000Z`, password: 'hash'
     }));
@@ -240,6 +242,44 @@ describe('admin routes', () => {
     test('with no attendance recorded the average is null rather than an invented number', async () => {
       const res = await api.get('/api/admin/stats', { token: admin });
       expect(res.body.data.avgAttendance).toBeNull();
+    });
+  });
+
+  describe('GET /approvals', () => {
+    test('returns the public file shape plus queue display fields, never server storage internals', async () => {
+      firebase.__seed('files', 'p1', {
+        id: 'p1', original_name: 'Unit 1.pdf', category: 'lecture', subject: 'Maths',
+        description: 'Unit 1 slides', mime_type: 'application/pdf', file_size: 1234, download_count: 2,
+        approved: false, status: 'pending', uploaded_by: 'TCH1', department: 'CSE', priority: 'High',
+        created_at: '2025-03-01T00:00:00.000Z',
+        file_path: '/srv/uploads/secret-stored-name.pdf', stored_name: 'secret-stored-name.pdf', checksum: 'cafef00d'
+      });
+      // Rejected files keep approved=false but are out of the queue; approved files too.
+      firebase.__seed('files', 'p2', { id: 'p2', original_name: 'Old.pdf', approved: false, status: 'rejected', uploaded_by: 'STU1', created_at: '2025-03-02T00:00:00.000Z' });
+      firebase.__seed('files', 'p3', { id: 'p3', original_name: 'Done.pdf', approved: true, status: 'approved', uploaded_by: 'STU1', created_at: '2025-03-03T00:00:00.000Z' });
+
+      const res = await api.get('/api/admin/approvals', { token: admin });
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.map((file) => file.id)).toEqual(['p1']);
+      const [file] = res.body.data;
+      expect(file).not.toHaveProperty('file_path');
+      expect(file).not.toHaveProperty('stored_name');
+      expect(file).not.toHaveProperty('checksum');
+      expect(JSON.stringify(res.body)).not.toContain('secret-stored-name');
+      expect(JSON.stringify(res.body)).not.toContain('cafef00d');
+      expect(file).toMatchObject({
+        original_name: 'Unit 1.pdf', category: 'lecture', subject: 'Maths', description: 'Unit 1 slides',
+        mime_type: 'application/pdf', file_size: 1234, download_count: 2, approved: false, status: 'pending',
+        uploaded_by: 'TCH1', uploaded_by_name: 'Dr Teacher', department: 'CSE', priority: 'High',
+        created_at: '2025-03-01T00:00:00.000Z', download_url: '/api/files/download/p1'
+      });
+      // The shape is pinned: exactly the public fields, nothing else rides along.
+      expect(Object.keys(file).sort()).toEqual([
+        'approved', 'category', 'created_at', 'department', 'description', 'download_count', 'download_url',
+        'file_size', 'id', 'mime_type', 'original_name', 'priority', 'status', 'subject', 'title', 'type',
+        'uploaded_by', 'uploaded_by_name'
+      ].sort());
     });
   });
 

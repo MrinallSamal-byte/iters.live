@@ -27,6 +27,23 @@ function installOrderByCapableCollection({ failOrderedGet = false } = {}) {
     limit(count) {
       return makeQuery(collection, filters, order, count);
     },
+    count() {
+      // Aggregation over the filtered set (order/limit do not constrain a
+      // count), answered with 0 documents read like Firestore. Delegates to
+      // the real applyFilters so the `!= null` existence semantics under
+      // test are the service's own, not a reimplementation.
+      return {
+        get: async () => {
+          const translated = filters.map((filter) => ({
+            ...filter,
+            field: (filter.field && filter.field.__documentId) ? 'id' : filter.field
+          }));
+          const docs = data.applyFilters(firebase.__all(collection), translated);
+          firebase.__stats.queries += 1;
+          return { data: () => ({ count: docs.length }) };
+        }
+      };
+    },
     async get() {
       if (failOrderedGet && order) {
         const error = new Error('FAILED_PRECONDITION: index required');
@@ -143,6 +160,9 @@ describe('firebase-data orderBy+limit pushdown (safe support)', () => {
         [{ field: 'name', op: 'contains', value: 'x' }],
         [{ field: 'created_at', op: '>=', value: '2025-01-01' }],
         [{ field: 'status', op: '!=', value: 'late' }],
+        // Existence filters scope countRecords totals, not ordered lists:
+        // routes never pass them to listRecords, so the plan stays ==-only.
+        [{ field: 'created_at', op: '!=', value: null }],
         [{ field: 'status', op: 'in', value: ['open'] }],
         [{ field: 'tags', op: 'array-contains', value: 'x' }],
         [{ field: 'id', value: 'U1' }],
@@ -152,6 +172,84 @@ describe('firebase-data orderBy+limit pushdown (safe support)', () => {
       for (const filters of rejected) {
         expect(data.planOrderedPushdown(filters, order, 5)).toBeNull();
       }
+    });
+  });
+
+  describe('existence filter (!= null) for pushed totals', () => {
+    const stamped = { created_at: '2025-01-01T00:00:00.000Z' };
+
+    test('isExistenceFilter accepts only != null on a safe non-id field', () => {
+      expect(data.isExistenceFilter({ field: 'created_at', op: '!=', value: null })).toBe(true);
+      expect(data.isExistenceFilter({ field: 'created_at', op: '!=', value: 'x' })).toBe(false);
+      expect(data.isExistenceFilter({ field: 'id', op: '!=', value: null })).toBe(false);
+      expect(data.isExistenceFilter({ field: 'meta.created_at', op: '!=', value: null })).toBe(false);
+      expect(data.isExistenceFilter({ field: 'created_at', op: '==', value: null })).toBe(false);
+      expect(data.isExistenceFilter(null)).toBe(false);
+    });
+
+    test('planPushdown pushes the existence form but no other != form', () => {
+      expect(data.planPushdown([{ field: 'created_at', op: '!=', value: null }]))
+        .toEqual([{ field: 'created_at', op: '!=', value: null }]);
+      expect(data.planPushdown([
+        { field: 'status', op: '!=', value: 'late' },
+        { field: 'id', op: '!=', value: null },
+        { field: 'created_at', op: '!=', value: undefined }
+      ])).toEqual([]);
+    });
+
+    test('applyFilters excludes missing and explicit-null, keeps present values', () => {
+      const records = [
+        { id: 'stamped', ...stamped },
+        { id: 'empty-string', created_at: '' },
+        { id: 'missing' },
+        { id: 'explicit-null', created_at: null },
+        { id: 'undefined', created_at: undefined }
+      ];
+      const kept = data.applyFilters(records, [{ field: 'created_at', op: '!=', value: null }]);
+      expect(kept.map((row) => row.id)).toEqual(['stamped', 'empty-string']);
+      // Non-null != keeps its legacy meaning (missing counts as "not equal").
+      const notLate = data.applyFilters(
+        [{ id: 'a', status: 'open' }, { id: 'b' }],
+        [{ field: 'status', op: '!=', value: 'late' }]
+      );
+      expect(notLate.map((row) => row.id)).toEqual(['a', 'b']);
+    });
+
+    test('countRecords aggregation counts only field-present rows (0 docs read)', async () => {
+      installOrderByCapableCollection();
+      firebase.__seed('legacy_items', 'l1', { kind: 'q', ...stamped });
+      firebase.__seed('legacy_items', 'l2', { kind: 'q' });
+      firebase.__seed('legacy_items', 'l3', { kind: 'q', created_at: null });
+      firebase.__seed('legacy_items', 'l4', { kind: 'other', created_at: '2025-02-01T00:00:00.000Z' });
+
+      const total = await data.countRecords('legacy_items', {
+        filters: [
+          { field: 'kind', value: 'q' },
+          { field: 'created_at', op: '!=', value: null }
+        ]
+      });
+      expect(total).toBe(1); // only l1: l2/l3 are unreachable by orderBy(created_at)
+      expect(firebase.__stats.documentsRead).toBe(0); // aggregation, not a scan
+    });
+
+    test('stock-fake fallback: count is stamped-only while the list still returns legacy rows', async () => {
+      // Documented divergence: without orderBy support the list scan returns
+      // missing-field rows (sorted last on desc); the existence-scoped count
+      // intentionally does not include them, matching the pushed fetch.
+      firebase.__seed('legacy_items', 'l1', stamped);
+      firebase.__seed('legacy_items', 'l2', { created_at: '2025-02-01T00:00:00.000Z' });
+      firebase.__seed('legacy_items', 'l3', {});
+      firebase.__seed('legacy_items', 'l4', { created_at: null });
+
+      const total = await data.countRecords('legacy_items', {
+        filters: [{ field: 'created_at', op: '!=', value: null }]
+      });
+      expect(total).toBe(2);
+
+      const rows = await data.listRecords('legacy_items', {
+        orderBy: [{ field: 'created_at', direction: 'desc' }]
+      });
+      expect(rows.map((row) => row.id)).toEqual(['l2', 'l1', 'l3', 'l4']);
     });
   });
 
