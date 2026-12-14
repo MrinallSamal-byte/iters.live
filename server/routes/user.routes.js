@@ -5,6 +5,7 @@ const { authMiddleware } = require('../middleware/auth');
 const { updateRecord, getRecord } = require('../services/firebase-data.service');
 const { revokeUserSessions } = require('../services/session-guard.service');
 const { setFirebaseAuthPassword, revokeFirebaseRefreshTokens } = require('../services/firebase-auth-sync.service');
+const { isFirebaseAdminReady } = require('../database/firebase');
 
 const MIN_PASSWORD_LENGTH = 8;
 const MAX_PASSWORD_LENGTH = 128;
@@ -43,6 +44,8 @@ router.put('/profile', authMiddleware, async (req, res, next) => {
     if (Object.keys(updates).length === 0) {
       return res.status(400).json({ success: false, message: 'No valid fields to update' });
     }
+
+    if (!isFirebaseAdminReady) return res.status(503).json({ success: false, message: 'Profile updates require database configuration' });
 
     await updateRecord('users', req.user.id, updates);
     res.json({ success: true, message: 'Profile updated successfully' });

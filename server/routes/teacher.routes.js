@@ -1,6 +1,8 @@
 const express = require('express');
 const router = express.Router();
 const { authMiddleware: auth, roleMiddleware } = require('../middleware/auth');
+const { analyticsCacheMiddleware } = require('../middleware/cache.middleware');
+const { isFirebaseAdminReady } = require('../database/firebase');
 const {
   createRecord,
   listRecords
@@ -79,7 +81,7 @@ router.get('/rubrics', auth, teacherOnly, async (req, res) => {
 
     res.json({ success: true, rubrics: ownRubrics });
   } catch (error) {
-    res.status(500).json({ success: false, error: error.message });
+    res.status(500).json({ success: false, error: 'Failed to fetch rubrics' });
   }
 });
 
@@ -103,6 +105,8 @@ router.post('/rubrics', auth, teacherOnly, async (req, res) => {
       return sum + levelMax;
     }, 0);
 
+    if (!isFirebaseAdminReady) return res.status(503).json({ success: false, error: 'Rubric creation requires database configuration' });
+
     const record = await createRecord('rubrics', {
       teacher_id: String(req.user.id),
       created_by: String(req.user.id),
@@ -114,12 +118,14 @@ router.post('/rubrics', auth, teacherOnly, async (req, res) => {
 
     res.json({ success: true, rubricId: record.id });
   } catch (error) {
-    res.status(500).json({ success: false, error: error.message });
+    res.status(500).json({ success: false, error: 'Failed to create rubric' });
   }
 });
 
 // 'pending' = submitted but not yet graded (stored status is 'submitted')
-router.get('/stats', auth, teacherOnly, async (req, res, next) => {
+// Key is analytics:{role}:{userId}:{url} (per teacher, after auth), and
+// attendance/marks writes invalidate the whole analytics: pattern.
+router.get('/stats', auth, teacherOnly, analyticsCacheMiddleware(300), async (req, res, next) => {
   try {
     // A teacher sees their own department; an admin (or a teacher without a
     // department on record) sees the whole institution.

@@ -11,6 +11,7 @@ const {
   listRecords,
   deleteRecord
 } = require('../services/firebase-data.service');
+const { isFirebaseAdminReady } = require('../database/firebase');
 const { getUploadsBaseDir } = require('../utils/uploads-dir.util');
 
 // Extension whitelist keyed by validated MIME type — the stored extension is
@@ -123,7 +124,17 @@ router.get('/', authMiddleware, async (req, res) => {
     const userId = req.user.id;
     const userRole = req.user.role;
 
+    // Push the exact == predicates below into Firestore; listRecords
+    // re-applies every filter in memory, and the filters below stay as-is.
+    const studentBranch = userRole === 'student' && !branch
+      ? (req.user.department || req.user.branch)
+      : null;
+    const listFilters = [{ field: 'status', value: 'approved' }];
+    if (branch) listFilters.push({ field: 'branch', value: branch });
+    else if (studentBranch) listFilters.push({ field: 'branch', value: studentBranch });
+
     let notes = await listRecords('notes', {
+      filters: listFilters,
       orderBy: [{ field: 'created_at', direction: 'desc' }]
     });
 
@@ -160,9 +171,9 @@ router.get('/stats', authMiddleware, async (req, res) => {
   try {
     const userId = req.user.id;
     const [notes, downloads, favorites] = await Promise.all([
-      listRecords('notes'),
-      listRecords('note_downloads'),
-      listRecords('note_favorites')
+      listRecords('notes', { filters: [{ field: 'status', value: 'approved' }] }),
+      listRecords('note_downloads', { filters: [{ field: 'user_id', value: userId }] }),
+      listRecords('note_favorites', { filters: [{ field: 'user_id', value: userId }] })
     ]);
 
     const approvedNotes = notes.filter((note) => note.status === 'approved');
@@ -288,6 +299,8 @@ router.post('/upload', authMiddleware, upload.single('file'), async (req, res) =
       return res.status(400).json({ success: false, message: 'title (max 200) and subject (max 100) are required; branch must be at most 60 characters' });
     }
 
+    if (!isFirebaseAdminReady) { await fs.unlink(req.file.path).catch(() => {}); return res.status(503).json({ success: false, message: 'Note uploads require database configuration' }); }
+
     const stats = await fs.stat(req.file.path);
     const fileSizeMB = `${(stats.size / (1024 * 1024)).toFixed(2)} MB`;
     const note = await createRecord('notes', {
@@ -319,6 +332,7 @@ router.post('/upload', authMiddleware, upload.single('file'), async (req, res) =
 
 router.post('/:id/favorite', authMiddleware, async (req, res) => {
   try {
+    if (!isFirebaseAdminReady) return res.status(503).json({ success: false, message: 'Favorites require database configuration' });
     const existing = await findOne('note_favorites', {
       filters: [
         { field: 'note_id', value: req.params.id },

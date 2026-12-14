@@ -4,6 +4,8 @@ const { authMiddleware, roleMiddleware } = require('../middleware/auth');
 const { emitToClass } = require('../socket/socket');
 const { varyStudentSnapshot } = require('../services/demoData.service');
 const cacheService = require('../services/cache.service');
+const notificationService = require('../services/notification.service');
+const { planAttendance } = require('../services/attendance-planner.service');
 const {
   getPortalSnapshotForUser,
   buildAttendanceRouteData
@@ -19,7 +21,12 @@ const {
 const { scopeViolation } = require('../utils/teacher-scope.util');
 const { compositeDocId, isAlreadyExists } = require('../utils/doc-id.util');
 const { normalizeDateOnly, isFutureDateOnly } = require('../utils/date.util');
-const { alertThreshold, notifyIfBelowThreshold } = require('../services/attendance-alerts.service');
+const {
+  alertThreshold,
+  notifyIfBelowThreshold,
+  currentThreshold,
+  crossedBelowThreshold
+} = require('../services/attendance-alerts.service');
 
 const VALID_STATUSES = ['present', 'absent', 'late'];
 const MAX_BULK_RECORDS = 300;
@@ -168,6 +175,39 @@ async function afterAttendanceChange(student, { subject, date, status, previousS
   });
 }
 
+// Bulk variant of notifyIfBelowThreshold with a caller-supplied threshold
+// (read once per bulk request instead of once per absent student). Same
+// crossing check, notification payload and never-throws policy as the
+// service; only the per-student history read remains per student.
+async function notifyBulkIfBelowThreshold(
+  { studentId, subject, date, status, previousStatus = null },
+  getThreshold
+) {
+  if (status !== 'absent') return { notified: false };
+
+  try {
+    const threshold = await getThreshold();
+    const records = await listRecords('attendance', {
+      filters: [{ field: 'student_id', value: studentId }]
+    });
+    const result = crossedBelowThreshold(records, { subject, date, previousStatus, threshold });
+    if (!result.crossed) return { notified: false, ...result };
+
+    await notificationService.create({
+      userId: studentId,
+      title: 'Attendance below requirement',
+      message: `Your attendance in ${subject} is now ${result.after.toFixed(1)}%, below the ${threshold}% requirement.`,
+      type: 'attendance',
+      link: '/dashboard/student-attendance.html',
+      metadata: { subject, date, percentage: Number(result.after.toFixed(2)), threshold }
+    });
+    return { notified: true, ...result };
+  } catch (error) {
+    console.error('Attendance alert failed:', error.message);
+    return { notified: false, error: error.message };
+  }
+}
+
 async function invalidateAnalyticsQuietly() {
   try {
     await cacheService.invalidateAnalytics();
@@ -303,6 +343,28 @@ router.post('/mark-bulk', authMiddleware, roleMiddleware('teacher', 'admin'), as
     const existingByStudent = new Map(existingRows.map((row) => [row.student_id, row]));
 
     let marked = 0;
+    const markedStudentIds = [];
+    // Read the alert threshold at most once for the whole request, and
+    // only if an absent student actually triggers the alert check.
+    let thresholdPromise = null;
+    const getThresholdOnce = () => {
+      if (!thresholdPromise) {
+        thresholdPromise = currentThreshold().catch((error) => {
+          // Clear the cached promise so the next absent student (or the
+          // next bulk request) retries the read instead of reusing this
+          // rejection for the rest of the request. Mirrors
+          // currentThreshold()'s own fallback: use the env/default
+          // threshold for this call rather than failing the alert check.
+          thresholdPromise = null;
+          console.warn(
+            'Attendance threshold lookup failed; using default threshold:',
+            (error && error.message) || error
+          );
+          return alertThreshold();
+        });
+      }
+      return thresholdPromise;
+    };
     for (const [studentId, { status, remarks }] of requested) {
       const student = students.get(studentId);
       if (!student || student.role !== 'student') {
@@ -319,7 +381,11 @@ router.post('/mark-bulk', authMiddleware, roleMiddleware('teacher', 'admin'), as
         const previousStatus = await upsertAttendance(
           student, subject, date, status, remarks, req.user.id, existingByStudent.get(student.id)
         );
-        await afterAttendanceChange(student, { subject, date, status, previousStatus });
+        markedStudentIds.push(student.id);
+        await notifyBulkIfBelowThreshold(
+          { studentId: student.id, subject, date, status, previousStatus },
+          getThresholdOnce
+        );
         if (student.department && student.year && student.section) {
           emitToClass(student.department, student.year, student.section, 'attendance:update', {
             student_id: student.id,
@@ -333,6 +399,16 @@ router.post('/mark-bulk', authMiddleware, roleMiddleware('teacher', 'admin'), as
         rejected.push({ student_id: studentId, error: error.message });
       }
     }
+
+    // One awaited batch pass over the marked students (still before the
+    // response), instead of a sequential pattern-delete per student.
+    await Promise.all(markedStudentIds.map(async (markedId) => {
+      try {
+        await cacheService.invalidateAttendance(markedId);
+      } catch (error) {
+        console.warn('Attendance cache invalidation failed:', error.message);
+      }
+    }));
 
     await invalidateAnalyticsQuietly();
 
@@ -550,36 +626,41 @@ router.get('/bunk-plan', authMiddleware, async (req, res, next) => {
     const threshold = Number.isFinite(parsedThreshold)
       ? Math.min(100, Math.max(1, parsedThreshold))
       : 75;
-    const ratio = threshold / 100;
-
     const data = await loadAttendanceData(String(req.user.id));
-    const subjects = (data.summary || [])
-      .filter((item) => item.total_classes > 0)
-      .map((item) => {
-        const attended = item.present_count;
-        const total = item.total_classes;
-        const canMiss = Math.max(0, Math.floor((attended / ratio) - total + 1e-9));
-        const deficit = (ratio * total) - attended;
-        // At a 100% requirement a missed class can never be recovered
-        // (the 1 / (1 - ratio) term would be infinite), so report null.
-        let recoverNeeded;
-        if (deficit <= 1e-9) {
-          recoverNeeded = 0;
-        } else if (ratio >= 1) {
-          recoverNeeded = null;
-        } else {
-          recoverNeeded = Math.ceil((deficit / (1 - ratio)) - 1e-9);
-        }
+    const subjects = [];
+    for (const item of data.summary || []) {
+      if (!item || !(item.total_classes > 0)) continue;
+      const attended = item.present_count;
+      const total = item.total_classes;
+      // Portal summaries can carry fractional (or otherwise non-integer)
+      // counts, which planAttendance rejects with a TypeError. Skip just
+      // that row instead of failing the whole response with a 500.
+      if (!Number.isInteger(attended) || !Number.isInteger(total)) {
+        console.warn(
+          `Skipping bunk-plan subject "${item.subject}" with non-integer attendance counts (attended=${attended}, total=${total})`
+        );
+        continue;
+      }
+      let plan;
+      try {
+        // planAttendance mirrors the former inline math exactly (same 1e-9
+        // epsilon, null at a 100% target); the response fields are unchanged.
+        plan = planAttendance({ attended, held: total }, threshold);
+      } catch (error) {
+        if (!(error instanceof TypeError)) throw error;
+        console.warn(`Skipping bunk-plan subject "${item.subject}": ${error.message}`);
+        continue;
+      }
 
-        return {
-          subject: item.subject,
-          attended,
-          total,
-          percentage: item.percentage,
-          canMiss,
-          recoverNeeded
-        };
+      subjects.push({
+        subject: item.subject,
+        attended,
+        total,
+        percentage: item.percentage,
+        canMiss: plan.canMiss,
+        recoverNeeded: plan.recoverNeeded
       });
+    }
 
     const totalAttended = subjects.reduce((sum, item) => sum + item.attended, 0);
     const totalClasses = subjects.reduce((sum, item) => sum + item.total, 0);

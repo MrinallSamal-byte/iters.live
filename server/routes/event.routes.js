@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { authMiddleware, roleMiddleware, optionalAuth } = require('../middleware/auth');
 const { broadcast } = require('../socket/socket');
+const { isFirebaseAdminReady } = require('../database/firebase');
 const {
   createRecord,
   listRecords,
@@ -182,6 +183,8 @@ router.post('/', authMiddleware, roleMiddleware('teacher', 'admin'), async (req,
       return res.status(400).json({ success: false, message: validated.error });
     }
 
+    if (!isFirebaseAdminReady) return res.status(503).json({ success: false, message: 'Event creation requires database configuration' });
+
     const event = await createRecord('events', {
       description: null,
       event_time: null,
@@ -318,6 +321,8 @@ router.delete('/:id', authMiddleware, roleMiddleware('teacher', 'admin'), async 
 // Register for event
 router.post('/:id/register', authMiddleware, async (req, res, next) => {
   try {
+    if (!isFirebaseAdminReady) return res.status(503).json({ success: false, message: 'Event registration requires database configuration' });
+
     const result = await registerForEvent(req.params.id, String(req.user.id));
 
     switch (result.status) {
@@ -345,6 +350,8 @@ router.post('/:id/register', authMiddleware, async (req, res, next) => {
 // Cancel my registration
 router.delete('/:id/register', authMiddleware, async (req, res, next) => {
   try {
+    if (!isFirebaseAdminReady) return res.status(503).json({ success: false, message: 'Event registration requires database configuration' });
+
     const result = await cancelRegistration(req.params.id, String(req.user.id));
 
     switch (result.status) {

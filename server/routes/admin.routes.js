@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const bcrypt = require('bcrypt');
-const { auth } = require('../database/firebase');
+const { auth, isFirebaseAdminReady } = require('../database/firebase');
 const { authMiddleware, roleMiddleware } = require('../middleware/auth');
 const parityService = require('../services/mobile-parity.service');
 const notificationService = require('../services/notification.service');
@@ -290,6 +290,8 @@ router.get('/users', authMiddleware, roleMiddleware('admin'), async (req, res, n
 
 router.post('/users', authMiddleware, roleMiddleware('admin'), async (req, res, next) => {
   try {
+    if (!isFirebaseAdminReady) return res.status(503).json({ success: false, message: 'User creation requires database configuration' });
+
     const {
       name,
       registration_number,

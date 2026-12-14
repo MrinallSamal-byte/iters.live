@@ -146,11 +146,37 @@ if (!IS_SERVERLESS) {
 app.set('io', io);
 
 // Security middleware
-// TODO(security): enable a strict Content-Security-Policy (helmet CSP) once all
-// inline scripts/styles in client/ are audited. Left disabled deliberately —
-// turning it on blind would break pages; needs a full client-side audit first.
+// CSP Stage 1A (report-only discovery) — policy per slice-csp-audit §7 Phase 1A.
+// Default (CSP_MODE unset) is report-only: the header cannot break pages.
+// CSP_MODE=off disables the CSP header entirely (rollback to pre-1A behaviour).
+// CSP_MODE=enforce-unsafe sends the same Phase 1A directives as an enforcing
+// Content-Security-Policy (inline scripts/styles still allowed, so current
+// pages keep working; this is NOT the stricter Phase 1B/3 policy).
+const CSP_MODE = (process.env.CSP_MODE || 'report').trim().toLowerCase();
+const CSP_OFF = ['off', 'false', 'none', 'disabled', 'disable'].includes(CSP_MODE);
+const CSP_ENFORCE_UNSAFE = ['enforce', 'enforce-unsafe', 'enforceunsafe'].includes(CSP_MODE);
+// Any other value (including unset / 'report') stays report-only — fail safe.
 app.use(helmet({
-  contentSecurityPolicy: false,
+  contentSecurityPolicy: CSP_OFF ? false : {
+    useDefaults: false,
+    reportOnly: !CSP_ENFORCE_UNSAFE,
+    directives: {
+      defaultSrc: ["'self'"],
+      scriptSrc: ["'self'", "'unsafe-inline'", 'https://cdn.jsdelivr.net', 'https://cdnjs.cloudflare.com', 'https://www.gstatic.com', 'https://apis.google.com'],
+      styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+      fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
+      imgSrc: ["'self'", 'data:', 'blob:', 'https://api.qrserver.com', 'https://lh3.googleusercontent.com'],
+      connectSrc: ["'self'", 'ws:', 'wss:', 'https://identitytoolkit.googleapis.com', 'https://securetoken.googleapis.com', 'https://www.googleapis.com'],
+      frameSrc: ['https://iterslive.firebaseapp.com', 'https://accounts.google.com'],
+      workerSrc: ["'self'"],
+      manifestSrc: ["'self'"],
+      objectSrc: ["'none'"],
+      baseUri: ["'self'"],
+      formAction: ["'self'"],
+      frameAncestors: ["'self'"],
+      reportUri: ['/api/security/csp-report']
+    }
+  },
   crossOriginEmbedderPolicy: false,
   crossOriginOpenerPolicy: false
 }));
@@ -165,7 +191,9 @@ const corsWhitelist = [
   process.env.SOCKET_CORS_ORIGIN
 ]
   .map((entry) => (entry || '').trim().replace(/\/+$/, ''))
-  .filter(Boolean);
+  // A '*' entry is deliberately not honoured (see SECURITY.md): with
+  // credentials enabled it would reflect any origin in production.
+  .filter((entry) => Boolean(entry) && entry !== '*');
 app.use(cors({
   origin: function (origin, callback) {
     // Requests without an Origin header (curl, health checks, mobile apps,
@@ -174,10 +202,9 @@ app.use(cors({
       return callback(null, true);
     }
 
-    const wildcard = corsWhitelist.includes('*');
     const whitelisted = corsWhitelist.includes(origin);
 
-    if (whitelisted || wildcard) {
+    if (whitelisted) {
       return callback(null, true);
     }
 
@@ -195,6 +222,160 @@ app.use(cors({
 // Trust the first proxy hop (Render/nginx) so rate limiting keys on the
 // real client IP instead of the proxy IP.
 app.set('trust proxy', 1);
+
+// CSP report collector (Phase 1A) — POST /api/security/csp-report.
+// Browsers send violation reports without credentials, so this route is
+// unauthenticated by necessity. It therefore gets its own stricter controls
+// instead of the user-aware global limiter below: a per-IP budget, an 8kb
+// body cap (the global JSON parser allows 2mb), and allowlisted,
+// query-stripped log lines. Mounted here — after helmet/CORS, before the
+// global limiter/body parser and long before the SPA/404 fallbacks — so the
+// route exists on every deployment path and its parser sees the
+// application/csp-report and application/reports+json bodies browsers send.
+// No persistence: the owner aggregates these log lines (a durable store can
+// replace console.warn later without changing the wire behaviour).
+// Amplification cap (adversarial M1): extractCspReports slices a batch to at
+// most 10 reports per POST — an 8kb body could otherwise carry ~150 minimal
+// reports and turn one unauthenticated POST into ~150 log lines, while the
+// limiter above budgets requests, not reports. Logged URLs are also trimmed:
+// blocked URLs keep only origin + first path segment, and a /r/<token>
+// document collapses to /r, so tokens/ids carried in later path segments
+// never reach the log (query/hash were already stripped).
+const cspReportLimiter = rateLimit({
+  windowMs: 1 * 60 * 1000,
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: 'Too many requests, please try again later.'
+});
+
+const cspReportJsonParser = express.json({ limit: '8kb', type: () => true });
+
+function parseCspReportBody(req, res, next) {
+  cspReportJsonParser(req, res, (err) => {
+    if (!err) return next();
+    // Never echo err.message: body-parser syntax errors embed the input.
+    const status = err.type === 'entity.too.large' || err.status === 413 ? 413 : 400;
+    return res.status(status).end();
+  });
+}
+
+function cspReportString(value, maxLength) {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  return trimmed ? trimmed.slice(0, maxLength) : undefined;
+}
+
+function stripCspReportQuery(value) {
+  const cut = value.search(/[?#]/);
+  return cut === -1 ? value : value.slice(0, cut);
+}
+
+function cspFirstPathSegment(pathname) {
+  if (typeof pathname !== 'string') return undefined;
+  return pathname.split('/').find((segment) => segment.length > 0);
+}
+
+function cspRedactDocumentPath(pathname) {
+  // The document pathname is a page route (low sensitivity) and is needed to
+  // identify which page raised the violation, so it is kept whole — query and
+  // hash are already stripped by the caller. The one exception is the /r/
+  // deep-link prefix: everything after it is an encoded token, which is
+  // useless for CSP debugging and must not reach the log, so /r/<token>/...
+  // collapses to /r (adversarial minor #12).
+  if (pathname === '/r' || pathname.startsWith('/r/')) return '/r';
+  if (pathname === 'r' || pathname.startsWith('r/')) return 'r';
+  return pathname;
+}
+
+function cspReportDocumentPath(value) {
+  const raw = cspReportString(value, 4096);
+  if (!raw) return undefined;
+  try {
+    return cspReportString(cspRedactDocumentPath(new URL(raw).pathname), 512);
+  } catch (_) {
+    return cspReportString(cspRedactDocumentPath(stripCspReportQuery(raw)), 512);
+  }
+}
+
+function cspReportBlockedUrl(value) {
+  const raw = cspReportString(value, 4096);
+  if (!raw) return undefined;
+  try {
+    const url = new URL(raw);
+    // Only ordinary web schemes keep host; data:/blob: values can embed
+    // payloads, so they collapse to their scheme.
+    if (!['http:', 'https:', 'ws:', 'wss:'].includes(url.protocol)) {
+      return url.protocol;
+    }
+    // Origin + first path segment only: later segments may carry tokens or
+    // ids (/r/<base64token>, feed/payment ids) that must not reach the log.
+    // url.origin also drops any username/password, and search/hash are
+    // excluded by construction here.
+    const segment = cspFirstPathSegment(url.pathname);
+    return cspReportString(segment ? `${url.origin}/${segment}` : `${url.origin}/`, 512);
+  } catch (_) {
+    // Relative values and browser sentinels such as "inline": apply the same
+    // first-segment collapse (a bare sentinel has no '/', so it survives).
+    const path = stripCspReportQuery(raw);
+    const segment = cspFirstPathSegment(path);
+    if (!segment) return cspReportString(path, 512);
+    return cspReportString(path.startsWith('/') ? `/${segment}` : segment, 512);
+  }
+}
+
+function cspReportField(report, names) {
+  for (const name of names) {
+    const value = cspReportString(report[name], 4096);
+    if (value) return value;
+  }
+  return undefined;
+}
+
+function extractCspReports(body) {
+  if (Array.isArray(body)) {
+    // Reporting-Endpoints (report-to): [{ type: 'csp-violation', body: { ... } }]
+    // Cap: at most 10 reports per request are extracted/logged (adversarial
+    // M1). Without this, one 8kb POST could carry ~150 minimal reports and
+    // amplify into ~150 log lines; the per-IP limiter budgets requests, not
+    // reports, so this slice is what bounds log amplification per POST.
+    return body
+      .filter((item) => item && item.type === 'csp-violation' && item.body && typeof item.body === 'object' && !Array.isArray(item.body))
+      .map((item) => item.body)
+      .slice(0, 10);
+  }
+  // Legacy report-uri: { 'csp-report': { ... } }
+  if (body && typeof body === 'object' && body['csp-report'] && typeof body['csp-report'] === 'object' && !Array.isArray(body['csp-report'])) {
+    return [body['csp-report']];
+  }
+  return [];
+}
+
+function handleCspReport(req, res) {
+  for (const report of extractCspReports(req.body)) {
+    const document = cspReportDocumentPath(cspReportField(report, ['documentURL', 'document-uri']));
+    const blocked = cspReportBlockedUrl(cspReportField(report, ['blockedURL', 'blocked-uri']));
+    const directive = cspReportString(cspReportField(report, ['effectiveDirective', 'violated-directive']), 200);
+    const disposition = cspReportString(report.disposition, 32);
+    const originalPolicy = cspReportString(cspReportField(report, ['originalPolicy', 'original-policy']), 200);
+
+    const entry = { event: 'csp-report' };
+    if (document) entry.document = document;
+    if (blocked) entry.blocked = blocked;
+    if (directive) entry.directive = directive;
+    if (disposition) entry.disposition = disposition;
+    if (originalPolicy) entry.originalPolicy = originalPolicy;
+
+    // Recognised shape but nothing allowlisted to record: drop silently.
+    if (Object.keys(entry).length > 1) {
+      console.warn(JSON.stringify(entry));
+    }
+  }
+  // Browsers ignore the response; 204 also for unknown shapes avoids noise.
+  return res.status(204).end();
+}
+
+app.post('/api/security/csp-report', cspReportLimiter, parseCspReportBody, handleCspReport);
 
 // Rate limiting
 // Signed-in users are counted individually (see rateLimitKey) so a shared campus
@@ -300,9 +481,12 @@ const uploadsBaseDir = getUploadsBaseDir();
 });
 
 // Serve client static assets (CSS, JS, images) - needed for pages served from /web/:sessionId
+// Generous rate limiter for static CSS/JS/assets to prevent 429 burst failures across shared campus NATs
 const assetsLimiter = rateLimit({
   windowMs: 1 * 60 * 1000,
-  max: 600,
+  max: 3000,
+  standardHeaders: true,
+  legacyHeaders: false,
   message: 'Too many requests, please try again later.'
 });
 
@@ -325,7 +509,9 @@ const staticFileLimiter = rateLimit({
   windowMs: 1 * 60 * 1000, // 1 minute
   // Page views carry no session header, so this is per IP; many students share one
   // campus address, so the budget has to cover ordinary browsing.
-  max: 600,
+  max: 3000,
+  standardHeaders: true,
+  legacyHeaders: false,
   message: 'Too many requests, please try again later.'
 });
 

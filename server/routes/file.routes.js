@@ -4,7 +4,7 @@ const multer = require('multer');
 const path = require('path');
 const fs = require('fs').promises;
 const crypto = require('crypto');
-const { db, admin } = require('../database/firebase');
+const { db, admin, isFirebaseAdminReady } = require('../database/firebase');
 const { authMiddleware, roleMiddleware } = require('../middleware/auth');
 const { emitToDepartment } = require('../socket/socket');
 const { getUploadsBaseDir } = require('../utils/uploads-dir.util');
@@ -141,6 +141,8 @@ router.post('/upload', authMiddleware, upload.single('file'), async (req, res, n
         message: 'Category must be 1-40 letters, digits, spaces, hyphens or underscores'
       });
     }
+
+    if (!isFirebaseAdminReady) { await fs.unlink(req.file.path).catch(() => {}); return res.status(503).json({ success: false, message: 'File uploads require database configuration' }); }
 
     // Calculate checksum
     const checksum = await calculateChecksum(req.file.path);

@@ -3,6 +3,7 @@ const { istDateTimeToMs } = require('../utils/date.util');
 const router = express.Router();
 const crypto = require('crypto');
 const { authMiddleware } = require('../middleware/auth');
+const { isFirebaseAdminReady } = require('../database/firebase');
 const { listRecords } = require('../services/firebase-data.service');
 const { getPortalSnapshotForUser } = require('../services/soa-data.service');
 const {
@@ -257,6 +258,7 @@ router.post('/subscription', authMiddleware, async (req, res, next) => {
 // Invalidate every link handed out so far and issue a fresh one
 router.post('/subscription/reset', authMiddleware, async (req, res, next) => {
   try {
+    if (!isFirebaseAdminReady) return res.status(503).json({ success: false, message: 'Resetting your calendar link requires database configuration' });
     const version = await rotateFeedVersion(req.user.id);
     const token = createFeedToken(req.user, version);
     res.json({

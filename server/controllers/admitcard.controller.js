@@ -6,6 +6,7 @@ const {
   listRecords,
   updateRecord
 } = require('../services/firebase-data.service');
+const { isFirebaseAdminReady } = require('../database/firebase');
 const { emitToUser } = require('../socket/socket');
 
 function canAccessAdmitCard(requester, studentId) {
@@ -200,6 +201,14 @@ async function uploadAdmitCard(req, res) {
       return res.status(400).json({
         success: false,
         error: 'student_id is required'
+      });
+    }
+
+    if (!isFirebaseAdminReady) {
+      await fs.unlink(req.file.path).catch(() => {});
+      return res.status(503).json({
+        success: false,
+        error: 'Admit card uploads require database configuration'
       });
     }
 

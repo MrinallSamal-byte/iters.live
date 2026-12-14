@@ -115,7 +115,10 @@ async function evaluateSession(sessionUser, tokenPayload = {}) {
 
   const user = { ...sessionUser };
   for (const field of LIVE_FIELDS) {
-    if (record[field] !== undefined && record[field] !== null) {
+    // An explicit null in the record is an admin clearing the field (e.g.
+    // department): the stale token claim must not survive. Only a field that
+    // is absent altogether (legacy records) falls back to the token claim.
+    if (record[field] !== undefined) {
       user[field] = record[field];
     }
   }
@@ -128,7 +131,13 @@ async function evaluateSession(sessionUser, tokenPayload = {}) {
  */
 async function revokeUserSessions(userId) {
   const revokedAt = new Date().toISOString();
-  await updateRecord('users', userId, { sessions_revoked_at: revokedAt });
+  // updateRecord merge-sets, so revoking a missing user would create a stub
+  // document carrying only the revocation stamp (which then blocks that
+  // registration number forever). Nothing exists to revoke for such a user.
+  const existing = await getRecord('users', userId, { preferRealtime: false });
+  if (existing) {
+    await updateRecord('users', userId, { sessions_revoked_at: revokedAt });
+  }
   invalidateLiveUser(userId);
   return revokedAt;
 }

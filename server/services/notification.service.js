@@ -8,6 +8,13 @@ const {
 } = require('./firebase-data.service');
 const { emitToUser } = require('../socket/socket');
 
+// Notification links are navigated to by clients (location.href). Only
+// same-origin absolute paths are safe; drop javascript:/external/protocol-
+// relative values instead of storing and broadcasting them.
+function sanitizeLink(link) {
+  return typeof link === 'string' && /^\/(?!\/)/.test(link) && !/[\s\\]/.test(link) ? link : null;
+}
+
 class NotificationService {
   async create(data) {
     const {
@@ -25,7 +32,7 @@ class NotificationService {
         title,
         message,
         type,
-        link,
+        link: sanitizeLink(link),
         metadata,
         is_read: false,
         read_at: null
@@ -326,7 +333,8 @@ class NotificationService {
       title: record.title,
       message: record.message,
       type: record.type || 'info',
-      link: record.link || null,
+      // Sanitize on read too, so rows stored before this guard cannot reach clients.
+      link: sanitizeLink(record.link),
       metadata: record.metadata || {},
       is_read: record.is_read === true,
       created_at: record.created_at || new Date().toISOString(),

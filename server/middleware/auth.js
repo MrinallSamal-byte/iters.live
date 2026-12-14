@@ -242,12 +242,26 @@ const optionalAuth = async (req, res, next) => {
         const decodedToken = await auth.verifyIdToken(token);
         const uid = decodedToken.uid;
 
-        const userDoc = await db.collection('users').doc(uid).get();
-        if (userDoc.exists && !isAccountInactive(userDoc.data())) {
-          attachSessionUser(req, {
-            ...userDoc.data(),
-            id: userDoc.id
-          });
+        // Mirror authMiddleware: a revoked Firebase session must not attach a
+        // user here either (optional routes such as AI chat treat an attached
+        // user as signed-in, e.g. skipping the guest rate limiter), and the
+        // verified-email fallback applies to legacy uid/doc-id mismatches.
+        let userDoc = await db.collection('users').doc(uid).get();
+        if (!userDoc.exists && decodedToken.email && decodedToken.email_verified === true) {
+          const snapshot = await db.collection('users').where('email', '==', decodedToken.email).limit(1).get();
+          if (!snapshot.empty) {
+            userDoc = snapshot.docs[0];
+          }
+        }
+
+        if (userDoc.exists) {
+          const userData = userDoc.data();
+          if (!isAccountInactive(userData) && !isSessionRevoked(userData, decodedToken)) {
+            attachSessionUser(req, {
+              ...userData,
+              id: userDoc.id
+            });
+          }
         }
       } catch (tokenError) {
         // Token is invalid/expired - silently ignore for optional auth

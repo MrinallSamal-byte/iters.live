@@ -6,6 +6,7 @@ const multer = require('multer');
 const csv = require('csv-parse');
 const ExcelJS = require('exceljs');
 const { authMiddleware, roleMiddleware } = require('../middleware/auth');
+const { isFirebaseAdminReady } = require('../database/firebase');
 const {
   createRecord,
   deleteRecord,
@@ -70,6 +71,7 @@ router.post(
   async (req, res) => {
     const err = handleValidation(req, res); if (err) return;
     try {
+      if (!isFirebaseAdminReady) return res.status(503).json({ success: false, message: 'Question bank writes require database configuration' });
       const record = await createRecord('question_bank', {
         teacher_id: req.user.id,
         subject_id: toNumber(req.body.subject_id, 0),
@@ -223,6 +225,7 @@ router.delete('/:id', authMiddleware, roleMiddleware('teacher', 'admin'), [param
 router.post('/import', authMiddleware, roleMiddleware('teacher', 'admin'), importLimiter, upload.single('file'), async (req, res) => {
   try {
     if (!req.file) return res.status(400).json({ success: false, message: 'File is required' });
+    if (!isFirebaseAdminReady) return res.status(503).json({ success: false, message: 'Question bank writes require database configuration' });
     const teacher_id = req.user.id;
     const inserted = [];
 

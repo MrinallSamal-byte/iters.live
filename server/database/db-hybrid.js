@@ -43,7 +43,15 @@ let pool, query, transaction;
 if (useVercelPostgres) {
   // === VERCEL POSTGRES (Production) ===
   console.log('📡 Using Vercel Postgres (serverless-optimized)');
-  
+
+  // @vercel/postgres reads POSTGRES_URL only. Operators following the
+  // .env.example guidance may configure just DATABASE_URL (Neon/Render style)
+  // on Vercel, which previously left every SQL query failing despite a valid
+  // connection string being present.
+  if (!process.env.POSTGRES_URL && databaseUrl) {
+    process.env.POSTGRES_URL = databaseUrl;
+  }
+
   const { sql } = require('@vercel/postgres');
   
   // Query function for Vercel Postgres
@@ -196,7 +204,14 @@ if (useVercelPostgres) {
     };
   
   pool = new Pool(poolConfig);
-  
+
+  // An idle client error (DB restart, dropped connection) is emitted on the
+  // pool; without a listener pg raises it as an uncaught exception and the
+  // process dies. Log it and let the pool replace the client.
+  pool.on('error', (err) => {
+    queryLogger.error('Unexpected idle database client error', { error: err.message });
+  });
+
   // Test connection
   const testConnection = async (retries = 3, delay = 1000) => {
     for (let i = 0; i < retries; i++) {

@@ -10,6 +10,7 @@ const {
   updateRecord,
   isValidDocId
 } = require('../services/firebase-data.service');
+const { isFirebaseAdminReady } = require('../database/firebase');
 const { scopeViolation } = require('../utils/teacher-scope.util');
 const { compositeDocId, isAlreadyExists } = require('../utils/doc-id.util');
 const { emitToClass, emitToUser } = require('../socket/socket');
@@ -175,6 +176,8 @@ router.post('/', authMiddleware, roleMiddleware('teacher', 'admin'), async (req,
     if (!Number.isFinite(totalMarks) || totalMarks < 0) {
       return res.status(400).json({ success: false, message: 'total_marks must be a number greater than or equal to 0' });
     }
+
+    if (!isFirebaseAdminReady) return res.status(503).json({ success: false, message: 'Assignment creation requires database configuration' });
 
     const assignment = await createRecord('assignments', {
       title,

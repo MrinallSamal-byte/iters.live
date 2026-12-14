@@ -58,13 +58,37 @@ function sendValidationErrors(req, res) {
   return true;
 }
 
+// Credential fields must never be echoed back inside a user object, whatever
+// name a record stored them under (legacy rows use `password_hash`). This is
+// a denylist copy: every non-credential field is preserved, and the original
+// record is left untouched so internal auth logic (bcrypt compare, token
+// creation) keeps working before stripping.
+const CREDENTIAL_FIELD_NAMES = new Set([
+  'password',
+  'password_hash',
+  'passwordhash',
+  'refresh_token',
+  'refreshtoken',
+  'refresh_tokens',
+  'refreshtokens'
+]);
+
+function sanitizeUser(user) {
+  if (!user || typeof user !== 'object') return user;
+  const sanitized = {};
+  for (const [key, value] of Object.entries(user)) {
+    if (!CREDENTIAL_FIELD_NAMES.has(key.toLowerCase())) sanitized[key] = value;
+  }
+  return sanitized;
+}
+
 function buildLocalDemoLoginResponse(user) {
   const localAccessToken = `demo-local-${user.registration_number || user.id || user.role}-${Date.now()}`;
   return {
     success: true,
     message: 'Demo login successful',
     data: {
-      user,
+      user: sanitizeUser(user),
       accessToken: localAccessToken,
       appAccessToken: createAppSessionToken(user, {
         demoMode: true,
@@ -242,14 +266,11 @@ router.post('/google-login', loginLimiter, async (req, res, next) => {
       if (update.sessions_revoked_at) invalidateLiveUser(user.id);
     }
 
-    delete user.password;
-    delete user.password_hash;
-
     res.json({
       success: true,
       message: 'Login successful',
       data: {
-        user,
+        user: sanitizeUser(user),
         token: idToken,
         appAccessToken: createAppSessionToken(user, {
           authMode: 'google-id-token'
@@ -313,9 +334,15 @@ router.post('/login', loginLimiter, [
 
     // Google-created accounts have no password hash. Compare against a dummy
     // hash in every "no usable credentials" case so timing is uniform.
-    const storedHash = userDoc?.exists && typeof userDoc.data().password === 'string'
-      ? userDoc.data().password
-      : null;
+    // Records written by older builds may hold the hash under `password_hash`
+    // (the password-change endpoint still accepts that field), so fall back
+    // to it exactly as that endpoint does; the Google handover nulls both.
+    const userRecord = userDoc?.exists ? userDoc.data() : null;
+    const storedHash = userRecord && typeof userRecord.password === 'string' && userRecord.password
+      ? userRecord.password
+      : (userRecord && typeof userRecord.password_hash === 'string' && userRecord.password_hash
+        ? userRecord.password_hash
+        : null);
     const isPasswordValid = await bcrypt.compare(password, storedHash || DUMMY_PASSWORD_HASH);
 
     if (!userDoc?.exists || !storedHash || !isPasswordValid) {
@@ -331,8 +358,8 @@ router.post('/login', loginLimiter, [
     // Update last login
     await userDoc.ref.update({ last_login: new Date() });
 
-    // Remove password from response
-    delete user.password;
+    // Credentials are stripped from the response object below via
+    // sanitizeUser; the bcrypt comparison above already used the stored hash.
     user.id = userDoc.id;
 
     // Generate Firebase custom token
@@ -347,7 +374,7 @@ router.post('/login', loginLimiter, [
       success: true,
       message: 'Login successful',
       data: {
-        user,
+        user: sanitizeUser(user),
         accessToken: customToken,
         appAccessToken: createAppSessionToken(user, {
           authMode: 'firebase-custom-token'
@@ -419,7 +446,7 @@ router.post('/register-student', registerLimiter, [
         success: true,
         message: 'Student registered successfully in local demo mode',
         data: {
-          user,
+          user: sanitizeUser(user),
           accessToken: `demo-local-${user.registration_number || user.id}-${Date.now()}`,
           appAccessToken: createAppSessionToken(user, {
             demoMode: true,
@@ -591,6 +618,10 @@ router.post('/register-teacher', registerLimiter, [
  */
 router.get('/me', authMiddleware, async (req, res, next) => {
   try {
+    if (!isFirebaseAdminReady) {
+      return res.status(503).json({ success: false, message: 'Current user lookup requires Firebase Admin configuration.' });
+    }
+
     // authMiddleware always sets req.user.id (document id / registration number).
     // `uid` only exists on Firebase-token sessions, so it cannot be the primary key.
     const userId = req.user.id || req.user.uid;
@@ -614,12 +645,18 @@ router.get('/me', authMiddleware, async (req, res, next) => {
     }
 
     const userData = userDoc.data();
-    delete userData.password;
-    delete userData.password_hash;
+    // Credentials are stripped via sanitizeUser at the response below.
+
+    // Defence in depth, mirroring authMiddleware: the email-fallback document
+    // above was not the record the session guard checked (it may be a
+    // different, deactivated account that now owns this email address).
+    if (userData.is_active === false) {
+      return res.status(403).json({ success: false, message: 'Account is inactive', code: 'ACCOUNT_INACTIVE' });
+    }
 
     res.json({
       success: true,
-      data: { ...userData, id: userDoc.id }
+      data: { ...sanitizeUser(userData), id: userDoc.id }
     });
   } catch (error) {
     next(error);
@@ -686,7 +723,19 @@ router.post('/refresh-session', authMiddleware, async (req, res) => {
         message: 'Session ID is required'
       });
     }
-    
+
+    // Refreshing must not resurrect an unknown or already timed-out session:
+    // validate against the server-side record first, as validate-session does.
+    const validation = sessionModule.validateSession(userId, sessionId, null);
+    if (!validation.valid) {
+      return res.status(401).json({
+        success: false,
+        message: 'Session expired or invalid',
+        code: 'SESSION_EXPIRED',
+        reason: validation.reason
+      });
+    }
+
     // Update session activity
     const now = Date.now();
     sessionModule.updateSessionActivity(userId, sessionId, now);

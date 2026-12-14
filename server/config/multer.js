@@ -112,31 +112,6 @@ const multipleUpload = multer({
     }
 });
 
-// Generic upload with configurable limits
-const createUpload = (options = {}) => {
-    const {
-        maxSize = 5 * 1024 * 1024,
-        maxFiles = 1,
-        allowedMimes = null,
-        fieldName = 'file'
-    } = options;
-    
-    return multer({
-        storage: storage,
-        fileFilter: allowedMimes ? (req, file, cb) => {
-            if (allowedMimes.includes(file.mimetype)) {
-                cb(null, true);
-            } else {
-                cb(new Error(`Invalid file type. Allowed types: ${allowedMimes.join(', ')}`), false);
-            }
-        } : undefined,
-        limits: {
-            fileSize: maxSize,
-            files: maxFiles
-        }
-    });
-};
-
 // Error handler middleware
 const handleMulterError = (err, req, res, next) => {
     if (err instanceof multer.MulterError) {
@@ -165,9 +140,18 @@ const handleMulterError = (err, req, res, next) => {
     }
     
     if (err) {
+        // Our own file-type rejections are safe to echo; anything else (disk
+        // errors etc.) may embed server paths, so log it and reply generically.
+        if (typeof err.message === 'string' && err.message.startsWith('Invalid file type')) {
+            return res.status(400).json({
+                success: false,
+                error: err.message
+            });
+        }
+        console.error('Upload failed:', err);
         return res.status(400).json({
             success: false,
-            error: err.message || 'File upload failed.'
+            error: 'File upload failed.'
         });
     }
     
@@ -178,6 +162,5 @@ module.exports = {
     avatarUpload,
     documentUpload,
     multipleUpload,
-    createUpload,
     handleMulterError
 };

@@ -16,6 +16,7 @@ const {
   listRecords,
   isValidDocId
 } = require('../services/firebase-data.service');
+const { isFirebaseAdminReady } = require('../database/firebase');
 const { scopeViolation } = require('../utils/teacher-scope.util');
 const { compositeDocId, isAlreadyExists } = require('../utils/doc-id.util');
 const { emitToUser } = require('../socket/socket');
@@ -469,6 +470,10 @@ router.post('/upload-bulk', authMiddleware, roleMiddleware('teacher', 'admin'), 
     }
     if (records.length > 200) {
       return res.status(400).json({ success: false, message: 'A single bulk upload cannot exceed 200 records' });
+    }
+
+    if (!isFirebaseAdminReady) {
+      return res.status(503).json({ success: false, message: 'Marks uploads require database configuration' });
     }
 
     let marked = 0;

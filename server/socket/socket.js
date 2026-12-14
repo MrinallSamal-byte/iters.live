@@ -66,10 +66,29 @@ const initializeSocket = (socketIo) => {
 
     try {
       const decoded = await auth.verifyIdToken(token);
-      socket.userId = decoded.uid;
-      socket.userRole = decoded.role || decoded.claims?.role || 'student';
-      socket.userName = decoded.name || decoded.displayName || 'User';
-      socket.userDepartment = null;
+      // Same revocation/deactivation rules as the REST middleware and the
+      // app-session branch above: re-check the live record instead of
+      // trusting the stale role claim baked into the Firebase token.
+      // evaluateSession fails open on lookup errors/no record (see
+      // session-guard.service), so legit users are not locked out.
+      const sessionUser = {
+        id: decoded.uid,
+        uid: decoded.uid,
+        role: decoded.role || decoded.claims?.role || 'student',
+        name: decoded.name || decoded.displayName || 'User'
+      };
+      const verdict = await evaluateSession(sessionUser, decoded);
+      if (!verdict.allowed) {
+        return next(new Error('Session is no longer valid'));
+      }
+
+      const liveUser = verdict.user || sessionUser;
+      socket.userId = liveUser.id || liveUser.uid || liveUser.registration_number || decoded.uid;
+      socket.userRole = liveUser.role;
+      socket.userName = liveUser.name || 'User';
+      socket.userDepartment = liveUser.department || null;
+      socket.userYear = liveUser.year ?? null;
+      socket.userSection = liveUser.section || null;
       return next();
     } catch (error) {
       return next(new Error('Invalid token'));
@@ -80,7 +99,6 @@ const initializeSocket = (socketIo) => {
     console.log(`User connected: ${socket.userId}`);
 
     // Join user-specific room (use consistent naming)
-    socket.join(`user-${socket.userId}`);
     socket.join(`user:${socket.userId}`);
 
     // Join role-based room

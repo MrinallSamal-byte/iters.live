@@ -7,6 +7,7 @@ const {
   listRecords,
   updateRecord
 } = require('../services/firebase-data.service');
+const { isFirebaseAdminReady } = require('../database/firebase');
 
 function toNumber(value, fallback = 0) {
   const parsed = Number(value);
@@ -174,6 +175,8 @@ router.post('/papers', verifyToken, async (req, res) => {
       return res.status(400).json({ success: false, message: 'Subject, year, semester, and exam type are required' });
     }
 
+    if (!isFirebaseAdminReady) return res.status(503).json({ success: false, message: 'PYQ uploads require database configuration' });
+
     const paper = await createRecord('pyq_papers', {
       subject,
       subject_code: subjectCode || null,
@@ -206,6 +209,8 @@ router.post('/requests', verifyToken, async (req, res) => {
     if (!subject || !year) {
       return res.status(400).json({ success: false, message: 'Subject and year are required' });
     }
+
+    if (!isFirebaseAdminReady) return res.status(503).json({ success: false, message: 'PYQ requests require database configuration' });
 
     const request = await createRecord('pyq_requests', {
       user_id: req.user.id,

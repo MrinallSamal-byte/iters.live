@@ -7,5 +7,7 @@ module.exports = {
   admin: firebase.admin,
   auth: firebase.auth,
   storage: firebase.storage,
-  isFirebaseAdminReady: firebase.isFirebaseAdminReady
+  realtimeDb: firebase.realtimeDb,
+  isFirebaseAdminReady: firebase.isFirebaseAdminReady,
+  isRealtimeDbReady: firebase.isRealtimeDbReady
 };

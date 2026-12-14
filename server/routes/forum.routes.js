@@ -2,7 +2,7 @@ const express = require('express');
 const NodeCache = require('node-cache');
 const router = express.Router();
 const { verifyToken, optionalAuth } = require('../middleware/auth');
-const { db, admin } = require('../database/firebase');
+const { db, admin, isFirebaseAdminReady } = require('../database/firebase');
 const {
   createRecord,
   getRecord,
@@ -233,7 +233,7 @@ router.get('/questions/:id', optionalAuth, async (req, res, next) => {
     const [[withAuthor], answersWithAuthors] = await Promise.all([withAuthors([question]), withAuthors(answers)]);
 
     // Atomic, best-effort view counter (a failed count must not fail the read).
-    db.collection(QUESTIONS).doc(id).update({ views: increment(1) }).catch((error) => {
+    if (isFirebaseAdminReady) db.collection(QUESTIONS).doc(id).update({ views: increment(1) }).catch((error) => {
       console.warn('Forum view count failed:', error.message);
     });
 
@@ -280,6 +280,8 @@ router.post('/questions', verifyToken, async (req, res, next) => {
       ? tags.map((tagItem) => String(tagItem).trim()).filter(Boolean).join(',')
       : String(tags || '').trim();
 
+    if (!isFirebaseAdminReady) return res.status(503).json({ success: false, message: 'Posting questions requires database configuration' });
+
     const question = await createRecord(QUESTIONS, {
       user_id: userId,
       author_name: req.user.name || null,
@@ -313,6 +315,8 @@ router.post('/questions', verifyToken, async (req, res, next) => {
  */
 router.post('/questions/:id/answers', verifyToken, async (req, res, next) => {
   try {
+    if (!isFirebaseAdminReady) return res.status(503).json({ success: false, message: 'Posting answers requires database configuration' });
+
     const { id } = req.params;
     const userId = getUserId(req.user);
     const content = typeof req.body?.content === 'string' ? req.body.content.trim() : '';
@@ -384,6 +388,11 @@ router.post('/questions/:id/answers', verifyToken, async (req, res, next) => {
  * Toggle the caller's upvote on a question or answer, atomically.
  */
 async function toggleUpvote(collection, id, userId) {
+  if (!isFirebaseAdminReady) {
+    const e = new Error('Forum voting requires database configuration');
+    e.statusCode = 503; throw e;
+  }
+
   const ref = db.collection(collection).doc(id);
 
   return db.runTransaction(async (tx) => {
@@ -459,6 +468,8 @@ router.post('/answers/:id/upvote', verifyToken, async (req, res, next) => {
  */
 router.post('/answers/:id/accept', verifyToken, async (req, res, next) => {
   try {
+    if (!isFirebaseAdminReady) return res.status(503).json({ success: false, message: 'Accepting answers requires database configuration' });
+
     const { id } = req.params;
     const userId = getUserId(req.user);
 

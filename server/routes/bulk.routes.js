@@ -13,6 +13,7 @@ const { authMiddleware: authenticate, roleMiddleware: authorize } = require('../
 const bulkOperationsService = require('../services/bulk-operations.service');
 const { recordAudit } = require('../services/audit.service');
 const { ensureUploadsDir } = require('../utils/uploads-dir.util');
+const { isFirebaseAdminReady } = require('../database/firebase');
 
 // Configure multer for file uploads
 const storage = multer.diskStorage({
@@ -80,6 +81,10 @@ router.post('/users/import',
         });
       }
 
+      if (!isFirebaseAdminReady) {
+        return res.status(503).json({ success: false, message: 'Bulk imports require database configuration' });
+      }
+
       const fileType = path.extname(req.file.originalname).toLowerCase() === '.csv' ? 'csv' : 'xlsx';
       const results = await bulkOperationsService.bulkCreateUsers(req.file.path, fileType);
 
@@ -120,6 +125,10 @@ router.post('/attendance/import',
           success: false,
           message: 'No file uploaded'
         });
+      }
+
+      if (!isFirebaseAdminReady) {
+        return res.status(503).json({ success: false, message: 'Bulk imports require database configuration' });
       }
 
       const fileType = path.extname(req.file.originalname).toLowerCase() === '.csv' ? 'csv' : 'xlsx';
@@ -170,6 +179,10 @@ router.post('/marks/import',
           success: false,
           message: 'No file uploaded'
         });
+      }
+
+      if (!isFirebaseAdminReady) {
+        return res.status(503).json({ success: false, message: 'Bulk imports require database configuration' });
       }
 
       const fileType = path.extname(req.file.originalname).toLowerCase() === '.csv' ? 'csv' : 'xlsx';

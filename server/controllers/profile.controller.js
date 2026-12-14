@@ -3,7 +3,8 @@
  * Handles user profile operations: view, update, photo upload
  */
 
-const { db } = require('../database/firebase');
+const { isFirebaseAdminReady } = require('../database/firebase');
+const { getRecord, updateRecord } = require('../services/firebase-data.service');
 const path = require('path');
 const fs = require('fs').promises;
 const { getPortalSnapshotForUser } = require('../services/soa-data.service');
@@ -18,9 +19,10 @@ const getCurrentUser = async (req, res) => {
         const user = req.user;
         let portalSnapshot = null;
 
-        // Remove sensitive data
+        // Remove sensitive data (auth already strips these, but never rely on it)
         const safeUser = { ...user };
         delete safeUser.password;
+        delete safeUser.password_hash;
 
         // If student, fetch admit card (mock implementation for now as we migrate)
         if (user.role === 'student') {
@@ -74,7 +76,9 @@ const isValidHttpUrl = (value) => {
 const updateProfile = async (req, res) => {
     try {
         const userId = req.user.id;
-        const { phone, bio, skills, social_links } = req.body;
+        // Allowlist only: role/id/email/is_active/password in the body are
+        // ignored, so this endpoint cannot be used for privilege escalation.
+        const { phone, bio, skills, social_links } = req.body || {};
 
         // The phone field is optional in the UI and sent as '' when empty: that
         // clears the stored value instead of failing the whole save.
@@ -141,6 +145,23 @@ const updateProfile = async (req, res) => {
             }
         }
 
+        if (!isFirebaseAdminReady) {
+            return res.status(503).json({
+                success: false,
+                error: 'Profile updates require database persistence to be configured'
+            });
+        }
+
+        // updateRecord merges via setRecord, which would create a stub user
+        // document for a missing id; the old Firestore .update() failed instead.
+        const existingUser = await getRecord('users', userId);
+        if (!existingUser) {
+            return res.status(404).json({
+                success: false,
+                error: 'User not found'
+            });
+        }
+
         const updateData = {};
         if (phone !== undefined) updateData.phone_number = clearPhone ? null : phone;
         if (bio !== undefined) updateData.bio = bio;
@@ -150,14 +171,20 @@ const updateProfile = async (req, res) => {
         updateData.updated_at = new Date();
 
         if (Object.keys(updateData).length > 0) {
-            await db.collection('users').doc(userId).update(updateData);
+            await updateRecord('users', userId, updateData);
         }
 
         // Return updated user
-        const updatedUserDoc = await db.collection('users').doc(userId).get();
-        const updatedUser = updatedUserDoc.data();
+        const updatedUser = await getRecord('users', userId);
+        if (!updatedUser) {
+            return res.status(404).json({
+                success: false,
+                error: 'User not found'
+            });
+        }
         delete updatedUser.password;
-        updatedUser.id = updatedUserDoc.id;
+        delete updatedUser.password_hash;
+        updatedUser.id = updatedUser.id || userId;
 
         res.json({
             success: true,
@@ -174,6 +201,44 @@ const updateProfile = async (req, res) => {
     }
 };
 
+const AVATAR_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.gif', '.webp']);
+const AVATAR_MAX_BYTES = 2 * 1024 * 1024;
+
+// Multer trusts the client-declared MIME type; verify the actual bytes carry
+// the signature of the type the stored extension claims before serving them.
+async function hasValidImageSignature(filePath, ext) {
+    let handle;
+    try {
+        handle = await fs.open(filePath, 'r');
+        const head = Buffer.alloc(12);
+        const { bytesRead } = await handle.read(head, 0, 12, 0);
+        if (bytesRead < 4) return false;
+        switch (ext) {
+            case '.jpg':
+            case '.jpeg':
+                return head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff;
+            case '.png':
+                return bytesRead >= 8
+                    && head[0] === 0x89 && head[1] === 0x50 && head[2] === 0x4e && head[3] === 0x47
+                    && head[4] === 0x0d && head[5] === 0x0a && head[6] === 0x1a && head[7] === 0x0a;
+            case '.gif': {
+                const sig = head.subarray(0, 6).toString('ascii');
+                return sig === 'GIF87a' || sig === 'GIF89a';
+            }
+            case '.webp':
+                return bytesRead >= 12
+                    && head.subarray(0, 4).toString('ascii') === 'RIFF'
+                    && head.subarray(8, 12).toString('ascii') === 'WEBP';
+            default:
+                return false;
+        }
+    } catch (_) {
+        return false;
+    } finally {
+        if (handle) await handle.close().catch(() => {});
+    }
+}
+
 /**
  * POST /api/profile/photo
  * Upload profile photo
@@ -187,12 +252,45 @@ const uploadPhoto = async (req, res) => {
             });
         }
 
+        if (!isFirebaseAdminReady) {
+            await fs.unlink(req.file.path).catch(() => {});
+            return res.status(503).json({
+                success: false,
+                error: 'Photo uploads require database persistence to be configured'
+            });
+        }
+
         const userId = req.user.id;
         const file = req.file;
-        const publicUrl = `/static/uploads/avatars/${file.filename}`;
 
-        // Update user profile_pic in Firestore
-        await db.collection('users').doc(userId).update({
+        // Only the basename of the stored filename may reach the public URL,
+        // and its extension must be an image type we serve as an image.
+        const safeFilename = path.posix.basename(String(file.filename || '').replace(/\\/g, '/'));
+        const ext = path.posix.extname(safeFilename).toLowerCase();
+        if (!safeFilename || !AVATAR_EXTENSIONS.has(ext)
+            || (typeof file.size === 'number' && file.size > AVATAR_MAX_BYTES)
+            || !(await hasValidImageSignature(file.path, ext))) {
+            await fs.unlink(file.path).catch(() => {});
+            return res.status(400).json({
+                success: false,
+                error: 'Invalid file: only JPG, PNG, GIF, or WEBP images up to 2MB are allowed'
+            });
+        }
+
+        // As in updateProfile: refuse to create a stub user via merge-set.
+        const existingUser = await getRecord('users', userId);
+        if (!existingUser) {
+            await fs.unlink(file.path).catch(() => {});
+            return res.status(404).json({
+                success: false,
+                error: 'User not found'
+            });
+        }
+
+        const publicUrl = `/static/uploads/avatars/${safeFilename}`;
+
+        // Update user profile_pic via data service
+        await updateRecord('users', userId, {
             profile_picture: publicUrl,
             updated_at: new Date()
         });
@@ -230,10 +328,25 @@ const uploadPhoto = async (req, res) => {
  */
 const deletePhoto = async (req, res) => {
     try {
+        if (!isFirebaseAdminReady) {
+            return res.status(503).json({
+                success: false,
+                error: 'Profile photo changes require database persistence to be configured'
+            });
+        }
+
         const userId = req.user.id;
         const defaultPic = '/assets/default-avatar.svg';
 
-        await db.collection('users').doc(userId).update({
+        const existingUser = await getRecord('users', userId);
+        if (!existingUser) {
+            return res.status(404).json({
+                success: false,
+                error: 'User not found'
+            });
+        }
+
+        await updateRecord('users', userId, {
             profile_picture: defaultPic,
             updated_at: new Date()
         });

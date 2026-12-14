@@ -8,6 +8,7 @@ const {
   listRecords,
   updateRecord
 } = require('../services/firebase-data.service');
+const { isFirebaseAdminReady } = require('../database/firebase');
 
 function handleValidation(req, res) {
   const errors = validationResult(req);
@@ -29,6 +30,7 @@ router.post(
   async (req, res) => {
     const err = handleValidation(req, res); if (err) return;
     try {
+      if (!isFirebaseAdminReady) return res.status(503).json({ success: false, message: 'Rubric creation requires database configuration' });
       // A rubric is attached to an assignment: it must exist, and a teacher may only
       // grade against their own assignments (admins may use any).
       const assignment = await getRecord('assignments', String(req.body.assignment_id));

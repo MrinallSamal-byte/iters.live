@@ -12,9 +12,30 @@ function normalizePrivateKey(value) {
     return value.replace(/\\n/g, '\n');
 }
 
+function createUninitializedService(label) {
+    const throwErr = () => {
+        throw new Error(`Firebase Admin SDK is not initialized (${label} unavailable). Configure server/serviceAccountKey.json or FIREBASE_* environment variables.`);
+    };
+    return new Proxy({}, {
+        get(target, prop) {
+            if (Reflect.getOwnPropertyDescriptor(target, prop)) return target[prop];
+            // Keep the stub non-thenable and inspectable so generic runtime
+            // probes (await, console.log, util.inspect) do not explode.
+            if (prop === 'then' || typeof prop === 'symbol') return undefined;
+            return throwErr;
+        }
+    });
+}
+
 function loadServiceAccountFromEnv() {
     if (process.env.FIREBASE_SERVICE_ACCOUNT) {
-        const parsed = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);
+        let parsed;
+        try {
+            parsed = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);
+        } catch (parseError) {
+            // Do not echo the parse error: its snippet could contain key material.
+            throw new Error('FIREBASE_SERVICE_ACCOUNT is not valid JSON; check the service-account env var format');
+        }
         if (parsed.private_key) {
             parsed.private_key = normalizePrivateKey(parsed.private_key);
         }
@@ -55,26 +76,28 @@ try {
         serviceAccount.private_key = normalizePrivateKey(serviceAccount.private_key);
     }
 
-    if (serviceAccount && serviceAccount.private_key !== "-----BEGIN PRIVATE KEY-----\nREPLACE_WITH_YOUR_PRIVATE_KEY\n-----END PRIVATE KEY-----\n") {
+    if (serviceAccount && serviceAccount.private_key && !serviceAccount.private_key.includes('REPLACE_WITH_YOUR_PRIVATE_KEY')) {
         const appConfig = {
             credential: admin.credential.cert(serviceAccount),
-            storageBucket: "iterslive.firebasestorage.app"
+            storageBucket: process.env.FIREBASE_STORAGE_BUCKET || "iterslive.firebasestorage.app"
         };
 
         if (process.env.FIREBASE_DATABASE_URL) {
             appConfig.databaseURL = process.env.FIREBASE_DATABASE_URL;
         }
 
-        admin.initializeApp(appConfig);
+        // Reuse an existing default app instead of throwing "already exists"
+        // when this module is evaluated again in the same process.
+        const firebaseApp = admin.apps.length > 0 ? admin.app() : admin.initializeApp(appConfig);
         console.log('✓ Firebase Admin SDK initialized successfully');
 
-        db = admin.firestore();
-        auth = admin.auth();
-        storage = admin.storage();
+        db = firebaseApp.firestore();
+        auth = firebaseApp.auth();
+        storage = firebaseApp.storage();
         isFirebaseAdminReady = true;
 
         if (process.env.FIREBASE_DATABASE_URL) {
-            realtimeDb = admin.database();
+            realtimeDb = firebaseApp.database();
             isRealtimeDbReady = true;
             console.log('✓ Firebase Realtime Database initialized successfully');
         } else {
@@ -84,20 +107,21 @@ try {
         console.warn('⚠️ valid serviceAccountKey.json not found. Firebase Admin SDK not initialized.');
         console.warn('⚠️ Configure Firebase using server/serviceAccountKey.json or FIREBASE_* environment variables.');
 
-        // Mock objects that throw errors
-        const throwErr = () => { throw new Error('Firebase Admin SDK not initialized. Missing serviceAccountKey.json'); };
-        db = { collection: throwErr, doc: throwErr, batch: throwErr };
-        auth = { verifyIdToken: throwErr, createCustomToken: throwErr, createUser: throwErr };
-        storage = { bucket: throwErr };
-        realtimeDb = { ref: throwErr };
+        // Fallbacks that throw a descriptive error only when a method is
+        // actually called. Property probes (typeof auth.updateUser) stay safe,
+        // and unlisted methods (db.runTransaction, auth.getUser, ...) fail with
+        // the same clear message instead of "is not a function".
+        db = createUninitializedService('firestore');
+        auth = createUninitializedService('auth');
+        storage = createUninitializedService('storage');
+        realtimeDb = createUninitializedService('realtime database');
     }
 } catch (error) {
-    console.error('✗ Failed to initialize Firebase Admin SDK:', error);
-    const throwErr = () => { throw new Error('Firebase Admin SDK initialization failed'); };
-    db = { collection: throwErr, doc: throwErr, batch: throwErr };
-    auth = { verifyIdToken: throwErr, createCustomToken: throwErr, createUser: throwErr };
-    storage = { bucket: throwErr };
-    realtimeDb = { ref: throwErr };
+    console.error('✗ Failed to initialize Firebase Admin SDK:', error.message);
+    db = createUninitializedService('firestore');
+    auth = createUninitializedService('auth');
+    storage = createUninitializedService('storage');
+    realtimeDb = createUninitializedService('realtime database');
 }
 
 module.exports = {

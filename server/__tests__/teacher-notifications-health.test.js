@@ -9,6 +9,7 @@ const notificationRouter = require('../routes/notification.routes');
 const healthRouter = require('../routes/health.routes');
 const { startHarness } = require('../test-utils/route-harness');
 const { tokenFor, USERS } = require('../test-utils/fixtures');
+const cacheService = require('../services/cache.service');
 
 describe('teacher routes', () => {
   let api;
@@ -21,9 +22,10 @@ describe('teacher routes', () => {
 
   afterAll(() => api.close());
 
-  beforeEach(() => {
+  beforeEach(async () => {
     firebase.__reset();
     guard.clearLiveUserCache();
+    await cacheService.flush().catch(() => {});
     Object.values(USERS).forEach((user) => firebase.__seed('users', user.id, user));
     firebase.__seed('users', 'ECE1', { id: 'ECE1', name: 'Ece Student', role: 'student', department: 'ECE', is_active: true });
     jest.spyOn(console, 'error').mockImplementation(() => {});

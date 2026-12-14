@@ -480,6 +480,59 @@ async function syncRealtimeMirror(collectionName) {
   return { enabled: true, synced };
 }
 
+/**
+ * Run `work` inside a Firestore transaction with a deliberately narrow
+ * surface: `get(collection, id)` (record or null) and `set(collection, id,
+ * payload)`. Only get-by-ref + set are used so the same code runs against the
+ * real Admin SDK and the test fake (which has no `tx.create`).
+ *
+ * Firestore may re-invoke `work` on contention, so `work` must do no I/O and
+ * queue no external side effects; ids/timestamps it writes should be computed
+ * BEFORE calling this so retries write identical data. All `get`s must come
+ * before any `set`s (a Firestore requirement). Writes are normalised and
+ * stamped exactly like `setRecord`, and RTDB mirroring fires once, after a
+ * successful commit — buffered mirrors are reset on every attempt.
+ */
+async function runTransaction(work) {
+  if (!isFirebaseAdminReady) {
+    throw new Error('Firebase Admin SDK is not initialized');
+  }
+
+  const pendingMirrors = [];
+  const result = await db.runTransaction(async (tx) => {
+    pendingMirrors.length = 0; // a retry must not replay the prior attempt's mirrors
+    const api = {
+      async get(collectionName, id) {
+        if (!isValidDocId(id)) return null;
+        const snap = await tx.get(db.collection(collectionName).doc(String(id)));
+        return snap.exists ? { id: snap.id, ...normalizeStoredValue(snap.data()) } : null;
+      },
+      set(collectionName, id, payload) {
+        if (!isValidDocId(id)) {
+          const error = new Error('Invalid record id');
+          error.statusCode = 400;
+          throw error;
+        }
+        const recordId = String(id);
+        const record = normalizeStoredValue({
+          ...payload,
+          id: recordId,
+          updated_at: new Date().toISOString()
+        });
+        tx.set(db.collection(collectionName).doc(recordId), record);
+        pendingMirrors.push([collectionName, recordId, record]);
+        return record;
+      }
+    };
+    return work(api);
+  });
+
+  pendingMirrors.forEach(([collectionName, id, record]) => {
+    mirrorInBackground(collectionName, id, record);
+  });
+  return result;
+}
+
 module.exports = {
   syncRealtimeMirror,
   normalizeStoredValue,
@@ -493,5 +546,6 @@ module.exports = {
   updateRecord,
   deleteRecord,
   findOne,
-  countRecords
+  countRecords,
+  runTransaction
 };
