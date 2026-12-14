@@ -85,6 +85,13 @@
     setText('totalAssignments', stats.totalAssignments ?? '--');
     setText('totalEvents', stats.totalEvents ?? '--');
     setText('avgAttendance', stats.avgAttendance != null ? stats.avgAttendance + '%' : '--');
+    // Undefined (request failed, or stats cached before portalHealth
+    // existed) stays '--': only a real 0 may render as a zero.
+    const portalHealth = stats.portalHealth || {};
+    setText('portalConnected', portalHealth.connected != null && stats.totalStudents != null
+      ? `${portalHealth.connected}/${stats.totalStudents}`
+      : '--');
+    setText('portalNeverSynced', portalHealth.neverSynced != null ? `${portalHealth.neverSynced} never synced` : '-- never synced');
 
     // Load charts
     if (loadedStats) {

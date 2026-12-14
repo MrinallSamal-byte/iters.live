@@ -95,6 +95,7 @@
         _filterTimer: null,
         _searchTimer: null,
         _statsLoadFailed: false,
+        _studyReturnFocus: null,
 
         esc(str) {
             return String(str ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -238,6 +239,40 @@
                             this.applyFilters();
                         }
                     });
+                }
+            });
+
+            // Study modal: close button, backdrop click, Escape + Tab trap.
+            const studyClose = document.getElementById('studyModalClose');
+            if (studyClose) {
+                studyClose.addEventListener('click', () => this.closeStudyModal());
+            }
+            const studyModal = document.getElementById('studyModal');
+            if (studyModal) {
+                studyModal.addEventListener('click', (e) => {
+                    if (e.target === studyModal) this.closeStudyModal();
+                });
+            }
+            document.addEventListener('keydown', (e) => {
+                const modal = document.getElementById('studyModal');
+                if (!modal || modal.hidden) return;
+                if (e.key === 'Escape') {
+                    e.preventDefault();
+                    this.closeStudyModal();
+                    return;
+                }
+                if (e.key !== 'Tab') return;
+                const focusable = Array.from(modal.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'))
+                    .filter(el => !el.hidden);
+                if (!focusable.length) return;
+                const first = focusable[0];
+                const last = focusable[focusable.length - 1];
+                if (e.shiftKey && document.activeElement === first) {
+                    e.preventDefault();
+                    last.focus();
+                } else if (!e.shiftKey && document.activeElement === last) {
+                    e.preventDefault();
+                    first.focus();
                 }
             });
         },
@@ -1631,6 +1666,12 @@
                     ${favoriteButton}`;
             }
 
+            // Study button: real notes only (never sample/dummy data), and
+            // hidden when the flashcard generator failed to load.
+            const studyButton = (!this.usingDummyData && this.hasFlashcardGenerator())
+                ? `<button type="button" class="btn btn-secondary btn-study-note" aria-label="${this.esc(note.title)}: Study this note" onclick="NotesManager.studyNote('${this.jsId(note.id)}', this)">Study</button>`
+                : '';
+
             return `
                 <div class="resource-card ${note.isGoogleDrive ? 'drive-resource' : ''} ${note.noLinkAvailable ? 'no-link' : ''}" data-id="${this.esc(note.id)}" ${note.isGoogleDrive && !note.noLinkAvailable ? `tabindex="0" onclick="NotesManager.openInDrive('${this.jsId(note.id)}')"` : ''}>
                     <div class="resource-header">
@@ -1667,9 +1708,142 @@
                     </div>
                     <div class="resource-actions" onclick="event.stopPropagation()">
                         ${actionButtons}
+                        ${studyButton}
                     </div>
                 </div>
             `;
+        },
+
+        hasFlashcardGenerator() {
+            return typeof window !== 'undefined' && window.FlashcardGenerator
+                && typeof window.FlashcardGenerator.generateFlashcards === 'function';
+        },
+
+        cleanStudyText(raw) {
+            if (typeof raw !== 'string' || !raw) return '';
+            const tools = (typeof window !== 'undefined') ? window.StudyTools : null;
+            if (tools && typeof tools.cleanNoteText === 'function') {
+                try { return String(tools.cleanNoteText(raw) || '').trim(); } catch (_) { /* fall through */ }
+            }
+            return raw.slice(0, 200000)
+                .replace(/<[^>]*>/g, ' ')
+                .replace(/&nbsp;/gi, ' ')
+                .replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')
+                .replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'").replace(/&amp;/gi, '&')
+                .replace(/[ \t]+/g, ' ').trim();
+        },
+
+        // Inline text only (descoped: no txt-blob fetch). Server enrichNotes
+        // spreads the stored note fields, so description/content may ride
+        // along when present; title/subject are never used as study material.
+        getInlineStudyText(note) {
+            if (!note) return '';
+            return ['description', 'content']
+                .map((key) => this.cleanStudyText(note[key]))
+                .filter(Boolean)
+                .join('\n\n')
+                .trim();
+        },
+
+        studyNote(noteId, triggerEl) {
+            const note = this.findNote(noteId);
+            if (!note) return;
+            if (this.usingDummyData) {
+                if (typeof Toast !== 'undefined') Toast.warning('Study mode is only available for real notes, not sample data.');
+                return;
+            }
+            if (!this.hasFlashcardGenerator()) {
+                if (typeof Toast !== 'undefined') Toast.error('Study helpers could not be loaded. Please reload the page and try again.');
+                return;
+            }
+            const modal = document.getElementById('studyModal');
+            const body = document.getElementById('studyModalBody');
+            const titleEl = document.getElementById('studyModalTitle');
+            if (!modal || !body || !titleEl) {
+                if (typeof Toast !== 'undefined') Toast.error('Study dialog is unavailable on this page.');
+                return;
+            }
+
+            this._studyReturnFocus = (triggerEl && typeof triggerEl.focus === 'function')
+                ? triggerEl
+                : (document.activeElement && typeof document.activeElement.focus === 'function' ? document.activeElement : null);
+            titleEl.textContent = note.title ? `Study: ${String(note.title)}` : 'Study this note';
+            while (body.firstChild) body.removeChild(body.firstChild);
+            const message = (text) => {
+                const p = document.createElement('p');
+                p.textContent = text;
+                body.appendChild(p);
+                return p;
+            };
+
+            const text = this.getInlineStudyText(note);
+            if (!text) {
+                const p = document.createElement('p');
+                p.textContent = 'Study mode works with text notes for now — PDF/image notes coming via AI summarizer on the ';
+                const link = document.createElement('a');
+                link.href = '/dashboard/student-ai-assistant.html';
+                link.textContent = 'AI assistant page';
+                p.appendChild(link);
+                p.appendChild(document.createTextNode('.'));
+                body.appendChild(p);
+            } else {
+                let cards = [];
+                try {
+                    const generated = window.FlashcardGenerator.generateFlashcards(text);
+                    if (Array.isArray(generated)) {
+                        cards = generated.filter((c) => c && typeof c.question === 'string' && typeof c.answer === 'string'
+                            && c.question.trim() && c.answer.trim());
+                    }
+                } catch (_) {
+                    cards = [];
+                }
+                if (!cards.length) {
+                    message('Not enough study material found in this note');
+                } else {
+                    cards.forEach((card, index) => {
+                        const wrap = document.createElement('div');
+                        wrap.className = 'study-card';
+                        const q = document.createElement('p');
+                        q.className = 'study-card-question';
+                        q.textContent = card.question;
+                        const answer = document.createElement('p');
+                        answer.className = 'study-card-answer';
+                        answer.id = `studyAnswer${index}`;
+                        answer.hidden = true;
+                        answer.textContent = card.answer;
+                        const reveal = document.createElement('button');
+                        reveal.type = 'button';
+                        reveal.className = 'btn btn-secondary study-tool-reveal';
+                        reveal.textContent = 'Show answer';
+                        reveal.setAttribute('aria-expanded', 'false');
+                        reveal.setAttribute('aria-controls', answer.id);
+                        reveal.addEventListener('click', () => {
+                            const wasShowing = !answer.hidden;
+                            answer.hidden = wasShowing;
+                            reveal.setAttribute('aria-expanded', wasShowing ? 'false' : 'true');
+                            reveal.textContent = wasShowing ? 'Show answer' : 'Hide answer';
+                        });
+                        wrap.appendChild(q);
+                        wrap.appendChild(reveal);
+                        wrap.appendChild(answer);
+                        body.appendChild(wrap);
+                    });
+                }
+            }
+
+            modal.hidden = false;
+            const closeBtn = document.getElementById('studyModalClose');
+            if (closeBtn && typeof closeBtn.focus === 'function') closeBtn.focus();
+        },
+
+        closeStudyModal() {
+            const modal = document.getElementById('studyModal');
+            if (modal) modal.hidden = true;
+            const target = this._studyReturnFocus;
+            this._studyReturnFocus = null;
+            if (target && target.isConnected !== false && typeof target.focus === 'function') {
+                try { target.focus(); } catch (_) { /* element gone */ }
+            }
         },
 
         // Drive links come from note data: only ever open https Drive URLs.

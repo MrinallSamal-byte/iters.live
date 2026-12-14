@@ -39,6 +39,7 @@
         }
 
         initCgpaPlanner();
+        initMarksPlanner();
         await loadMarksData();
     });
 
@@ -53,6 +54,70 @@
             event.preventDefault();
             runCgpaProjection(input.value);
         });
+    }
+
+    // "What do I need?" end-sem planner (client/js/marks-planner.js).
+    // Live textContent-only updates; nothing is persisted. Inputs stay
+    // blank with placeholders: summary rows carry a subject total and
+    // internal marks obtained, but no internal-total / end-sem-total
+    // split (and there is no row-selection UI), so no truthful value
+    // can be prefilled. Hidden-safe: if the util is absent the panel
+    // is hidden instead of breaking the page.
+    function initMarksPlanner() {
+        const panel = document.getElementById('marksPlannerPanel');
+        if (!panel) return;
+
+        const planner = typeof window !== 'undefined' ? window.MarksPlanner : null;
+        const obtainedEl = document.getElementById('marksPlannerInternalObtained');
+        const internalTotalEl = document.getElementById('marksPlannerInternalTotal');
+        const endSemTotalEl = document.getElementById('marksPlannerEndSemTotal');
+        const targetEl = document.getElementById('marksPlannerTarget');
+        const resultEl = document.getElementById('marksPlannerResult');
+
+        if (!planner || typeof planner.neededForGrade !== 'function'
+            || !obtainedEl || !internalTotalEl || !endSemTotalEl || !targetEl || !resultEl
+            || panel.dataset.marksPlannerBound === 'true') {
+            if (!panel.dataset.marksPlannerBound) panel.hidden = true;
+            return;
+        }
+        panel.dataset.marksPlannerBound = 'true';
+
+        function updateMarksPlanner() {
+            const obtained = obtainedEl.value;
+            const internalTotal = internalTotalEl.value;
+            const endSemTotal = endSemTotalEl.value;
+            if (String(obtained).trim() === '' || String(internalTotal).trim() === ''
+                || String(endSemTotal).trim() === '') {
+                resultEl.textContent = 'Enter your internal marks obtained, internal total, and end-sem total to see what you need.';
+                return;
+            }
+
+            const components = {
+                internal: { obtained, total: internalTotal },
+                endSem: { total: endSemTotal }
+            };
+            const result = planner.neededForGrade({ ...components, target: targetEl.value });
+            let text = result && typeof result.message === 'string' && result.message
+                ? result.message
+                : 'Enter your internal marks obtained, internal total, and end-sem total to see what you need.';
+
+            if (typeof planner.bestWorstCase === 'function') {
+                const range = planner.bestWorstCase(components);
+                if (range) {
+                    text += '\nRange: ' + range.worstPercent + '% (' + range.worstGrade
+                        + ') if you score 0 in the end sem, up to ' + range.bestPercent
+                        + '% (' + range.bestGrade + ') with full marks.';
+                }
+            }
+            resultEl.textContent = text;
+        }
+
+        [obtainedEl, internalTotalEl, endSemTotalEl].forEach((el) => {
+            el.addEventListener('input', updateMarksPlanner);
+        });
+        targetEl.addEventListener('change', updateMarksPlanner);
+        targetEl.addEventListener('input', updateMarksPlanner);
+        updateMarksPlanner();
     }
 
     function setCgpaPlannerDefault(cgpa) {

@@ -147,6 +147,7 @@
     renderTodaySchedule();
     renderRecentActivity();
     renderSoaPortalBanner();
+    initExamPlanner();
 
     // Fetch all data in parallel for faster loading
     await Promise.all([
@@ -1311,6 +1312,152 @@
     if (hours < 24) return `due in ${hours}h`;
     const days = Math.floor(hours / 24);
     return `due in ${days}d`;
+  }
+
+  // Exam countdown (window.ExamPlanner): localStorage-only, no fetch.
+  // Guarded throughout — absent util/markup hides the whole widget.
+  // The chip line hides when no upcoming exam exists; the collapsed
+  // editor stays reachable so a first exam can be added (no empty-state
+  // copy is shown). All dynamic text is set via textContent.
+  function examPlannerApi() {
+    try {
+      const api = typeof window !== 'undefined' ? window.ExamPlanner : null;
+      return api && typeof api.loadExams === 'function' && typeof api.saveExams === 'function'
+        && typeof api.nextExam === 'function' && typeof api.countdownLabel === 'function'
+        && typeof api.normalizeExams === 'function' && typeof api.isValidDateString === 'function'
+        ? api : null;
+    } catch (_) { return null; }
+  }
+
+  function initExamPlanner() {
+    try {
+      const wrap = document.getElementById('examPlanner');
+      const form = document.getElementById('examEditorForm');
+      const list = document.getElementById('examEditorList');
+      if (!wrap || !form || !list || !examPlannerApi()) {
+        if (wrap) wrap.hidden = true;
+        return;
+      }
+      wrap.hidden = false;
+      form.addEventListener('submit', (event) => {
+        event.preventDefault();
+        addExamFromEditor();
+      });
+      list.addEventListener('click', (event) => {
+        const target = event.target;
+        const button = target && typeof target.closest === 'function'
+          ? target.closest('button[data-exam-subject]') : null;
+        if (!button) return;
+        removeExamFromEditor(button.dataset.examSubject, button.dataset.examDate);
+      });
+      renderExamPlanner();
+    } catch (_) {
+      const wrap = document.getElementById('examPlanner');
+      if (wrap) wrap.hidden = true;
+    }
+  }
+
+  function setExamEditorStatus(message) {
+    const status = document.getElementById('examEditorStatus');
+    if (status) status.textContent = message || '';
+  }
+
+  function loadSavedExams() {
+    const api = examPlannerApi();
+    if (!api) return [];
+    try { return api.loadExams(); } catch (_) { return []; }
+  }
+
+  function renderExamPlanner() {
+    try {
+      const api = examPlannerApi();
+      const line = document.getElementById('examCountdownLine');
+      const chip = document.getElementById('examCountdownChip');
+      const list = document.getElementById('examEditorList');
+      if (!api || !line || !chip || !list) return;
+
+      const exams = loadSavedExams();
+      const next = api.nextExam(exams);
+      const label = next ? api.countdownLabel(next) : null;
+      if (label) {
+        chip.textContent = label;
+        line.hidden = false;
+      } else {
+        chip.textContent = '';
+        line.hidden = true;
+      }
+
+      list.replaceChildren();
+      const sorted = api.normalizeExams(exams).slice().sort((a, b) => (
+        a.date < b.date ? -1 : a.date > b.date ? 1 : (a.subject < b.subject ? -1 : a.subject > b.subject ? 1 : 0)
+      ));
+      sorted.forEach((examEntry) => {
+        const row = document.createElement('li');
+        row.className = 'exam-editor-row';
+        const labelEl = document.createElement('span');
+        labelEl.className = 'exam-editor-row-label';
+        labelEl.textContent = `${examEntry.subject} \u00b7 ${examEntry.date}`;
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'exam-editor-remove';
+        remove.textContent = 'Remove';
+        remove.dataset.examSubject = examEntry.subject;
+        remove.dataset.examDate = examEntry.date;
+        remove.setAttribute('aria-label', `Remove ${examEntry.subject} exam on ${examEntry.date}`);
+        row.appendChild(labelEl);
+        row.appendChild(remove);
+        list.appendChild(row);
+      });
+    } catch (_) {
+      const line = document.getElementById('examCountdownLine');
+      if (line) line.hidden = true;
+    }
+  }
+
+  function addExamFromEditor() {
+    const api = examPlannerApi();
+    const subjectInput = document.getElementById('examSubjectInput');
+    const dateInput = document.getElementById('examDateInput');
+    if (!api || !subjectInput || !dateInput) return;
+    const subject = String(subjectInput.value || '').replace(/\s+/g, ' ').trim();
+    const date = String(dateInput.value || '').trim();
+    if (!subject || !api.isValidDateString(date)) {
+      setExamEditorStatus('Enter a subject and a valid exam date.');
+      return;
+    }
+    const current = loadSavedExams();
+    const duplicate = current.some((examEntry) => (
+      examEntry.subject.toLowerCase() === subject.toLowerCase() && examEntry.date === date
+    ));
+    if (duplicate) {
+      setExamEditorStatus('That exam is already saved.');
+      return;
+    }
+    if (current.length >= (api.MAX_EXAMS || 20)) {
+      setExamEditorStatus('You can save up to 20 exams. Remove one first.');
+      return;
+    }
+    const saved = api.saveExams(api.addExam(current, { subject, date }));
+    if (!saved) {
+      setExamEditorStatus('Couldn\u2019t save exams on this device. Storage may be unavailable.');
+      return;
+    }
+    subjectInput.value = '';
+    dateInput.value = '';
+    renderExamPlanner();
+    setExamEditorStatus('Exam saved.');
+  }
+
+  function removeExamFromEditor(subject, date) {
+    const api = examPlannerApi();
+    if (!api || typeof api.removeExam !== 'function') return;
+    const saved = api.saveExams(api.removeExam(loadSavedExams(), subject, date));
+    if (!saved) {
+      setExamEditorStatus('Couldn\u2019t save exams on this device. Storage may be unavailable.');
+      return;
+    }
+    renderExamPlanner();
+    setExamEditorStatus('Exam removed.');
   }
 
   function renderRecentActivity() {

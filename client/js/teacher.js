@@ -53,7 +53,8 @@
     // Load all data in parallel for faster loading
     const [statsResult] = await Promise.all([
       getTeacherStats(),
-      loadPendingSubmissions()
+      loadPendingSubmissions(),
+      loadAtRiskStudents()
     ]);
 
     // Update stats as soon as data is available
@@ -279,6 +280,116 @@
       console.error('Chart error:', err);
       showChartEmptyState(el, '// Chart unavailable');
     }
+  }
+
+  // "Students need attention" widget: department students below the
+  // attendance threshold (server worst-first, capped at 50), rendered with
+  // textContent only — student names/regs are untrusted stored data.
+  // Loaded/discarded independently: a failure here shows its own error
+  // state and must never break the stats/submissions above.
+  async function loadAtRiskStudents(){
+    const list = document.getElementById('atRiskList');
+    if (!list) return;
+
+    try {
+      let payload = dataCache.get('atRisk');
+      if (!payload) {
+        payload = await APP.API.get('/teacher/at-risk');
+        if (!payload || payload.success === false) throw new Error('At-risk load failed');
+        dataCache.set('atRisk', payload);
+      }
+      renderAtRiskStudents(payload);
+    } catch(_) {
+      setAtRiskCount('--');
+      renderAtRiskMessage(
+        'Students need attention unavailable',
+        'Attendance data could not be loaded \u2014 please try again later.'
+      );
+    }
+  }
+
+  function setAtRiskCount(txt){
+    const el = document.getElementById('atRiskCount');
+    if (el) el.textContent = txt;
+  }
+
+  function renderAtRiskMessage(label, hint){
+    const list = document.getElementById('atRiskList');
+    if (!list) return;
+    list.className = 'empty-state-inline';
+    list.replaceChildren();
+    const labelEl = document.createElement('span');
+    labelEl.className = 'empty-state-label';
+    labelEl.textContent = label;
+    list.appendChild(labelEl);
+    if (hint) {
+      const hintEl = document.createElement('span');
+      hintEl.className = 'empty-state-hint';
+      hintEl.textContent = hint;
+      list.appendChild(hintEl);
+    }
+  }
+
+  function renderAtRiskStudents(payload){
+    const list = document.getElementById('atRiskList');
+    if (!list) return;
+
+    const rows = payload && Array.isArray(payload.data) ? payload.data : [];
+    const parsedThreshold = Number(payload && payload.threshold);
+    const threshold = Number.isFinite(parsedThreshold) && parsedThreshold > 0 ? parsedThreshold : 75;
+
+    if (payload && payload.reason) {
+      setAtRiskCount('0');
+      renderAtRiskMessage(
+        'No department on record',
+        'Students need attention is available once a department is set on your teacher account.'
+      );
+      return;
+    }
+
+    if (rows.length === 0) {
+      setAtRiskCount('0');
+      renderAtRiskMessage(
+        `No students below ${threshold}% attendance`,
+        'Everyone in your department is meeting the attendance requirement.'
+      );
+      return;
+    }
+
+    setAtRiskCount(String(rows.length));
+    list.className = 'schedule-list';
+    list.replaceChildren();
+    rows.forEach((row) => {
+      const present = Number(row.present) || 0;
+      const total = Number(row.total) || 0;
+      const percent = Number(row.attendancePercent);
+      const missed = Math.max(0, total - present);
+
+      const item = document.createElement('div');
+      item.className = 'schedule-item';
+
+      const percentEl = document.createElement('div');
+      percentEl.className = 'schedule-time';
+      percentEl.textContent = Number.isFinite(percent) ? `${percent.toFixed(1)}%` : '--%';
+
+      const details = document.createElement('div');
+      details.className = 'schedule-details';
+
+      const nameEl = document.createElement('div');
+      nameEl.className = 'schedule-subject';
+      nameEl.textContent = row.name || row.reg || row.id || 'Student';
+
+      const infoEl = document.createElement('div');
+      infoEl.className = 'schedule-info';
+      const regPart = row.reg ? `${row.reg} \u00b7 ` : '';
+      infoEl.textContent = `${regPart}${missed} class${missed === 1 ? '' : 'es'} missed \u00b7 ${present}/${total} attended`;
+
+      details.appendChild(nameEl);
+      details.appendChild(infoEl);
+      item.appendChild(percentEl);
+      item.appendChild(details);
+      list.appendChild(item);
+    });
   }
 
   async function loadPendingSubmissions(){

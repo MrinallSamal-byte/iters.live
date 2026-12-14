@@ -19,7 +19,7 @@ describe('TimetableInsights module', () => {
   it('attaches the four helpers to window on production load', () => {
     expect(() => require('../client/js/timetable-insights.js')).not.toThrow();
     expect(window.TimetableInsights).toBeDefined();
-    ['summarizeWeek', 'findClashes', 'nextClass', 'friendlySummary'].forEach((key) => {
+    ['summarizeWeek', 'findClashes', 'nextClass', 'friendlySummary', 'findFreeSlots', 'formatFreeSlots', 'friendlyFreeSlots'].forEach((key) => {
       expect(typeof window.TimetableInsights[key]).toBe('function');
     });
   });
@@ -32,6 +32,9 @@ describe('TimetableInsights module', () => {
       expect(() => TimetableInsights.findClashes(input)).not.toThrow();
       expect(() => TimetableInsights.friendlySummary(input)).not.toThrow();
       expect(() => TimetableInsights.nextClass(input, { day: 'Monday', minutes: 0 })).not.toThrow();
+      expect(() => TimetableInsights.findFreeSlots(input, { day: 'Monday' })).not.toThrow();
+      expect(() => TimetableInsights.formatFreeSlots(input)).not.toThrow();
+      expect(() => TimetableInsights.friendlyFreeSlots(input, { day: 'Monday' })).not.toThrow();
     }
   });
 
@@ -733,5 +736,118 @@ describe('deep-audit: determinism and purity', () => {
     expect(Object.keys(summary.days.Monday.subjectCounts).sort()).toEqual(['__proto__', 'constructor']);
     expect(summary.days.Monday.subjectCounts.__proto__).toBe(1);
     expect({}.polluted).toBeUndefined();
+  });
+});
+
+describe('findFreeSlots', () => {
+  const ranges = (slots) => slots.map((s) => [s.start, s.end]);
+
+  it('returns gaps between classes within the default window', () => {
+    const TimetableInsights = createTimetableInsights();
+    const slots = TimetableInsights.findFreeSlots([
+      entry('Monday', 'A101', 540, 600), entry('Monday', 'B101', 720, 780)
+    ], { day: 'Monday' });
+    // 08:00-09:00 (60), 10:00-12:00 (120), 13:00-22:00
+    expect(ranges(slots)).toEqual([[480, 540], [600, 720], [780, 1320]]);
+    expect(slots[1]).toMatchObject({ day: 'Monday', dayIndex: 1, minutes: 120, durationMinutes: 120, timeLabel: '10:00 - 12:00' });
+  });
+
+  it('back-to-back classes leave no zero gap', () => {
+    const TimetableInsights = createTimetableInsights();
+    const slots = TimetableInsights.findFreeSlots([
+      entry('Monday', 'A101', 540, 600), entry('Monday', 'B101', 600, 660)
+    ], { day: 'Monday', minMinutes: 1 });
+    expect(ranges(slots)).toEqual([[480, 540], [660, 1320]]);
+  });
+
+  it('merges overlapping classes before computing gaps', () => {
+    const TimetableInsights = createTimetableInsights();
+    const slots = TimetableInsights.findFreeSlots([
+      entry('Monday', 'A101', 540, 660), entry('Monday', 'B101', 600, 720)
+    ], { day: 'Monday' });
+    expect(ranges(slots)).toEqual([[480, 540], [720, 1320]]);
+  });
+
+  it('clamps busy intervals and window boundaries', () => {
+    const TimetableInsights = createTimetableInsights();
+    const slots = TimetableInsights.findFreeSlots([
+      entry('Monday', 'EARLY101', 0, 540), entry('Monday', 'LATE101', 1200, 1440)
+    ], { day: 'Monday', windowStart: 480, windowEnd: 1320 });
+    expect(ranges(slots)).toEqual([[540, 1200]]);
+    const windowed = TimetableInsights.findFreeSlots([
+      entry('Monday', 'A101', 540, 600)
+    ], { day: 'Monday', windowStart: '10:00', windowEnd: '12:00', minMinutes: 30 });
+    expect(ranges(windowed)).toEqual([[600, 720]]);
+  });
+
+  it('day with no entries is the whole window when >= minMinutes, else []', () => {
+    const TimetableInsights = createTimetableInsights();
+    expect(ranges(TimetableInsights.findFreeSlots([], { day: 'Tuesday' }))).toEqual([[480, 1320]]);
+    expect(TimetableInsights.findFreeSlots([], { day: 'Tuesday', minMinutes: 900 })).toEqual([]);
+    expect(ranges(TimetableInsights.findFreeSlots(null, { day: 2 }))).toEqual([[480, 1320]]);
+  });
+
+  it('respects minMinutes (exact length included, shorter excluded)', () => {
+    const TimetableInsights = createTimetableInsights();
+    const entries = [entry('Monday', 'A101', 540, 600), entry('Monday', 'B101', 660, 720)];
+    expect(ranges(TimetableInsights.findFreeSlots(entries, { day: 'Monday', minMinutes: 60 })))
+      .toContainEqual([600, 660]);
+    expect(ranges(TimetableInsights.findFreeSlots(entries, { day: 'Monday', minMinutes: 61 })))
+      .not.toContainEqual([600, 660]);
+  });
+
+  it('ignores other days and malformed entries', () => {
+    const TimetableInsights = createTimetableInsights();
+    const slots = TimetableInsights.findFreeSlots([
+      entry('Tuesday', 'OTHER101', 480, 1320), null, {},
+      entry('Funday', 'X101', 480, 1320), entry('Monday', 'BROKEN', 700, 600),
+      entry('Monday', 'A101', 540, 600)
+    ], { day: 'Monday' });
+    expect(ranges(slots)).toEqual([[480, 540], [600, 1320]]);
+  });
+
+  it('returns [] for invalid day or inverted/empty window, never throws', () => {
+    const TimetableInsights = createTimetableInsights();
+    expect(TimetableInsights.findFreeSlots([], { day: 'Funday' })).toEqual([]);
+    expect(TimetableInsights.findFreeSlots([], {})).toEqual([]);
+    expect(TimetableInsights.findFreeSlots([])).toEqual([]);
+    expect(TimetableInsights.findFreeSlots([], { day: 'Monday', windowStart: 1320, windowEnd: 480 })).toEqual([]);
+    expect(TimetableInsights.findFreeSlots([], { day: 'Monday', windowStart: 600, windowEnd: 600 })).toEqual([]);
+  });
+
+  it('does not mutate frozen input', () => {
+    const TimetableInsights = createTimetableInsights();
+    const frozen = Object.freeze([Object.freeze(entry('Monday', 'A101', 540, 600))]);
+    expect(() => TimetableInsights.findFreeSlots(frozen, { day: 'Monday' })).not.toThrow();
+  });
+});
+
+describe('formatFreeSlots / friendlyFreeSlots', () => {
+  it('formats total hours and ranges', () => {
+    const TimetableInsights = createTimetableInsights();
+    const slots = TimetableInsights.findFreeSlots([
+      entry('Monday', 'A101', 540, 600), entry('Monday', 'B101', 660, 1320)
+    ], { day: 'Monday' });
+    // 08:00-09:00 + 10:00-11:00 = 2h
+    expect(TimetableInsights.formatFreeSlots(slots)).toBe('Free after 2h: 08:00-09:00, 10:00-11:00');
+    expect(TimetableInsights.friendlyFreeSlots([
+      entry('Monday', 'A101', 540, 600), entry('Monday', 'B101', 660, 1320)
+    ], { day: 'Monday' })).toBe('Free after 2h: 08:00-09:00, 10:00-11:00');
+    expect(TimetableInsights.friendlyFreeSlots(slots)).toBe('Free after 2h: 08:00-09:00, 10:00-11:00');
+  });
+
+  it('formats sub-hour totals in minutes and empty input as empty string', () => {
+    const TimetableInsights = createTimetableInsights();
+    const slots = TimetableInsights.findFreeSlots([
+      entry('Monday', 'A101', 480, 1320)
+    ], { day: 'Monday', minMinutes: 0 });
+    expect(slots).toEqual([]);
+    expect(TimetableInsights.formatFreeSlots(slots)).toBe('');
+    expect(TimetableInsights.formatFreeSlots(null)).toBe('');
+    expect(TimetableInsights.friendlyFreeSlots([], { day: 'Funday' })).toBe('');
+    const small = TimetableInsights.findFreeSlots([
+      entry('Monday', 'A101', 510, 1320)
+    ], { day: 'Monday', minMinutes: 30 });
+    expect(TimetableInsights.formatFreeSlots(small)).toBe('Free after 30m: 08:00-08:30');
   });
 });

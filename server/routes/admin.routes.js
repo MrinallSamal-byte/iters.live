@@ -226,16 +226,48 @@ router.get('/stats', authMiddleware, roleMiddleware('admin'), analyticsCacheMidd
     // (custom department, or a record with no department field at all,
     // which `== null` does not match) fall back to counting from one listing.
     const departmentCounts = new Map();
+    // Portal health over students only, counted in memory from the single
+    // users pass this handler already needs (below) or one filtered students
+    // pass on the canonical-counts path — countRecords cannot express the
+    // cross-field predicate. Writers (soa-data buildFirestoreUpdate /
+    // persistPortalDataForUser, portal.controller savePortalData) always
+    // stamp portalConnected alongside portalData, and disconnect/demo stamp
+    // it false while retaining portalData, so an explicit false wins over
+    // stored data; a legacy record with portalData but no flag still counts
+    // as connected (mobile-parity's connected is Boolean(portalConnected),
+    // which agrees for every record those writers produce today).
+    const computePortalHealth = (users) => {
+      let students = 0;
+      let connected = 0;
+      let neverSynced = 0;
+      for (const user of users) {
+        if (user.role !== 'student') continue;
+        students += 1;
+        const portalData = user.portalData;
+        const hasPortalData = portalData != null
+          && !(typeof portalData === 'object' && Object.keys(portalData).length === 0);
+        const isConnected = user.portalConnected === true
+          || (hasPortalData && user.portalConnected !== false);
+        if (isConnected) connected += 1;
+        else if (!user.portal_last_synced) neverSynced += 1;
+      }
+      return { connected, notConnected: students - connected, neverSynced };
+    };
+
+    let portalHealth;
     const knownDepartmentTotal = knownDepartmentCounts.reduce((sum, count) => sum + count, 0);
     if (totalUserCount - knownDepartmentTotal - explicitNullDepartmentCount === 0) {
       KNOWN_DEPARTMENTS.forEach((department, index) => {
         if (knownDepartmentCounts[index] > 0) departmentCounts.set(department, knownDepartmentCounts[index]);
       });
+      const students = await listRecords('users', { filters: [{ field: 'role', value: 'student' }] });
+      portalHealth = computePortalHealth(students);
     } else {
       const users = await listRecords('users');
       for (const user of users) {
         if (user.department) departmentCounts.set(user.department, (departmentCounts.get(user.department) || 0) + 1);
       }
+      portalHealth = computePortalHealth(users);
     }
 
     // Real figure, or null when nothing has been recorded yet (never an invented number).
@@ -268,6 +300,7 @@ router.get('/stats', authMiddleware, roleMiddleware('admin'), analyticsCacheMidd
         totalEvents: data.total_events,
         totalAnnouncements: data.total_announcements,
         avgAttendance,
+        portalHealth,
         departments: Array.from(departmentCounts.entries())
           .map(([name, total]) => ({ name, total }))
           .sort((left, right) => left.name.localeCompare(right.name))

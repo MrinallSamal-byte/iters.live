@@ -243,6 +243,83 @@ describe('admin routes', () => {
       const res = await api.get('/api/admin/stats', { token: admin });
       expect(res.body.data.avgAttendance).toBeNull();
     });
+
+    // Base fixtures (STU1/STU2) are two never-synced students. The extra
+    // seeds add: PX1 connected (flag + data + synced), PX2 connected (flag
+    // only, never synced but connected), PX3 connected (legacy portalData
+    // only, no flag, synced), PX4 not connected (explicit false retains
+    // portalData after disconnect/demo, yet synced before), PX5 never
+    // synced, PX6 not connected but synced. The teacher/admin seeds carry
+    // the same markers and must be excluded from every portal count.
+    const seedPortalHealthStudents = () => {
+      const synced = '2026-03-20T09:30:00.000Z';
+      const portalData = { profile: { registrationNumber: 'PX1', studentName: 'Portal One' } };
+      const student = (id, fields) => firebase.__seed('users', id, {
+        id, name: `Portal ${id}`, registration_number: id, email: `${id.toLowerCase()}@iter.edu`,
+        role: 'student', department: 'CSE', is_active: true, created_at: '2025-02-01T00:00:00.000Z', ...fields
+      });
+      student('PX1', { portalConnected: true, portalData, portal_last_synced: synced });
+      student('PX2', { portalConnected: true });
+      student('PX3', { portalData, portal_last_synced: synced });
+      student('PX4', { portalConnected: false, portalData, portal_last_synced: synced });
+      student('PX5', {});
+      student('PX6', { portalConnected: false, portal_last_synced: synced });
+      firebase.__seed('users', 'PXT', {
+        id: 'PXT', name: 'Portal Teacher', registration_number: 'PXT', email: 'pxt@iter.edu',
+        role: 'teacher', department: 'CSE', is_active: true, created_at: '2025-02-01T00:00:00.000Z',
+        portalConnected: true, portalData, portal_last_synced: synced
+      });
+      firebase.__seed('users', 'PXA', {
+        id: 'PXA', name: 'Portal Admin', registration_number: 'PXA', email: 'pxa@iter.edu',
+        role: 'admin', department: null, is_active: true, created_at: '2025-02-01T00:00:00.000Z',
+        portalConnected: true, portalData, portal_last_synced: synced
+      });
+    };
+
+    test('portalHealth counts students only: connected / notConnected / neverSynced', async () => {
+      seedPortalHealthStudents();
+
+      const res = await api.get('/api/admin/stats', { token: admin });
+
+      expect(res.status).toBe(200);
+      // Existing shape untouched (additive field only).
+      expect(res.body.data).toMatchObject({
+        totalStudents: 8, totalTeachers: 3, totalAdmins: 2, totalUsers: 13, avgAttendance: null
+      });
+      expect(res.body.data.departments).toEqual([{ name: 'CSE', total: 11 }]);
+      expect(res.body.data.portalHealth).toEqual({ connected: 3, notConnected: 5, neverSynced: 3 });
+      expect(Object.values(res.body.data.portalHealth).every((value) => typeof value === 'number')).toBe(true);
+      expect(res.body.data.portalHealth.connected + res.body.data.portalHealth.notConnected)
+        .toBe(res.body.data.totalStudents);
+      // The ADM1 fixture carries no department, so the handler takes its
+      // list-all-users fallback; portalHealth must reuse that one pass
+      // (13 user docs) rather than scanning students a second time.
+      // Plus the one session-guard lookup of the admin.
+      expect(firebase.__stats.documentsRead).toBe(14);
+    });
+
+    test('portalHealth on the canonical-counts path reads students only, once', async () => {
+      seedPortalHealthStudents();
+      // Give the admin fixture an explicit null department so the known
+      // department counts + explicit nulls account for every user and no
+      // list-all-users fallback runs.
+      firebase.__seed('users', 'ADM1', { ...USERS.admin, department: null, created_at: '2025-01-05T00:00:00.000Z', password: 'hash' });
+
+      const res = await api.get('/api/admin/stats', { token: admin });
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.portalHealth).toEqual({ connected: 3, notConnected: 5, neverSynced: 3 });
+      expect(res.body.data.departments).toEqual([{ name: 'CSE', total: 11 }]);
+      // 8 student docs from the one filtered pass + 1 session-guard lookup;
+      // the department counts stay server-side aggregates (0 docs read).
+      expect(firebase.__stats.documentsRead).toBe(9);
+    });
+
+    test('portalHealth is all-zero counts, not missing, when no student is connected', async () => {
+      const res = await api.get('/api/admin/stats', { token: admin });
+
+      expect(res.body.data.portalHealth).toEqual({ connected: 0, notConnected: 2, neverSynced: 2 });
+    });
   });
 
   describe('GET /approvals', () => {

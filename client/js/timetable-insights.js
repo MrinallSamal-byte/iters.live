@@ -581,10 +581,123 @@
         return lines;
     }
 
+    /**
+     * findFreeSlots(entries, options)
+     * Free gaps on one day within [windowStart, windowEnd) not covered by
+     * any (valid) entry that day. Options: { day, minMinutes = 60,
+     * windowStart = 480 (08:00), windowEnd = 1320 (22:00) }; times may be
+     * minutes-since-midnight or time strings, day may be a name/abbrev/
+     * index/Date. Busy intervals are clamped to the window and merged
+     * (overlapping/touching entries count once); malformed entries are
+     * skipped via the same normalization as the other helpers. A day with
+     * no valid entries yields the whole window as one slot when it is at
+     * least minMinutes long. Invalid day or an empty/inverted window
+     * yields []. Each slot: { day, dayIndex, start, end, startTime,
+     * endTime, minutes, durationMinutes, timeLabel }.
+     */
+    function findFreeSlots(entries, options) {
+        try {
+            const opts = (options && typeof options === 'object' && !Array.isArray(options) && !(options instanceof Date))
+                ? options
+                : (options === undefined || options === null ? {} : { day: options });
+            const dayIndex = firstParsedValue(opts, ['day', 'dayName', 'weekday', 'dayIndex'], parseDayIndex);
+            if (dayIndex === null) return [];
+
+            const rawMin = opts.minMinutes;
+            const minMinutes = (typeof rawMin === 'number' || typeof rawMin === 'string')
+                && Number.isFinite(Number(rawMin)) && Number(rawMin) >= 0
+                ? Math.floor(Number(rawMin)) : 60;
+            const parsedStart = firstParsedValue(opts, ['windowStart', 'from'], parseMinutesValue);
+            const parsedEnd = firstParsedValue(opts, ['windowEnd', 'to'], parseMinutesValue);
+            const windowStart = Math.max(0, Math.min(1440, parsedStart === null ? 480 : parsedStart));
+            const windowEnd = Math.max(0, Math.min(1440, parsedEnd === null ? 1320 : parsedEnd));
+            if (windowEnd <= windowStart) return [];
+
+            const { valid } = collectEntries(entries);
+            const merged = [];
+            for (const entry of valid) {
+                if (entry.dayIndex !== dayIndex) continue;
+                const start = Math.max(entry.start, windowStart);
+                const end = Math.min(entry.end, windowEnd);
+                if (end <= start) continue;
+                const last = merged[merged.length - 1];
+                if (!last || start > last.end) merged.push({ start, end });
+                else if (end > last.end) last.end = end;
+            }
+
+            const slots = [];
+            const pushSlot = (start, end) => {
+                const minutes = end - start;
+                if (minutes < minMinutes || minutes <= 0) return;
+                slots.push({
+                    day: DAY_NAMES[dayIndex],
+                    dayIndex,
+                    start,
+                    end,
+                    startTime: start,
+                    endTime: end,
+                    minutes,
+                    durationMinutes: minutes,
+                    timeLabel: `${formatClock(start)} - ${formatClock(end)}`
+                });
+            };
+            let cursor = windowStart;
+            for (const block of merged) {
+                if (block.start > cursor) pushSlot(cursor, block.start);
+                if (block.end > cursor) cursor = block.end;
+            }
+            pushSlot(cursor, windowEnd);
+            return slots;
+        } catch (error) {
+            return [];
+        }
+    }
+
+    function formatFreeSlots(slots) {
+        try {
+            if (!Array.isArray(slots) || !slots.length) return '';
+            const ranges = [];
+            let total = 0;
+            for (const slot of slots) {
+                if (!slot || typeof slot !== 'object') continue;
+                const start = firstParsedValue(slot, ['start', 'startTime'], parseMinutesValue);
+                const end = firstParsedValue(slot, ['end', 'endTime'], parseMinutesValue);
+                if (start === null || end === null || end <= start) continue;
+                total += end - start;
+                ranges.push(`${formatClock(start)}-${formatClock(end)}`);
+            }
+            if (!ranges.length) return '';
+            const totalLabel = total >= 60
+                ? `${parseFloat((total / 60).toFixed(1))}h`
+                : `${total}m`;
+            return `Free after ${totalLabel}: ${ranges.join(', ')}`;
+        } catch (error) {
+            return '';
+        }
+    }
+
+    // Friendly line for free slots. Accepts either raw entries + options
+    // (as findFreeSlots) or a precomputed slots array (items carrying
+    // `minutes` and no `subject` are treated as slots).
+    function friendlyFreeSlots(entries, options) {
+        try {
+            if (Array.isArray(entries) && entries.length
+                && entries.every((e) => e && typeof e === 'object' && 'minutes' in e && !('subject' in e))) {
+                return formatFreeSlots(entries);
+            }
+            return formatFreeSlots(findFreeSlots(entries, options));
+        } catch (error) {
+            return '';
+        }
+    }
+
     window.TimetableInsights = {
         summarizeWeek,
         findClashes,
         nextClass,
-        friendlySummary
+        friendlySummary,
+        findFreeSlots,
+        formatFreeSlots,
+        friendlyFreeSlots
     };
 })();

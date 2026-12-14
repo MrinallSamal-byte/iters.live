@@ -387,6 +387,16 @@
             if (clashes && clashes.length) {
                 parts.push(`${clashes.length} overlapping ${clashes.length === 1 ? 'class' : 'classes'}`);
             }
+            // Free study slots today only (default 08:00-22:00 window, >=60m).
+            if (typeof insights.findFreeSlots === 'function') {
+                const freeSlots = insights.findFreeSlots(entries, { day: istDayName() });
+                if (freeSlots && freeSlots.length) {
+                    const freeLine = typeof insights.formatFreeSlots === 'function'
+                        ? insights.formatFreeSlots(freeSlots)
+                        : '';
+                    if (freeLine) parts.push(freeLine);
+                }
+            }
             if (!parts.length) return;
             line.textContent = parts.join(' \u00b7 ');
             line.hidden = false;

@@ -7,6 +7,7 @@ const {
   createRecord,
   listRecords
 } = require('../services/firebase-data.service');
+const { currentThreshold } = require('../services/attendance-alerts.service');
 
 // ponytail: /questions CRUD + /quizzes endpoints deleted — duplicated question-bank.routes.js
 // (same `question_bank` collection, divergent schema) with zero client callers;
@@ -205,6 +206,87 @@ router.get('/stats', auth, teacherOnly, analyticsCacheMiddleware(60), async (req
         gradeDistribution
       }
     });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// Students need attention (attendance-only v1: marks are deliberately not
+// included — a low-marks signal can be layered on later without changing
+// this shape). Deterministic, no AI: per-student (present+late)/total over
+// the teacher's department, flagged strictly below the shared attendance
+// threshold (admin Settings > ATTENDANCE_ALERT_THRESHOLD env > default 75,
+// via currentThreshold), worst-first, capped at 50. Students with no
+// attendance rows are not flagged (no % can be computed for them).
+// Rows written by the attendance routes carry a denormalised `department`
+// (upsertAttendance), so — like /stats above — one department-filtered
+// attendance read suffices; results are still intersected with the
+// department's student records so a stale/wrong department on a row can
+// never leak another department's student. A teacher with no department
+// sees no student data, with a reason (mirrors /stats).
+// Key is analytics:{role}:{userId}:{url} (per teacher, after auth), and
+// attendance writes invalidate the whole analytics: pattern.
+router.get('/at-risk', auth, teacherOnly, analyticsCacheMiddleware(300), async (req, res, next) => {
+  try {
+    const threshold = await currentThreshold();
+
+    const hasDepartmentScope = req.user.role !== 'teacher' || Boolean(req.user.department);
+    if (!hasDepartmentScope) {
+      return res.json({
+        success: true,
+        data: [],
+        threshold,
+        reason: 'Teacher has no department on record'
+      });
+    }
+    const scope = req.user.role === 'teacher' && req.user.department
+      ? [{ field: 'department', value: req.user.department }]
+      : [];
+
+    const [students, attendance] = await Promise.all([
+      listRecords('users', { filters: [{ field: 'role', value: 'student' }, ...scope] }),
+      listRecords('attendance', { filters: scope })
+    ]);
+
+    const studentById = new Map(students.map((student) => [String(student.id), student]));
+
+    const attendanceByStudent = new Map();
+    for (const record of attendance) {
+      const studentId = String(record.student_id || '');
+      if (!studentById.has(studentId)) continue;
+      const item = attendanceByStudent.get(studentId) || { present: 0, total: 0 };
+      item.total += 1;
+      if (record.status === 'present' || record.status === 'late') item.present += 1;
+      attendanceByStudent.set(studentId, item);
+    }
+
+    const flagged = [];
+    for (const [studentId, item] of attendanceByStudent) {
+      if (!item.total) continue;
+      const percent = (item.present * 100) / item.total;
+      // Flag on the raw percentage, not the rounded display value, so a
+      // 74.96% student is still below a 75% requirement.
+      if (percent >= threshold) continue;
+      const student = studentById.get(studentId);
+      flagged.push({
+        id: studentId,
+        name: student.name || student.registration_number || studentId,
+        reg: student.registration_number || studentId,
+        attendancePercent: round1(percent),
+        present: item.present,
+        total: item.total,
+        rawPercent: percent
+      });
+    }
+
+    flagged.sort((left, right) =>
+      (left.rawPercent - right.rawPercent)
+      || (right.total - left.total)
+      || String(left.name).localeCompare(String(right.name))
+      || String(left.id).localeCompare(String(right.id)));
+
+    const data = flagged.slice(0, 50).map(({ rawPercent, ...row }) => row);
+    res.json({ success: true, data, threshold });
   } catch (error) {
     next(error);
   }

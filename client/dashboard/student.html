@@ -180,6 +180,32 @@
                 <div class="loading-text">Loading schedule…</div>
             </div>
             <p class="dashboard-insights-line" id="dashboardInsightsLine" hidden></p>
+            <!-- Exam countdown: chip hidden when no upcoming exam is saved;
+                 the collapsed editor stays reachable so a first exam can be
+                 added. Saved locally only (iter_exam_dates), no fetch. -->
+            <div class="exam-planner" id="examPlanner" hidden>
+                <p class="exam-countdown-line" id="examCountdownLine" hidden>
+                    <span class="exam-countdown-chip" id="examCountdownChip"></span>
+                </p>
+                <details class="exam-editor" id="examEditorDetails">
+                    <summary class="exam-editor-summary" aria-label="Edit saved exam dates">Edit exams</summary>
+                    <div class="exam-editor-body">
+                        <ul class="exam-editor-list" id="examEditorList"></ul>
+                        <form class="exam-editor-form" id="examEditorForm" aria-label="Add an exam date">
+                            <label class="exam-editor-field">
+                                <span>Subject</span>
+                                <input type="text" id="examSubjectInput" name="subject" autocomplete="off" maxlength="80" placeholder="e.g. LDCE" aria-label="Exam subject">
+                            </label>
+                            <label class="exam-editor-field">
+                                <span>Date</span>
+                                <input type="date" id="examDateInput" name="date" aria-label="Exam date">
+                            </label>
+                            <button type="submit" class="exam-editor-add" id="examAddBtn">Add exam</button>
+                        </form>
+                        <p class="exam-editor-status" id="examEditorStatus" role="status" aria-live="polite"></p>
+                    </div>
+                </details>
+            </div>
         </section>
 
         <!-- Grid Layout: Announcements & Upcoming Deadlines -->
@@ -333,6 +359,7 @@
     <script defer src="/js/universal-profile.js"></script>
     <script defer src="/js/offline-cache.js"></script>
     <script defer src="/js/timetable-insights.js"></script>
+    <script defer src="/js/exam-planner.js"></script>
     <script defer src="/js/pages/student-dashboard.js"></script>
     <script defer src="/js/components/mobile-navigation.js"></script>
     <!-- ponytail: /js/student.js removed - re-rendered attendanceChart on the same canvas as student-dashboard.js and targeted 9 ids absent from this page -->
@@ -384,6 +411,113 @@
             margin: var(--space-md) 0 0;
             font-size: 0.85rem;
             color: var(--text-secondary);
+            overflow-wrap: anywhere;
+        }
+
+        .exam-planner {
+            margin-top: var(--space-md);
+        }
+
+        .exam-countdown-line {
+            margin: 0 0 var(--space-sm);
+        }
+
+        .exam-countdown-chip {
+            display: inline-flex;
+            align-items: center;
+            min-height: 44px;
+            padding: 0.5rem 0.8rem;
+            border: 1px solid var(--r-line);
+            border-radius: var(--r-radius);
+            background: var(--r-panel-inset);
+            color: var(--text-primary);
+            font-size: 0.9rem;
+            font-weight: 600;
+            overflow-wrap: anywhere;
+        }
+
+        .exam-editor-summary {
+            display: flex;
+            align-items: center;
+            min-height: 44px;
+            cursor: pointer;
+            color: var(--color-accent-text);
+            font-size: 0.85rem;
+            font-weight: 600;
+        }
+
+        .exam-editor-list {
+            list-style: none;
+            margin: 0 0 var(--space-sm);
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            gap: var(--space-2xs);
+        }
+
+        .exam-editor-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: var(--space-sm);
+            flex-wrap: wrap;
+            color: var(--text-primary);
+            font-size: 0.9rem;
+        }
+
+        .exam-editor-row-label {
+            min-width: 0;
+            overflow-wrap: anywhere;
+        }
+
+        .exam-editor-remove,
+        .exam-editor-add {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 44px;
+            min-width: 44px;
+            padding: 0.5rem 0.8rem;
+            border: 1px solid var(--r-line);
+            border-radius: var(--r-radius);
+            background: var(--r-panel-inset);
+            color: var(--color-accent-text);
+            font: inherit;
+            font-size: 0.85rem;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .exam-editor-form {
+            display: flex;
+            gap: var(--space-sm);
+            flex-wrap: wrap;
+            align-items: end;
+        }
+
+        .exam-editor-field {
+            display: flex;
+            flex-direction: column;
+            gap: var(--space-2xs);
+            color: var(--text-secondary);
+            font-size: 0.8rem;
+        }
+
+        .exam-editor-field input {
+            min-height: 44px;
+            padding: 0.5rem 0.7rem;
+            border: 1px solid var(--r-line);
+            border-radius: var(--r-radius);
+            background: var(--r-panel-inset);
+            color: var(--text-primary);
+            font: inherit;
+        }
+
+        .exam-editor-status {
+            margin: var(--space-sm) 0 0;
+            min-height: 1.2em;
+            color: var(--text-secondary);
+            font-size: 0.85rem;
             overflow-wrap: anywhere;
         }
 
