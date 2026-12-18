@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="refresh" content="0; url=/connect-portal.html">
-    <meta name="theme-color" content="#0f0b0b">
+    <meta name="theme-color" content="#f8f7f4">
     <meta name="description" content="The SOA portal import has moved to Connect SOA Portal.">
     <title>SOA Portal Import Moved · ITERasn hub</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -26,7 +26,7 @@
                 var theme = raw;
                 if (raw !== null) {
                     try { theme = JSON.parse(raw); } catch (error) { theme = raw.replace(/"/g, ''); }
-                } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
+                } else {
                     theme = 'light';
                 }
                 if (theme !== 'light' && theme !== 'dark') return;

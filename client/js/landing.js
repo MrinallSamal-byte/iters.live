@@ -7,21 +7,45 @@
             return;
         }
 
+        const reveal = (el) => {
+            el.classList.add('is-visible');
+        };
+
+        if (!('IntersectionObserver' in window)) {
+            elements.forEach(reveal);
+            return;
+        }
+
+        // Immediately reveal anything already in or above the viewport so
+        // deep-links and fast scrolling never leave blank invisible bands.
+        const revealVisibleOrPassed = () => {
+            const vh = window.innerHeight || document.documentElement.clientHeight || 800;
+            elements.forEach((el) => {
+                if (el.classList.contains('is-visible')) return;
+                const rect = el.getBoundingClientRect();
+                if (rect.top < vh * 1.08) {
+                    reveal(el);
+                }
+            });
+        };
+
         const observer = new IntersectionObserver((entries) => {
             entries.forEach((entry) => {
-                if (!entry.isIntersecting) {
+                if (!entry.isIntersecting && entry.boundingClientRect.top > 0) {
                     return;
                 }
-
-                entry.target.classList.add('is-visible');
+                reveal(entry.target);
                 observer.unobserve(entry.target);
             });
         }, {
-            threshold: 0.12,
-            rootMargin: '0px 0px -40px 0px'
+            threshold: 0.01,
+            rootMargin: '0px 0px 80px 0px'
         });
 
         elements.forEach((element) => observer.observe(element));
+        revealVisibleOrPassed();
+        window.addEventListener('scroll', revealVisibleOrPassed, { passive: true });
+        window.addEventListener('hashchange', () => window.setTimeout(revealVisibleOrPassed, 60));
     }
 
     function initCounters() {
@@ -261,8 +285,158 @@
         updateExpandedState();
     }
 
+    function initScrollProgress() {
+        const navbar = document.querySelector('.navbar');
+        if (!navbar || navbar.querySelector('.nav-scroll-progress')) return;
+        const bar = document.createElement('div');
+        bar.className = 'nav-scroll-progress';
+        bar.setAttribute('aria-hidden', 'true');
+        navbar.appendChild(bar);
+        let ticking = false;
+        const update = () => {
+            const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+            const pct = Math.min(1, Math.max(0, (window.scrollY || 0) / max));
+            bar.style.transform = `scaleX(${pct})`;
+            ticking = false;
+        };
+        window.addEventListener('scroll', () => {
+            if (!ticking) {
+                ticking = true;
+                window.requestAnimationFrame(update);
+            }
+        }, { passive: true });
+        window.addEventListener('resize', update, { passive: true });
+        update();
+    }
+
+    function initHeroConsole() {
+        const shell = document.getElementById('heroConsole');
+        if (!shell) return;
+
+        const tabs = Array.from(shell.querySelectorAll('[data-console-tab]'));
+        const panels = Array.from(shell.querySelectorAll('[data-console-panel]'));
+        const progress = document.getElementById('consoleProgress');
+        const clockEl = document.getElementById('consoleClock');
+        const dlCountEl = document.getElementById('consoleDlCount');
+        if (!tabs.length || !panels.length) return;
+
+        const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        let currentIndex = 0;
+        let timerId = null;
+        let paused = false;
+        const CYCLE_MS = 4800;
+
+        const updateClock = () => {
+            if (!clockEl) return;
+            const now = new Date();
+            clockEl.textContent = now.toLocaleTimeString('en-GB', { hour12: false });
+        };
+        updateClock();
+        window.setInterval(updateClock, 1000);
+
+        const restartProgress = () => {
+            if (!progress || reduceMotion) return;
+            progress.classList.remove('is-running');
+            void progress.offsetWidth;
+            progress.classList.add('is-running');
+        };
+
+        const scheduleNext = () => {
+            window.clearTimeout(timerId);
+            if (paused || reduceMotion) return;
+            timerId = window.setTimeout(() => {
+                if (paused) return;
+                selectTab((currentIndex + 1) % tabs.length, false);
+            }, CYCLE_MS);
+        };
+
+        const selectTab = (index, userTriggered) => {
+            currentIndex = (index + tabs.length) % tabs.length;
+            const targetKey = tabs[currentIndex].dataset.consoleTab;
+            tabs.forEach((t, i) => {
+                const active = i === currentIndex;
+                t.classList.toggle('is-active', active);
+                t.setAttribute('aria-selected', String(active));
+                t.setAttribute('tabindex', active ? '0' : '-1');
+            });
+            panels.forEach((p) => {
+                const active = p.dataset.consolePanel === targetKey;
+                p.hidden = !active;
+                p.classList.remove('is-active');
+                if (active) {
+                    void p.offsetWidth;
+                    p.classList.add('is-active');
+                }
+            });
+            if (userTriggered) {
+                paused = true;
+                shell.classList.add('is-paused');
+                window.clearTimeout(timerId);
+                if (progress) progress.classList.remove('is-running');
+            } else {
+                restartProgress();
+                scheduleNext();
+            }
+        };
+
+        tabs.forEach((tab, idx) => {
+            tab.addEventListener('click', () => selectTab(idx, true));
+            tab.addEventListener('keydown', (e) => {
+                if (e.key === 'ArrowRight') {
+                    e.preventDefault();
+                    selectTab(idx + 1, true);
+                    tabs[currentIndex].focus();
+                } else if (e.key === 'ArrowLeft') {
+                    e.preventDefault();
+                    selectTab(idx - 1, true);
+                    tabs[currentIndex].focus();
+                }
+            });
+        });
+
+        shell.addEventListener('mouseenter', () => {
+            window.clearTimeout(timerId);
+        });
+        shell.addEventListener('mouseleave', () => {
+            if (!paused) scheduleNext();
+        });
+
+        // Interactive bookmarks in Notes preview
+        shell.querySelectorAll('.c-save-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const saved = !btn.classList.contains('is-saved');
+                btn.classList.toggle('is-saved', saved);
+                btn.setAttribute('aria-pressed', String(saved));
+                btn.textContent = saved ? '★' : '☆';
+            });
+        });
+
+        // Interactive check-off toggles in Deadlines preview
+        const updateDlCount = () => {
+            if (!dlCountEl) return;
+            const pending = shell.querySelectorAll('.c-dl-row:not(.is-done)').length;
+            dlCountEl.textContent = pending === 0 ? 'All done' : `${pending} pending`;
+        };
+        shell.querySelectorAll('.c-dl-row').forEach((row) => {
+            row.addEventListener('click', () => {
+                const done = !row.classList.contains('is-done');
+                row.classList.toggle('is-done', done);
+                row.setAttribute('aria-pressed', String(done));
+                updateDlCount();
+            });
+        });
+        updateDlCount();
+
+        if (!reduceMotion) {
+            restartProgress();
+            scheduleNext();
+        }
+    }
+
     document.addEventListener('DOMContentLoaded', () => {
         initRevealOnScroll();
+        initScrollProgress();
+        initHeroConsole();
         initCounters();
         initStatusRotation();
         initCurrentYear();

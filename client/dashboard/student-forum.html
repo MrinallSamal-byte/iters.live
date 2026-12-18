@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Student Forum · ITERasn hub</title>
     <meta name="description" content="Student Forum on ITERasn hub, the portal for ITER, SOA University students, teachers and admins.">
-    <meta name="theme-color" content="#0f0b0b">
+    <meta name="theme-color" content="#f8f7f4">
     <link rel="icon" href="/assets/icon.png">
     <link rel="apple-touch-icon" href="/assets/icon.png">
     <!-- SECURITY: Immediate authentication check before any content loads -->
@@ -64,7 +64,7 @@
                 var theme = raw;
                 if (raw !== null) {
                     try { theme = JSON.parse(raw); } catch (error) { theme = raw.replace(/"/g, ''); }
-                } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
+                } else {
                     theme = 'light';
                 }
                 if (theme !== 'light' && theme !== 'dark') return;
@@ -176,8 +176,8 @@
                 <span class="tag-label">Popular Tags:</span>
                 <button class="filter-tag" data-tag="python" aria-pressed="false">Python</button>
                 <button class="filter-tag" data-tag="java" aria-pressed="false">Java</button>
-                <button class="filter-tag" data-tag="dsa" aria-pressed="false">Dsa</button>
-                <button class="filter-tag" data-tag="dbms" aria-pressed="false">Dbms</button>
+                <button class="filter-tag" data-tag="dsa" aria-pressed="false">DSA</button>
+                <button class="filter-tag" data-tag="dbms" aria-pressed="false">DBMS</button>
                 <button class="filter-tag" data-tag="placement" aria-pressed="false">Placement</button>
                 <button class="filter-tag" data-tag="exam" aria-pressed="false">Exams</button>
             </div>
@@ -350,24 +350,26 @@
             flex-direction: column;
             align-items: center;
             gap: var(--space-xs);
-            padding: 1.25rem var(--space-md);
-            background: var(--r-panel-raised);
-            border: 1px solid var(--r-line);
-            border-radius: 2px;
-            color: var(--r-text-2);
+            padding: 1rem var(--space-md);
+            background: var(--color-paper);
+            border: 1px solid var(--color-rule);
+            border-radius: var(--radius-card);
+            color: var(--color-ink-2);
             cursor: pointer;
-            transition: border-color 160ms ease, color 160ms ease, background 160ms ease;
+            transition: border-color 160ms var(--ease-out), color 160ms var(--ease-out), background-color 160ms var(--ease-out), transform 160ms var(--ease-out);
         }
 
         .category-btn:hover {
-            border-color: var(--r-accent);
-            color: var(--r-text);
+            border-color: var(--color-accent);
+            color: var(--color-ink);
+            background: var(--color-paper-3);
+            transform: translateY(-1px);
         }
 
         .category-btn.active {
-            background: var(--r-accent);
+            background: var(--color-accent);
             color: var(--color-accent-ink);
-            border-color: var(--r-accent);
+            border-color: var(--color-accent);
         }
 
         .category-name {
@@ -378,12 +380,13 @@
         }
 
         .category-count {
-            font-family: var(--font-body);
-            font-size: 0.64rem;
-            padding: 0.2rem var(--space-xs);
-            background: transparent;
-            border: 1px dotted currentColor;
-            border-radius: 0;
+            font-family: var(--font-outlier);
+            font-variant-numeric: tabular-nums;
+            font-size: 0.72rem;
+            padding: 2px 10px;
+            background: color-mix(in oklab, currentColor 10%, transparent);
+            border: 0;
+            border-radius: var(--radius-pill);
         }
 
         /* Forum Controls */
@@ -444,18 +447,19 @@
         }
 
         .tag-label {
-            font-family: var(--font-body);
-            font-size: 0.62rem;
-            text-transform: none;
-            letter-spacing: normal;
-            color: var(--r-text-3);
+            font-family: var(--font-outlier);
+            font-size: 0.72rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--color-muted);
             font-weight: 500;
         }
 
         .filter-tag {
-            padding: 0.35rem var(--space-sm);
-            background: transparent;
-            border: 1px solid var(--r-line-strong);
+            padding: 5px 12px;
+            background: var(--color-paper);
+            border: 1px solid var(--color-rule);
+            border-radius: var(--radius-pill);
             border-radius: 0;
             font-family: var(--font-body);
             font-size: 0.62rem;

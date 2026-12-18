@@ -7,7 +7,7 @@
     <meta name="description" content="Creator profile for Mrinall Samal, the student builder behind ITERasn hub.">
     <meta name="keywords" content="Mrinall Samal, ITERasn hub, ITER, SOA University, full-stack developer, product designer, portfolio">
     <meta name="author" content="Mrinall Samal">
-    <meta name="theme-color" content="#0f0b0b">
+    <meta name="theme-color" content="#f8f7f4">
     <meta property="og:type" content="profile">
     <meta property="og:site_name" content="ITERasn hub">
     <meta property="og:title" content="Creator · Mrinall Samal">
@@ -38,7 +38,7 @@
                 var theme = raw;
                 if (raw !== null) {
                     try { theme = JSON.parse(raw); } catch (error) { theme = raw.replace(/"/g, ''); }
-                } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
+                } else {
                     theme = 'light';
                 }
                 if (theme !== 'light' && theme !== 'dark') return;
@@ -85,30 +85,31 @@
                 <span></span>
             </button>
         </div>
+        <div class="nav-scroll-progress" id="navScrollProgress" aria-hidden="true"></div>
     </nav>
 
     <main class="creator-content-wrapper" id="creator-main" tabindex="-1">
         <section class="hero-section creator-hero">
             <div class="container creator-hero-grid">
                 <div class="creator-copy creator-story">
-                    <p class="creator-eyebrow">Creator · Independent builder</p>
+                    <p class="creator-eyebrow"><span class="hero-eyebrow-dot" aria-hidden="true"></span>Creator · Independent builder</p>
                     <h1 class="creator-title">About the creator</h1>
                     <p class="creator-lead">Mrinall Samal builds campus software with product taste and engineering discipline.</p>
                     <div class="hero-buttons">
                         <a href="https://github.com/MrinallSamal-byte" target="_blank" rel="noopener noreferrer"
-                            class="btn btn-large btn-primary btn-glow ripple-effect hover-lift">
-                            View GitHub
+                            class="btn btn-primary btn-arrow">
+                            View GitHub <span aria-hidden="true">↗</span>
                         </a>
                         <a href="https://www.linkedin.com/in/mrinall-samal-34004233b/" target="_blank"
-                            rel="noopener noreferrer" class="btn btn-large btn-outline ripple-effect hover-lift">
-                            LinkedIn
+                            rel="noopener noreferrer" class="btn btn-outline btn-arrow">
+                            LinkedIn <span aria-hidden="true">↗</span>
                         </a>
                         <a href="https://mrinall.dev" target="_blank" rel="noopener noreferrer"
-                            class="btn btn-large btn-outline ripple-effect hover-lift">
-                            mrinall.dev
+                            class="btn btn-outline btn-arrow">
+                            mrinall.dev <span aria-hidden="true">↗</span>
                         </a>
                         <a href="mailto:samalmrinall9@gmail.com"
-                            class="btn btn-large btn-secondary ripple-effect hover-lift">
+                            class="btn btn-secondary">
                             Contact
                         </a>
                     </div>
@@ -117,44 +118,51 @@
                     </p>
                     <p class="hero-description">
                         ITERasn hub is the clearest expression of that work so far: a student platform shaped end to end, from public-facing identity and responsive UI to APIs, data flow, analytics, and AI-assisted tools. The goal is not to make something flashy. It is to make something clear, fast, and credible.
-                    </p></div>
+                    </p>
+                </div>
 
                 <aside class="creator-showcase" aria-label="Creator profile summary">
-                    <p class="creator-meta">Independent builder at ITER, SOA University.</p>
-                    <div class="creator-showcase-top">
-                        <p class="creator-panel-label">Profile</p>
-                        <span class="creator-status">Available for collaboration</span>
-                    </div>
+                    <div class="creator-showcase-frame">
+                        <div class="creator-showcase-top">
+                            <p class="creator-panel-label">Profile</p>
+                            <span class="creator-status"><span class="creator-status-dot" aria-hidden="true"></span>Available for collaboration</span>
+                        </div>
 
-                    <div class="creator-portrait">
-                        <div class="creator-portrait-ring"></div>
-                        <div class="creator-monogram">MS</div>
-                    </div>
+                        <div class="creator-identity">
+                            <div class="creator-portrait" aria-hidden="true">
+                                <div class="creator-monogram">MS</div>
+                            </div>
+                            <div class="creator-identity-copy">
+                                <p class="creator-name">Mrinall Samal</p>
+                                <p class="creator-meta">Independent builder at ITER, SOA University.</p>
+                            </div>
+                        </div>
 
-                    <p class="creator-portrait-caption">
-                        Building from Bhubaneswar with a focus on premium interfaces, reliable systems, and product-level polish.
-                    </p>
+                        <p class="creator-portrait-caption">
+                            Building from Bhubaneswar with a focus on sharp interfaces, reliable systems, and product-level polish.
+                        </p>
 
-                    <div class="creator-profile-grid">
-                        <div class="creator-profile-item">
-                            <span>Base</span>
-                            <strong>Bhubaneswar, Odisha</strong>
-                        </div>
-                        <div class="creator-profile-item">
-                            <span>Discipline</span>
-                            <strong>Full-stack product engineering</strong>
-                        </div>
-                        <div class="creator-profile-item">
-                            <span>Focus</span>
-                            <strong>Campus platforms, PWAs, and UI systems</strong>
-                        </div>
-                        <div class="creator-profile-item">
-                            <span>Website</span>
-                            <strong>mrinall.dev</strong>
-                        </div>
-                        <div class="creator-profile-item">
-                            <span>Mode</span>
-                            <strong>Design-aware and execution-heavy</strong>
+                        <div class="creator-profile-grid">
+                            <div class="creator-profile-item">
+                                <span>Base</span>
+                                <strong>Bhubaneswar, Odisha</strong>
+                            </div>
+                            <div class="creator-profile-item">
+                                <span>Discipline</span>
+                                <strong>Full-stack product engineering</strong>
+                            </div>
+                            <div class="creator-profile-item">
+                                <span>Focus</span>
+                                <strong>Campus platforms, PWAs, UI systems</strong>
+                            </div>
+                            <div class="creator-profile-item">
+                                <span>Website</span>
+                                <strong><a href="https://mrinall.dev" target="_blank" rel="noopener noreferrer" class="creator-inline-link">mrinall.dev ↗</a></strong>
+                            </div>
+                            <div class="creator-profile-item">
+                                <span>Mode</span>
+                                <strong>Design-aware &amp; execution-heavy</strong>
+                            </div>
                         </div>
                     </div>
                 </aside>
@@ -164,68 +172,57 @@
         <section class="creator-overview-section" aria-labelledby="quick-map-title">
             <div class="container">
                 <div class="creator-overview-shell">
-                    <div class="creator-overview-copy">
-                        <h2 class="creator-overview-title" id="quick-map-title">Quick map</h2>
-                        <p class="section-lead">A cleaner way to scan the work, focus, and collaboration fit.</p>
-                        <p class="creator-overview-text">
-                            Start with the key signals below, then jump straight to the part of the page that matters to you.
-                        </p>
-                    </div>
+                    <div class="creator-overview-head">
+                        <div class="creator-overview-copy">
+                            <h2 class="creator-overview-title" id="quick-map-title">Quick map</h2>
+                            <p class="section-lead">A cleaner way to scan the work, focus, and collaboration fit.</p>
+                        </div>
 
-                    <div class="creator-note-strip">
-                        <span class="creator-note-label">Current direction</span>
-                        <p>Refining student software into a product experience that feels deliberate instead of improvised.</p>
-                    </div>
-
-                    <div class="creator-proof-points" aria-label="Core strengths">
-                        <article class="creator-proof-card">
-                            <span class="creator-proof-label">Product lens</span>
-                            <p>Translating student workflows into interfaces that feel clear, premium, and usable.</p>
-                        </article>
-                        <article class="creator-proof-card">
-                            <span class="creator-proof-label">Execution</span>
-                            <p>Comfortable moving from page structure and motion systems into APIs, auth, and data flow.</p>
-                        </article>
-                        <article class="creator-proof-card">
-                            <span class="creator-proof-label">Priority</span>
-                            <p>Making every screen feel intentional, from wide desktops to narrow mobile devices.</p>
-                        </article>
+                        <div class="creator-note-strip">
+                            <span class="creator-note-label">Current direction</span>
+                            <p>Refining student software into a product experience that feels deliberate instead of improvised.</p>
+                        </div>
                     </div>
 
                     <div class="creator-glance-grid" aria-label="Creator summary">
                         <article class="creator-glance-card">
-                            <span>Strength</span>
+                            <span class="creator-card-index">01 · Strength</span>
                             <strong>UI systems, backend delivery, and responsive polish</strong>
+                            <p>Translating student workflows into clear, dependable interfaces backed by structured APIs and data flow.</p>
                         </article>
                         <article class="creator-glance-card">
-                            <span>Best fit</span>
-                            <strong>Internships, product teams, and frontend-heavy software builds</strong>
+                            <span class="creator-card-index">02 · Best fit</span>
+                            <strong>Internships, product teams, and frontend-heavy builds</strong>
+                            <p>Comfortable moving from layout structure and motion systems into auth, databases, and shipping.</p>
                         </article>
                         <article class="creator-glance-card">
-                            <span>Current goal</span>
-                            <strong>Make ITERasn hub feel dependable on every screen size</strong>
+                            <span class="creator-card-index">03 · Current goal</span>
+                            <strong>Make ITERasn hub dependable on every screen size</strong>
+                            <p>Keeping every workflow intentional from wide desktop dashboards to narrow mobile viewports.</p>
                         </article>
                     </div>
 
-                    <div class="creator-metric-band">
-                        <div class="creator-metric">
-                            <strong>1</strong>
-                            <span>flagship student platform in active development</span>
+                    <div class="creator-overview-footer">
+                        <div class="creator-metric-band">
+                            <div class="creator-metric">
+                                <strong>1</strong>
+                                <span>flagship student platform in active development</span>
+                            </div>
+                            <div class="creator-metric">
+                                <strong>3</strong>
+                                <span>core lanes: UI, backend, deployment</span>
+                            </div>
                         </div>
-                        <div class="creator-metric">
-                            <strong>3</strong>
-                            <span>core lanes: UI, backend, deployment</span>
-                        </div>
-                    </div>
 
-                    <nav class="creator-section-nav" aria-label="Jump to creator page sections">
-                        <a href="#approach" class="creator-section-link">Approach</a>
-                        <a href="#education" class="creator-section-link">Education</a>
-                        <a href="#capabilities" class="creator-section-link">Capabilities</a>
-                        <a href="#work" class="creator-section-link">Work</a>
-                        <a href="#stack" class="creator-section-link">Stack</a>
-                        <a href="#contact" class="creator-section-link">Contact</a>
-                    </nav>
+                        <nav class="creator-section-nav" aria-label="Jump to creator page sections">
+                            <a href="#approach" class="creator-section-link">Approach</a>
+                            <a href="#education" class="creator-section-link">Education</a>
+                            <a href="#capabilities" class="creator-section-link">Capabilities</a>
+                            <a href="#work" class="creator-section-link">Work</a>
+                            <a href="#stack" class="creator-section-link">Stack</a>
+                            <a href="#contact" class="creator-section-link">Contact</a>
+                        </nav>
+                    </div>
                 </div>
             </div>
         </section>
@@ -233,41 +230,49 @@
         <section class="creator-essay-section" id="approach">
             <div class="container">
                 <div class="creator-section-shell">
-                    <div class="section-header creator-section-header">
-                        <h2 class="section-title">Approach</h2>
-                        <p class="section-lead">Built around clarity, systems thinking, and restraint.</p>
-                        <p class="section-subtitle">
-                            The most interesting part of software is where product decisions and engineering decisions start affecting each other.
-                        </p>
-                    </div>
-
                     <div class="creator-essay-grid">
-                        <div class="about-me-text">
-                            <p>
-                                Most academic software solves the function and forgets the experience. My work sits in that gap: translating cluttered student workflows into interfaces that are easier to understand, easier to trust, and easier to come back to.
-                            </p>
-                            <p>
-                                At ITER, the classroom sharpens the fundamentals. Outside it, hands-on product building forces better decisions around structure, state, data, responsiveness, and maintainability. That combination is what makes these projects valuable to me.
-                            </p>
-                            <p>
-                                What I care about most is building something coherent, where the visual layer, interaction design, and backend logic all feel like parts of the same system instead of disconnected pieces.
-                            </p>
+                        <div class="creator-essay-left">
+                            <div class="section-header creator-section-header">
+                                <h2 class="section-title">Approach</h2>
+                                <p class="section-lead">Built around clarity, systems thinking, and restraint.</p>
+                            </div>
+
+                            <div class="about-me-text">
+                                <p>
+                                    Most academic software solves the function and forgets the experience. My work sits in that gap: translating cluttered student workflows into interfaces that are easier to understand, easier to trust, and easier to come back to.
+                                </p>
+                                <p>
+                                    At ITER, the classroom sharpens the fundamentals. Outside it, hands-on product building forces better decisions around structure, state, data, responsiveness, and maintainability.
+                                </p>
+                                <p>
+                                    What I care about most is building something coherent, where the visual layer, interaction design, and backend logic all feel like parts of the same system.
+                                </p>
+                            </div>
                         </div>
 
                         <div class="creator-principles">
                             <article class="principle-item">
-                                <h3>Clarity over noise</h3>
-                                <p>Reduce friction, tighten hierarchy, and keep the interface useful under real student workloads.</p>
+                                <span class="principle-index" aria-hidden="true">01</span>
+                                <div>
+                                    <h3>Clarity over noise</h3>
+                                    <p>Reduce friction, tighten hierarchy, and keep the interface useful under real student workloads.</p>
+                                </div>
                             </article>
 
                             <article class="principle-item">
-                                <h3>Systems over one-offs</h3>
-                                <p>Reusable patterns, cleaner structure, and decisions that scale beyond a single screen or feature.</p>
+                                <span class="principle-index" aria-hidden="true">02</span>
+                                <div>
+                                    <h3>Systems over one-offs</h3>
+                                    <p>Reusable patterns, cleaner structure, and decisions that scale beyond a single screen or feature.</p>
+                                </div>
                             </article>
 
                             <article class="principle-item">
-                                <h3>Polish with purpose</h3>
-                                <p>Motion, surfaces, and copy should reinforce trust, not compensate for weak product thinking.</p>
+                                <span class="principle-index" aria-hidden="true">03</span>
+                                <div>
+                                    <h3>Polish with purpose</h3>
+                                    <p>Motion, surfaces, and copy should reinforce trust, not compensate for weak product thinking.</p>
+                                </div>
                             </article>
                         </div>
                     </div>
@@ -484,9 +489,9 @@
                             </div>
 
                             <div class="project-links">
-                                <a href="/index.html" class="project-link">View platform</a>
+                                <a href="/index.html" class="project-link">View platform <span aria-hidden="true">→</span></a>
                                 <a href="https://github.com/MrinallSamal-byte" target="_blank" rel="noopener noreferrer" class="project-link">
-                                    Source code
+                                    Source code <span aria-hidden="true">↗</span>
                                 </a>
                             </div>
                         </article>
@@ -506,7 +511,7 @@
                             </div>
                             <div class="project-links">
                                 <a href="https://github.com/MrinallSamal-byte" target="_blank" rel="noopener noreferrer" class="project-link">
-                                    Explore work
+                                    Explore work <span aria-hidden="true">↗</span>
                                 </a>
                             </div>
                         </article>
@@ -526,7 +531,7 @@
                             </div>
                             <div class="project-links">
                                 <a href="https://github.com/MrinallSamal-byte" target="_blank" rel="noopener noreferrer" class="project-link">
-                                    Explore work
+                                    Explore work <span aria-hidden="true">↗</span>
                                 </a>
                             </div>
                         </article>
@@ -556,36 +561,43 @@
 
                     <div class="tech-tags-container">
                         <div class="tech-tags">
-                            <span class="tech-tag-pill" data-tooltip="Server-side JavaScript runtime">Node.js</span>
-                            <span class="tech-tag-pill" data-tooltip="Fast web framework for APIs and services">Express.js</span>
-                            <span class="tech-tag-pill" data-tooltip="Relational data for structured product flows">PostgreSQL</span>
-                            <span class="tech-tag-pill" data-tooltip="Modern client-side behavior and interactions">JavaScript</span>
-                            <span class="tech-tag-pill" data-tooltip="Responsive interface systems and layouts">HTML5/CSS3</span>
-                            <span class="tech-tag-pill" data-tooltip="Real-time updates and event handling">Socket.IO</span>
-                            <span class="tech-tag-pill" data-tooltip="Token-based access control">JWT</span>
-                            <span class="tech-tag-pill" data-tooltip="Purposeful motion and page choreography">GSAP</span>
-                            <span class="tech-tag-pill" data-tooltip="Charts and academic data visualization">Chart.js</span>
-                            <span class="tech-tag-pill" data-tooltip="Mobile installation and app-like behavior">PWA</span>
-                            <span class="tech-tag-pill" data-tooltip="Secure hashing and auth support">Bcrypt</span>
-                            <span class="tech-tag-pill" data-tooltip="Version control and iterative shipping">Git</span>
-                            <span class="tech-tag-pill" data-tooltip="Frontend deployment and delivery">Vercel</span>
-                            <span class="tech-tag-pill" data-tooltip="Backend infrastructure and hosting">Render</span>
+                            <span class="tech-tag-pill" tabindex="0" data-tooltip="Server-side JavaScript runtime">Node.js</span>
+                            <span class="tech-tag-pill" tabindex="0" data-tooltip="Fast web framework for APIs and services">Express.js</span>
+                            <span class="tech-tag-pill" tabindex="0" data-tooltip="Relational data for structured product flows">PostgreSQL</span>
+                            <span class="tech-tag-pill" tabindex="0" data-tooltip="Modern client-side behavior and interactions">JavaScript</span>
+                            <span class="tech-tag-pill" tabindex="0" data-tooltip="Responsive interface systems and layouts">HTML5/CSS3</span>
+                            <span class="tech-tag-pill" tabindex="0" data-tooltip="Real-time updates and event handling">Socket.IO</span>
+                            <span class="tech-tag-pill" tabindex="0" data-tooltip="Token-based access control">JWT</span>
+                            <span class="tech-tag-pill" tabindex="0" data-tooltip="Purposeful motion and page choreography">GSAP</span>
+                            <span class="tech-tag-pill" tabindex="0" data-tooltip="Charts and academic data visualization">Chart.js</span>
+                            <span class="tech-tag-pill" tabindex="0" data-tooltip="Mobile installation and app-like behavior">PWA</span>
+                            <span class="tech-tag-pill" tabindex="0" data-tooltip="Secure hashing and auth support">Bcrypt</span>
+                            <span class="tech-tag-pill" tabindex="0" data-tooltip="Version control and iterative shipping">Git</span>
+                            <span class="tech-tag-pill" tabindex="0" data-tooltip="Frontend deployment and delivery">Vercel</span>
+                            <span class="tech-tag-pill" tabindex="0" data-tooltip="Backend infrastructure and hosting">Render</span>
                         </div>
                     </div>
 
                     <div class="key-features">
-                        <h3 class="features-subtitle">What it enables</h3>
+                        <div class="features-head">
+                            <span class="creator-card-index">Outcomes</span>
+                            <h3 class="features-subtitle">What it enables</h3>
+                        </div>
                         <div class="features-list">
                             <div class="feature-item">
+                                <span class="feature-index" aria-hidden="true">01</span>
                                 <span class="feature-text">Multi-role experiences with shared product consistency</span>
                             </div>
                             <div class="feature-item">
+                                <span class="feature-index" aria-hidden="true">02</span>
                                 <span class="feature-text">Structured academic data, analytics, and content flows</span>
                             </div>
                             <div class="feature-item">
+                                <span class="feature-index" aria-hidden="true">03</span>
                                 <span class="feature-text">Responsive delivery across desktop, tablet, and mobile</span>
                             </div>
                             <div class="feature-item">
+                                <span class="feature-index" aria-hidden="true">04</span>
                                 <span class="feature-text">Real-time and AI-assisted features layered into the platform</span>
                             </div>
                         </div>
@@ -607,28 +619,40 @@
 
                     <div class="contact-cards">
                         <a href="mailto:samalmrinall9@gmail.com" class="contact-card">
-                            <span class="contact-card-label">Email</span>
+                            <div class="contact-card-top">
+                                <span class="contact-card-label">Email</span>
+                                <span class="contact-card-arrow" aria-hidden="true">→</span>
+                            </div>
                             <h3>samalmrinall9@gmail.com</h3>
                             <p>Best for collaboration, internships, and detailed conversations.</p>
                         </a>
 
                         <a href="https://mrinall.dev" target="_blank" rel="noopener noreferrer"
                             class="contact-card">
-                            <span class="contact-card-label">Website</span>
+                            <div class="contact-card-top">
+                                <span class="contact-card-label">Website</span>
+                                <span class="contact-card-arrow" aria-hidden="true">↗</span>
+                            </div>
                             <h3>mrinall.dev</h3>
                             <p>Portfolio site with selected work, design direction, and product-focused case studies.</p>
                         </a>
 
                         <a href="https://github.com/MrinallSamal-byte" target="_blank" rel="noopener noreferrer"
                             class="contact-card">
-                            <span class="contact-card-label">GitHub</span>
+                            <div class="contact-card-top">
+                                <span class="contact-card-label">GitHub</span>
+                                <span class="contact-card-arrow" aria-hidden="true">↗</span>
+                            </div>
                             <h3>@MrinallSamal-byte</h3>
                             <p>Code, experiments, and the implementation side of the work.</p>
                         </a>
 
                         <a href="https://www.linkedin.com/in/mrinall-samal-34004233b/" target="_blank" rel="noopener noreferrer"
                             class="contact-card">
-                            <span class="contact-card-label">LinkedIn</span>
+                            <div class="contact-card-top">
+                                <span class="contact-card-label">LinkedIn</span>
+                                <span class="contact-card-arrow" aria-hidden="true">↗</span>
+                            </div>
                             <h3>Mrinall Samal</h3>
                             <p>Professional updates, background, and direct outreach.</p>
                         </a>
@@ -636,10 +660,6 @@
                 </div>
             </div>
         </section>
-
-        
-
-        
     </main>
 
     <footer class="footer">
@@ -665,31 +685,27 @@
                 </div>
             </div>
             <div class="disclaimer-card">
-                    <div class="disclaimer-copy">
-                        <span class="disclaimer-label">Project context</span>
-                        <h4>Student-built, independent, and intentionally experimental.</h4>
-                        <p>
-                            ITERasn hub is an educational project and is not an official ITER or SOA University product. Any demo content or simulated data is used to prototype features and showcase engineering work.
-                        </p>
-                    </div>
+                <div class="disclaimer-copy">
+                    <span class="disclaimer-label">Project context</span>
+                    <h4>Student-built, independent, and intentionally experimental.</h4>
+                    <p>
+                        ITERasn hub is an educational project and is not an official ITER or SOA University product. Any demo content or simulated data is used to prototype features and showcase engineering work.
+                    </p>
                 </div>
+            </div>
             <div class="footer-bottom">
                 <p>&copy; ITERasn hub. Designed and built by Mrinall Samal.</p>
-                <a href="/index.html" class="btn btn-large btn-primary btn-glow ripple-effect hover-lift"> Return to Home </a>
+                <a href="/index.html" class="btn btn-outline btn-arrow"><span aria-hidden="true">←</span> Return to Home</a>
             </div>
         </div>
     </footer>
 
-
-    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
-    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/ScrollTrigger.min.js"></script>
     <script defer src="/js/prevent-empty-hash.js"></script>
     <script defer src="/js/mobile-fixes.js"></script>
     <script defer src="/js/scroll-fix.js"></script>
     <script defer src="/js/main.js"></script>
     <script defer src="/js/linkEncoding.js"></script>
     <script defer src="/js/mobile-nav.js"></script>
-    <script defer src="/js/advanced-animations.js"></script>
     <script defer src="/js/navbar-scroll-behavior.js"></script>
     <script defer src="/js/creator-page.js"></script>
     <script defer src="/js/chatbot.js"></script>

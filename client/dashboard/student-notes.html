@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Notes & Resources · ITERasn hub</title>
     <meta name="description" content="Notes & Resources on ITERasn hub, the portal for ITER, SOA University students, teachers and admins.">
-    <meta name="theme-color" content="#0f0b0b">
+    <meta name="theme-color" content="#f8f7f4">
     <link rel="icon" href="/assets/icon.png">
     <link rel="apple-touch-icon" href="/assets/icon.png">
     <!-- SECURITY: Immediate authentication check before any content loads -->
@@ -63,7 +63,7 @@
                 var theme = raw;
                 if (raw !== null) {
                     try { theme = JSON.parse(raw); } catch (error) { theme = raw.replace(/"/g, ''); }
-                } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
+                } else {
                     theme = 'light';
                 }
                 if (theme !== 'light' && theme !== 'dark') return;
@@ -262,7 +262,7 @@
                     Algorithms
                 </button>
                 <button class="subject-tag" data-subject="dbms">
-                    Dbms
+                    DBMS
                 </button>
                 <button class="subject-tag" data-subject="os">
                     Operating Systems
@@ -384,7 +384,7 @@
         /* Semester Quick Links Grid */
         .semester-links-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+            grid-template-columns: repeat(3, minmax(0, 1fr));
             gap: var(--space-md);
             margin-top: var(--space-md);
         }
@@ -394,20 +394,21 @@
             flex-direction: column;
             align-items: center;
             justify-content: center;
-            min-height: 132px;
+            min-height: 112px;
             padding: 1.25rem var(--space-md);
-            background: var(--r-panel-raised);
+            background: var(--color-paper);
             border: 1px solid var(--r-line);
-            border-radius: 0;
+            border-radius: var(--radius-card);
             text-decoration: none;
-            transition: border-color 160ms ease, background 160ms ease;
+            transition: border-color 160ms var(--ease-out), background-color 160ms var(--ease-out), transform 160ms var(--ease-out);
             cursor: pointer;
             position: relative;
         }
 
         .semester-link:hover {
             border-color: var(--r-accent);
-            background: var(--r-panel-inset);
+            background: var(--color-paper-3);
+            transform: translateY(-2px);
         }
 
         .semester-number {
@@ -973,18 +974,19 @@
             position: fixed; inset: 0; z-index: 1000;
             display: flex; align-items: flex-start; justify-content: center;
             padding: var(--space-md); overflow-y: auto;
-            background: rgba(0, 0, 0, 0.55);
+            background: var(--color-scrim);
         }
         .study-modal {
             width: min(640px, 100%); margin-top: 5vh; padding: 1.25rem;
-            background: var(--r-panel-raised, #fff); color: var(--r-text, inherit);
-            border: 1px solid var(--r-line-strong, #ccc);
+            background: var(--color-paper-2); color: var(--color-ink);
+            border: 1px solid var(--color-rule); border-radius: var(--radius-card);
+            box-shadow: var(--shadow-popover);
         }
         .study-modal-header { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-md); }
         .study-modal-header h2 { margin: 0; font-size: 1.15rem; overflow-wrap: anywhere; }
-        .study-modal-desc { color: var(--r-text-2, inherit); }
+        .study-modal-desc { color: var(--color-ink-2); }
         .study-modal-body { display: grid; gap: var(--space-md); }
-        .study-card { border: 1px dotted var(--r-line-strong, #ccc); padding: var(--space-md); display: grid; gap: var(--space-xs); }
+        .study-card { border: 1px solid var(--color-rule); border-radius: var(--radius-card); background: var(--color-paper); padding: var(--space-md); display: grid; gap: var(--space-xs); }
         .study-card-question { font-weight: 700; margin: 0; overflow-wrap: anywhere; }
         .study-card-answer { margin: 0; overflow-wrap: anywhere; }
 

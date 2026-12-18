@@ -37,76 +37,69 @@ class ToastNotification {
         style.textContent = `
             .toast-container {
                 position: fixed;
-                top: 20px;
-                right: 20px;
-                z-index: 10000;
+                bottom: var(--space-lg, 24px);
+                right: var(--space-md, 16px);
+                z-index: var(--z-toast, 500);
                 display: flex;
-                flex-direction: column;
-                gap: 12px;
+                flex-direction: column-reverse;
+                gap: var(--space-xs, 8px);
+                width: min(380px, calc(100vw - 32px));
                 pointer-events: none;
+            }
+            body:has(.chatbot-toggle) .toast-container {
+                bottom: 78px;
+            }
+            @media (max-width: 768px) {
+                body:has(#mobile-bottom-nav) .toast-container {
+                    bottom: calc(60px + 14px + env(safe-area-inset-bottom, 0px));
+                    right: 12px;
+                }
+                body:has(#mobile-bottom-nav):has(.chatbot-toggle) .toast-container {
+                    bottom: calc(60px + 48px + 26px + env(safe-area-inset-bottom, 0px));
+                    right: 12px;
+                }
             }
 
             .toast {
-                --toast-surface: #111111;
-                --toast-border: rgba(255, 255, 255, 0.08);
-                --toast-text: #f6f3ee;
-                --toast-text-muted: rgba(246, 243, 238, 0.62);
-                --toast-accent: var(--primary, #d71921);
-                --toast-shadow: rgba(0, 0, 0, 0.4);
+                --toast-surface: var(--color-paper-2);
+                --toast-border: var(--color-rule);
+                --toast-text: var(--color-ink);
+                --toast-text-muted: var(--color-muted);
+                --toast-accent: var(--color-accent);
 
                 position: relative;
                 overflow: hidden;
-                min-width: 300px;
-                max-width: 420px;
-                padding: 14px 18px 16px;
+                width: 100%;
+                padding: 12px 14px 14px;
                 background: var(--toast-surface);
                 border: 1px solid var(--toast-border);
                 border-left: 3px solid var(--toast-accent);
-                border-radius: 10px;
-                box-shadow: 0 12px 32px var(--toast-shadow);
+                border-radius: var(--radius-card, 6px);
+                box-shadow: var(--shadow-popover);
                 color: var(--toast-text);
                 display: flex;
                 align-items: flex-start;
                 gap: 12px;
-                pointer-events: all;
+                pointer-events: auto;
                 cursor: pointer;
-                transition: transform 0.2s ease, box-shadow 0.2s ease;
-            }
-
-            body.light-theme .toast {
-                --toast-surface: #fcfaf6;
-                --toast-border: rgba(19, 19, 19, 0.1);
-                --toast-text: #161616;
-                --toast-text-muted: rgba(22, 22, 22, 0.6);
-                --toast-shadow: rgba(19, 19, 19, 0.16);
+                transition: border-color 140ms var(--ease-out, ease), transform 140ms var(--ease-out, ease);
             }
 
             .toast:hover {
-                transform: translateX(-4px);
-                box-shadow: 0 16px 40px var(--toast-shadow);
+                transform: translateY(-2px);
+                border-color: color-mix(in oklab, var(--color-ink) 26%, var(--color-rule));
             }
 
-            .toast-success {
-                --toast-accent: var(--success, #2cc37b);
-            }
-
-            .toast-error {
-                --toast-accent: var(--danger, #ff6b6b);
-            }
-
-            .toast-warning {
-                --toast-accent: var(--warning, #f1b34a);
-            }
-
-            .toast-info {
-                --toast-accent: var(--primary, #d71921);
-            }
+            .toast-success { --toast-accent: var(--color-success); }
+            .toast-error { --toast-accent: var(--color-error); }
+            .toast-warning { --toast-accent: var(--color-warn); }
+            .toast-info { --toast-accent: var(--color-accent); }
 
             .toast-icon {
                 flex-shrink: 0;
                 min-width: 18px;
                 padding-top: 1px;
-                font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+                font-family: var(--font-outlier, ui-monospace, monospace);
                 font-size: 13px;
                 font-weight: 500;
                 line-height: 1.5;
@@ -119,40 +112,41 @@ class ToastNotification {
             }
 
             .toast-title {
-                font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+                font-family: var(--font-outlier, ui-monospace, monospace);
                 font-size: 11px;
                 font-weight: 500;
-                letter-spacing: 0.08em;
+                letter-spacing: 0.06em;
                 text-transform: uppercase;
                 color: var(--toast-text-muted);
-                margin-bottom: 4px;
+                margin-bottom: 2px;
             }
 
             .toast-message {
                 font-size: 13px;
                 line-height: 1.45;
                 color: var(--toast-text);
-                word-wrap: break-word;
+                overflow-wrap: anywhere;
             }
 
             .toast-close {
                 flex-shrink: 0;
-                width: 22px;
-                height: 22px;
+                width: 28px;
+                height: 28px;
                 background: transparent;
-                border: none;
+                border: 0;
+                border-radius: 999px;
                 cursor: pointer;
-                display: flex;
-                align-items: center;
-                justify-content: center;
+                display: grid;
+                place-items: center;
                 color: var(--toast-text-muted);
-                font-size: 15px;
+                font-size: 16px;
                 line-height: 1;
-                transition: color 0.2s ease;
+                transition: color 120ms ease, background-color 120ms ease;
             }
 
             .toast-close:hover {
                 color: var(--toast-text);
+                background: var(--color-paper-3);
             }
 
             .toast-progress {

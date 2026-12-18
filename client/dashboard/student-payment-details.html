@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Payment Details · ITERasn hub</title>
     <meta name="description" content="Payment Details on ITERasn hub, the portal for ITER, SOA University students, teachers and admins.">
-    <meta name="theme-color" content="#0f0b0b">
+    <meta name="theme-color" content="#f8f7f4">
     <link rel="icon" href="/assets/icon.png">
     <link rel="apple-touch-icon" href="/assets/icon.png">
     <!-- SECURITY: Immediate authentication check before any content loads -->
@@ -60,7 +60,7 @@
                 var theme = raw;
                 if (raw !== null) {
                     try { theme = JSON.parse(raw); } catch (error) { theme = raw.replace(/"/g, ''); }
-                } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
+                } else {
                     theme = 'light';
                 }
                 if (theme !== 'light' && theme !== 'dark') return;
@@ -269,9 +269,19 @@
 
         .loading-state,
         .error-state {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: var(--space-sm);
             text-align: center;
             padding: var(--space-2xl) 2rem;
+            border: var(--rule-hair) solid var(--color-rule);
+            border-radius: var(--radius-card);
+            background: var(--color-paper-2);
         }
+        .error-state h3, .error-state p { margin: 0; }
+        .error-state p { color: var(--color-ink-2); }
 
         .error-state .empty-state-label {
             display: block;

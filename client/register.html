@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="Create an ITERasn hub account as a student or teacher at ITER, SOA University.">
-    <meta name="theme-color" content="#0f0b0b">
+    <meta name="theme-color" content="#f8f7f4">
     <meta property="og:type" content="website">
     <meta property="og:title" content="Create an account · ITERasn hub">
     <meta property="og:description" content="Register as a student or teacher at ITER, SOA University, and keep attendance, marks and timetable in one quiet place.">
@@ -29,7 +29,7 @@
                 var theme = raw;
                 if (raw !== null) {
                     try { theme = JSON.parse(raw); } catch (error) { theme = raw.replace(/"/g, ''); }
-                } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
+                } else {
                     theme = 'light';
                 }
                 if (theme !== 'light' && theme !== 'dark') return;

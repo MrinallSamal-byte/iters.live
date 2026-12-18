@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Assignments · ITERasn hub</title>
     <meta name="description" content="Assignments on ITERasn hub, the portal for ITER, SOA University students, teachers and admins.">
-    <meta name="theme-color" content="#0f0b0b">
+    <meta name="theme-color" content="#f8f7f4">
     <link rel="icon" href="/assets/icon.png">
     <link rel="apple-touch-icon" href="/assets/icon.png">
     <!-- SECURITY: Immediate authentication check before any content loads -->
@@ -62,7 +62,7 @@
                 var theme = raw;
                 if (raw !== null) {
                     try { theme = JSON.parse(raw); } catch (error) { theme = raw.replace(/"/g, ''); }
-                } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
+                } else {
                     theme = 'light';
                 }
                 if (theme !== 'light' && theme !== 'dark') return;
@@ -307,17 +307,18 @@
         .assignment-card {
             display: flex;
             flex-direction: column;
-            gap: 0.7rem;
+            gap: 0.75rem;
             padding: 1.25rem;
-            background: color-mix(in oklab, var(--color-ink) 8%, transparent);
-            border: 1px solid var(--r-line);
-            border-radius: 0;
-            transition: border-color 0.15s ease, background 0.15s ease;
+            background: var(--color-paper);
+            border: 1px solid var(--color-rule);
+            border-radius: var(--radius-card);
+            transition: border-color 160ms var(--ease-out), background-color 160ms var(--ease-out), transform 160ms var(--ease-out);
         }
 
         .assignment-card:hover {
-            background: color-mix(in oklab, var(--color-ink) 8%, transparent);
-            border-color: color-mix(in oklab, var(--color-accent) 45%, transparent);
+            background: var(--color-paper-3);
+            border-color: color-mix(in oklab, var(--color-accent) 55%, var(--color-rule));
+            transform: translateY(-2px);
         }
 
         .assignment-card-top {
@@ -329,16 +330,19 @@
 
         .assignment-title {
             margin: 0;
-            color: var(--text-primary);
-            font-size: 1.02rem;
+            color: var(--color-ink);
+            font-family: var(--font-body);
+            font-size: 1rem;
+            font-weight: 600;
             line-height: 1.35;
             overflow-wrap: anywhere;
         }
 
         .status-pill {
             flex-shrink: 0;
-            padding: 0.22rem 0.6rem;
+            padding: 3px 10px;
             border: 1px solid var(--color-rule);
+            border-radius: var(--radius-pill);
             border-radius: 0;
             font-family: var(--font-body);
             font-size: 0.58rem;
@@ -484,19 +488,19 @@
                     <button type="button" id="subAttachmentBtn" class="btn btn-sm btn-outline">Download Assignment Attachment</button>
                 </div>
 
-                <div id="subGradedSection" style="display:none; padding: 1rem; margin-bottom: 1rem; background: rgba(34,197,94,0.1); border: 1px solid rgba(34,197,94,0.3); border-radius: 4px;">
-                    <h4 style="color: var(--success, #22c55e); margin: 0 0 0.5rem 0;">Graded</h4>
+                <div id="subGradedSection" style="display:none; padding: 1rem; margin-bottom: 1rem; background: var(--status-success-bg); border: 1px solid var(--status-success-border); border-radius: var(--radius-card);">
+                    <h4 style="color: var(--color-success); margin: 0 0 0.5rem 0;">Graded</h4>
                     <p id="subGradedMarks" style="font-size: 1.1rem; font-weight: 600; margin: 0;"></p>
                     <p id="subGradedFeedback" style="color: var(--text-secondary); margin: 0.25rem 0 0 0;"></p>
                 </div>
 
-                <div id="subPreviousSection" style="display:none; padding: 1rem; margin-bottom: 1rem; background: var(--color-paper-3); border: 1px solid var(--r-line, rgba(255,255,255,0.1)); border-radius: 4px;">
+                <div id="subPreviousSection" style="display:none; padding: 1rem; margin-bottom: 1rem; background: var(--color-paper-3); border: 1px solid var(--color-rule); border-radius: var(--radius-card);">
                     <h4 style="margin: 0 0 0.5rem 0; font-size: 0.95rem;">Your Submitted Answer</h4>
                     <pre id="subPreviousText" style="white-space: pre-wrap; word-break: break-word; font-family: inherit; margin: 0;"></pre>
                     <p id="subPreviousStatus" style="font-size: 0.8rem; color: var(--text-secondary); margin-top: 0.5rem;"></p>
                 </div>
 
-                <div id="subClosedNotice" style="display:none; padding: 0.75rem; margin-bottom: 1rem; background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.3); border-radius: 4px; color: var(--color-error); font-size: 0.9rem;">
+                <div id="subClosedNotice" style="display:none; padding: 0.75rem; margin-bottom: 1rem; background: var(--status-danger-bg); border: 1px solid var(--status-danger-border); border-radius: var(--radius-card); color: var(--color-error); font-size: 0.9rem;">
                     The deadline for this assignment has passed and late submissions are not accepted.
                 </div>
 

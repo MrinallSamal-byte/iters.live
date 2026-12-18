@@ -634,17 +634,19 @@
           labels: ['Present', 'Absent'],
           datasets: [{
             data: [present, absent],
-            backgroundColor: ['#22c55e', '#ef4444'],
-            borderWidth: 0
+            backgroundColor: [isLightTheme() ? '#2f7a4f' : '#58b37a', '#d71921'],
+            borderColor: isLightTheme() ? '#ede9e6' : '#1b1716',
+            borderWidth: 3,
+            hoverOffset: 4
           }]
         },
         options: {
-          cutout: '70%',
+          cutout: '74%',
           plugins: {
             legend: {
               display: true,
               position: 'bottom',
-              labels: { color: chartTextColor() }
+              labels: { color: chartTextColor(), usePointStyle: true, pointStyleWidth: 8, padding: 16, font: { family: 'IBM Plex Mono, monospace', size: 11 } }
             }
           },
           animation: {
@@ -711,23 +713,34 @@
             label: 'Percentage',
             data,
             backgroundColor: '#d71921',
-            borderRadius: 6
+            hoverBackgroundColor: isLightTheme() ? '#b9151c' : '#e63a41',
+            borderRadius: 3,
+            maxBarThickness: 44
           }]
         },
         options: {
+          responsive: true,
+          maintainAspectRatio: true,
           plugins: {
-            legend: { display: false }
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: (ctx) => `${ctx.parsed.y}%`
+              }
+            }
           },
           scales: {
             y: {
               beginAtZero: true,
               max: 100,
-              ticks: { color: chartTextColor() },
-              grid: { color: chartGridColor() }
+              ticks: { color: chartTextColor(), callback: (v) => `${v}%`, font: { family: 'IBM Plex Mono, monospace', size: 11 } },
+              grid: { color: chartGridColor() },
+              border: { display: false }
             },
             x: {
-              ticks: { color: chartTextColor() },
-              grid: { display: false }
+              ticks: { color: chartTextColor(), maxRotation: 24, autoSkip: false, font: { family: 'Space Grotesk, sans-serif', size: 11 } },
+              grid: { display: false },
+              border: { color: chartGridColor() }
             }
           },
           animation: {
@@ -1176,7 +1189,7 @@
     if (!strip || document.getElementById('stripBunkBudget')) return;
     const cell = document.createElement('div');
     cell.className = 'today-cell';
-    cell.innerHTML = '<span class="today-label">BUNK BUDGET</span><span class="today-value" id="stripBunkBudget">--</span><span class="today-sub" id="stripBunkBudgetSub"></span>';
+    cell.innerHTML = '<span class="today-label">Bunk budget</span><span class="today-value" id="stripBunkBudget">--</span><span class="today-sub" id="stripBunkBudgetSub"></span>';
     strip.appendChild(cell);
     let canMissValues = [];
     try {
@@ -1482,8 +1495,8 @@
       let copy = 'Import personal info, contact info, qualifications, attendance, and marks from the official SOA portal into ITERasn hub.';
       let primaryLabel = 'Connect SOA Portal';
       let primaryHref = '/connect-portal.html';
-      let secondaryLabel = hasImportedData ? 'Open SOA Data' : 'Student Dashboard';
-      let secondaryHref = hasImportedData ? '/dashboard/student-personal-info.html' : '/dashboard/student.html';
+      let secondaryLabel = hasImportedData ? 'Open SOA Data' : 'View Attendance';
+      let secondaryHref = hasImportedData ? '/dashboard/student-personal-info.html' : '/dashboard/student-attendance.html';
 
       if (!portalEnabled && hasImportedData) {
         title = 'Saved SOA data is available';

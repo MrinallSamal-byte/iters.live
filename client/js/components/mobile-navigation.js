@@ -244,6 +244,10 @@ class MobileNavigation {
    * Setup hamburger menu toggle
    */
   setupMenuToggle() {
+    // Reuse the sidebar's own mobile toggle when universal-sidebar.js already mounted one
+    // so we never render two hamburger buttons side by side in the top bar.
+    if (document.getElementById('mobileSidebarToggle')) return;
+
     // Create hamburger button if doesn't exist
     let menuBtn = document.getElementById('mobile-menu-toggle');
     

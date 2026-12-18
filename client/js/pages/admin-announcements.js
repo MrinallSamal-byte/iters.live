@@ -122,17 +122,17 @@
 
     if (filteredAnnouncements.length === 0) {
       elements.list.style.display = 'none';
-      elements.empty.style.display = 'flex';
+      elements.empty.style.display = 'grid';
       const label = elements.empty.querySelector('.empty-state-label');
       const hint = elements.empty.querySelector('.empty-state-hint');
       const createBtn = elements.empty.querySelector('.btn');
       if (announcements.length > 0) {
-        if (label) label.textContent = '# no announcements match your filters';
+        if (label) label.textContent = 'No announcements match your filters';
         if (hint) hint.textContent = 'Try adjusting your search or filters.';
         if (createBtn) createBtn.style.display = 'none';
       } else {
-        if (label) label.textContent = '# no announcements found';
-        if (hint) hint.textContent = 'Create your first announcement to get started';
+        if (label) label.textContent = 'No announcements yet';
+        if (hint) hint.textContent = 'Create your first announcement to get started.';
         if (createBtn) createBtn.style.display = '';
       }
       return;

@@ -932,12 +932,15 @@ function applyThemeToggleFallback(themeToggle) {
 }
 
 function resolveInitialTheme() {
-    const storedTheme = Storage.get('theme');
-    if (storedTheme === 'light' || storedTheme === 'dark') return storedTheme;
-    if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
-        return 'light';
+    let storedTheme = Storage.get('theme');
+    if (storedTheme !== 'light' && storedTheme !== 'dark') {
+        try {
+            const raw = localStorage.getItem('theme') ?? sessionStorage.getItem('theme');
+            if (raw === 'light' || raw === 'dark') storedTheme = raw;
+        } catch (_) {}
     }
-    return 'dark';
+    if (storedTheme === 'light' || storedTheme === 'dark') return storedTheme;
+    return 'light';
 }
 
 function initThemeToggle() {
@@ -958,6 +961,7 @@ function initThemeToggle() {
 
     const currentTheme = resolveInitialTheme();
     document.body.classList.toggle('light-theme', currentTheme === 'light');
+    document.documentElement.style.colorScheme = currentTheme;
     updateThemeIcon(currentTheme);
     updateThemeColor(currentTheme);
 
@@ -965,11 +969,14 @@ function initThemeToggle() {
         const isDark = !document.body.classList.contains('light-theme');
         const newTheme = isDark ? 'light' : 'dark';
 
+        document.documentElement.classList.add('theme-transitioning');
         document.body.classList.toggle('light-theme');
+        document.documentElement.style.colorScheme = newTheme;
         Storage.set('theme', newTheme);
         updateThemeIcon(newTheme);
         updateThemeColor(newTheme);
         window.dispatchEvent(new CustomEvent('app:themechange', { detail: { lightTheme: document.body.classList.contains('light-theme') } }));
+        window.setTimeout(() => document.documentElement.classList.remove('theme-transitioning'), 260);
     });
 
     // A choice made in one tab is the choice everywhere; keep other tabs in sync.

@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>SOA Personal Information · ITERasn hub</title>
     <meta name="description" content="SOA Personal Information on ITERasn hub, the portal for ITER, SOA University students, teachers and admins.">
-    <meta name="theme-color" content="#0f0b0b">
+    <meta name="theme-color" content="#f8f7f4">
     <link rel="icon" href="/assets/icon.png">
     <link rel="apple-touch-icon" href="/assets/icon.png">
     <script>
@@ -113,13 +113,13 @@
             display: inline-flex;
             align-items: center;
             gap: 0.45rem;
-            padding: 0.35rem 0.65rem;
-            border-radius: 0;
-            background: transparent;
-            border: 1px solid var(--r-line-strong);
-            color: var(--r-text-2);
-            font-family: var(--font-body);
-            font-size: 0.6rem;
+            padding: 0.35rem 0.75rem;
+            border-radius: var(--radius-card);
+            background: var(--color-paper);
+            border: 1px solid var(--color-rule);
+            color: var(--color-ink-2);
+            font-family: var(--font-outlier);
+            font-size: 0.72rem;
             font-weight: 500;
             text-transform: none;
             letter-spacing: normal;
@@ -166,17 +166,18 @@
             align-items: center;
             justify-content: center;
             gap: var(--space-xs);
-            padding: var(--space-sm) 1.15rem;
-            border-radius: 2px;
+            min-height: 40px;
+            padding: 0 var(--space-md);
+            border-radius: var(--radius-card);
             border: 1px solid transparent;
             text-decoration: none;
             cursor: pointer;
             font-family: var(--font-body);
-            font-size: 0.66rem;
+            font-size: var(--text-sm);
             font-weight: 600;
             text-transform: none;
             letter-spacing: normal;
-            transition: opacity 160ms ease, border-color 160ms ease, color 160ms ease, background 160ms ease;
+            transition: opacity 140ms var(--ease-out), border-color 140ms var(--ease-out), color 140ms var(--ease-out), background-color 140ms var(--ease-out);
         }
 
         .soa-btn:hover,
@@ -277,7 +278,7 @@
         .soa-empty h2 {
             margin: 0 0 0.55rem;
             padding-bottom: 0.55rem;
-            border-bottom: 1px dotted var(--r-line-strong);
+            border-bottom: 1px solid var(--color-rule);
             color: var(--r-text);
             font-family: var(--font-body);
             font-size: 0.95rem;
@@ -587,7 +588,7 @@
                 var theme = raw;
                 if (raw !== null) {
                     try { theme = JSON.parse(raw); } catch (error) { theme = raw.replace(/"/g, ''); }
-                } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
+                } else {
                     theme = 'light';
                 }
                 if (theme !== 'light' && theme !== 'dark') return;

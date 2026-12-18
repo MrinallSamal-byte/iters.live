@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Settings · ITERasn hub</title>
     <meta name="description" content="Settings on ITERasn hub, the portal for ITER, SOA University students, teachers and admins.">
-    <meta name="theme-color" content="#0f0b0b">
+    <meta name="theme-color" content="#f8f7f4">
     <link rel="icon" href="/assets/icon.png">
     <link rel="apple-touch-icon" href="/assets/icon.png">
     <!-- SECURITY: Immediate authentication check before any content loads -->
@@ -62,7 +62,7 @@
                 var theme = raw;
                 if (raw !== null) {
                     try { theme = JSON.parse(raw); } catch (error) { theme = raw.replace(/"/g, ''); }
-                } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
+                } else {
                     theme = 'light';
                 }
                 if (theme !== 'light' && theme !== 'dark') return;
@@ -698,21 +698,34 @@
             border-color: var(--r-accent-deep, var(--color-accent));
         }
 
-        /* settings tabs - squared mono */
+        /* settings tabs - hairline rail with active signal-red underline */
         .settings-tabs {
-            border-bottom: 1px dotted var(--r-line-strong, var(--color-rule));
+            display: flex;
+            flex-wrap: wrap;
+            gap: 2px;
+            margin-bottom: var(--space-md);
+            border-bottom: 1px solid var(--color-rule);
         }
 
         .settings-tab {
-            border: 1px solid var(--r-line-strong, var(--color-rule));
-            border-radius: var(--r-radius, 2px);
-            color: var(--color-ink);
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+            min-height: 42px;
+            padding: 0 var(--space-md);
+            background: transparent;
+            border: 0;
+            border-bottom: 2px solid transparent;
+            margin-bottom: -1px;
+            border-radius: 0;
+            color: var(--color-ink-2);
             font-family: var(--font-body);
-            font-size: 0.66rem;
+            font-size: var(--text-sm);
             font-weight: 500;
             text-transform: none;
-            letter-spacing: normal;
-            transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
+            letter-spacing: 0;
+            cursor: pointer;
+            transition: border-color 140ms var(--ease-out), color 140ms var(--ease-out), background-color 140ms var(--ease-out);
         }
 
         .tab-icon {
@@ -720,28 +733,32 @@
         }
 
         .settings-tab:hover {
-            background: color-mix(in oklab, var(--color-ink) 8%, transparent);
-            border-color: var(--r-text, var(--color-rule));
-            color: var(--r-text, var(--color-ink));
+            background: var(--color-paper-3);
+            color: var(--color-ink);
         }
 
         .settings-tab.active {
-            background: var(--r-accent-wash, color-mix(in oklab, var(--color-accent) 10%, transparent));
-            border-color: color-mix(in oklab, var(--color-accent) 40%, transparent);
+            background: var(--accent-wash);
+            border-bottom-color: var(--color-accent);
             color: var(--color-accent-text);
+            font-weight: 600;
         }
 
-        .tab-content { display: none; }
+        .tab-content { display: none; padding-top: var(--space-sm); }
         .tab-content.active { display: block; }
 
         /* sections - hairline panels */
         .settings-section {
-            background: var(--r-panel-inset, color-mix(in oklab, var(--color-ink) 8%, transparent));
-            border: 1px solid var(--r-line, var(--color-rule));
-            border-radius: var(--r-radius, 2px);
+            padding: var(--space-lg);
+            background: var(--color-paper);
+            border: 1px solid var(--color-rule);
+            border-radius: var(--radius-card);
         }
 
         .settings-section-title {
+            margin: 0 0 var(--space-md);
+            padding-bottom: var(--space-xs);
+            border-bottom: 1px solid var(--color-rule);
             font-family: var(--font-body);
             font-size: 1.15rem;
             font-weight: 800;

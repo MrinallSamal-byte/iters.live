@@ -200,12 +200,14 @@
     element.textContent = text;
   }
 
-  function renderAiRecommendations(items) {
+  function renderAiRecommendations(items, statusTone) {
     const container = document.getElementById('aiServiceRecommendations');
     if (!container) return;
 
     if (!Array.isArray(items) || items.length === 0) {
-      container.innerHTML = '<div class="ai-recommendation-item">No immediate action needed. The AI providers look usable from the health endpoint.</div>';
+      container.innerHTML = statusTone === 'error'
+        ? '<div class="ai-recommendation-item">Configure OPENROUTER_API_KEY or GEMINI_API_KEY on the server, then click Refresh to verify provider health.</div>'
+        : '<div class="ai-recommendation-item">No immediate action needed. The AI providers look usable from the health endpoint.</div>';
       return;
     }
 
@@ -230,7 +232,7 @@
     applyAiBadge('aiServiceStatusBadge', state.statusBadgeText, state.statusTone);
     applyAiBadge('aiOpenRouterBadge', state.openRouterBadgeText, state.openRouterTone);
     applyAiBadge('aiGeminiBadge', state.geminiBadgeText, state.geminiTone);
-    renderAiRecommendations(state.recommendations);
+    renderAiRecommendations(state.recommendations, state.statusTone);
   }
 
   async function loadAiServiceStatus(options = {}) {

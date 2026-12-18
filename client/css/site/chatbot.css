@@ -3,34 +3,35 @@
 
 .chatbot-toggle {
   position: fixed;
-  right: var(--space-lg);
-  bottom: calc(var(--space-lg) + env(safe-area-inset-bottom, 0px));
+  right: var(--space-md);
+  bottom: calc(var(--space-md) + env(safe-area-inset-bottom, 0px));
   z-index: var(--z-dropdown);
   display: inline-grid;
   place-items: center;
-  width: 56px;
-  height: 56px;
+  width: 48px;
+  height: 48px;
   padding: 0;
   border: 0;
   border-radius: var(--radius-pill);
   background: var(--color-accent);
   color: var(--color-accent-ink);
+  box-shadow: var(--shadow-float);
   cursor: pointer;
-  transition: background-color var(--dur-micro) var(--ease-out);
+  transition: background-color var(--dur-micro) var(--ease-out), transform var(--dur-micro) var(--ease-out);
 }
-.chatbot-toggle:hover { background: color-mix(in oklab, var(--color-accent) 84%, var(--color-ink)); }
-.chatbot-toggle:active { background: color-mix(in oklab, var(--color-accent) 72%, var(--color-ink)); }
+.chatbot-toggle:hover { background: color-mix(in oklab, var(--color-accent) 88%, var(--color-ink)); transform: translateY(-1px); }
+.chatbot-toggle:active { background: color-mix(in oklab, var(--color-accent) 76%, var(--color-ink)); transform: scale(0.95); }
 .chatbot-toggle:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
-.chatbot-toggle-icon { display: grid; place-items: center; width: 24px; height: 24px; }
-.chatbot-toggle-icon svg { width: 24px; height: 24px; }
+.chatbot-toggle-icon { display: grid; place-items: center; width: 22px; height: 22px; }
+.chatbot-toggle-icon svg { width: 22px; height: 22px; }
 .chatbot-toggle-icon .cti-close { display: none; }
 .chatbot-toggle.active .cti-chat { display: none; }
 .chatbot-toggle.active .cti-close { display: block; }
 
 .chatbot-container {
   position: fixed;
-  right: var(--space-lg);
-  bottom: calc(56px + var(--space-xl) + env(safe-area-inset-bottom, 0px));
+  right: var(--space-md);
+  bottom: calc(48px + var(--space-lg) + env(safe-area-inset-bottom, 0px));
   z-index: var(--z-dropdown);
   display: flex;
   flex-direction: column;
@@ -39,12 +40,13 @@
   height: 520px;
   /* vh first for engines without dvh, then dvh so the panel shrinks with the
      visual viewport (mobile keyboard) instead of hiding the input under it. */
-  max-height: calc(100vh - 160px);
-  max-height: calc(100dvh - 160px);
+  max-height: calc(100vh - 140px);
+  max-height: calc(100dvh - 140px);
   border: var(--rule-hair) solid var(--color-rule);
   border-radius: var(--radius-card);
   background: var(--color-paper-2);
   color: var(--color-ink);
+  box-shadow: var(--shadow-popover);
   transition: opacity var(--dur-short) var(--ease-out), transform var(--dur-short) var(--ease-out), visibility 0s linear var(--dur-short);
 }
 /* Optional visualViewport hook: --chat-vvh may be set by JS to the live visual

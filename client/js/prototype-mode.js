@@ -89,9 +89,12 @@ window.__enableDemoRoleSwitcher = function() {
     if (c) return;
     c = document.createElement('div');
     c.id = 'demoRoleSwitcher';
-    c.style.cssText = 'position:fixed;bottom:16px;left:16px;z-index:9999;background:var(--glass-bg,#111);color:#fff;border:1px solid var(--glass-border,#333);border-radius:8px;padding:6px 8px;display:flex;gap:6px;align-items:center;font:12px system-ui;backdrop-filter:blur(8px)';
-    c.innerHTML = '<span style="opacity:.8">Demo role</span>'+
-      ['student','teacher','admin'].map(r=>`<button data-r="${r}" style="cursor:pointer;border:1px solid #555;background:transparent;color:#fff;border-radius:6px;padding:4px 8px">${r}</button>`).join('');
+    c.style.cssText = 'position:fixed;bottom:14px;left:14px;z-index:350;background:var(--color-paper-2);color:var(--color-ink);border:1px solid var(--color-rule);border-radius:999px;padding:4px 6px 4px 10px;display:flex;gap:4px;align-items:center;font:500 11px var(--font-outlier,ui-monospace,monospace);box-shadow:var(--shadow-float)';
+    c.innerHTML = '<span style="color:var(--color-muted);margin-right:2px;letter-spacing:0.04em;text-transform:uppercase">Role</span>'+
+      ['student','teacher','admin'].map(r=>{
+        const active = (localStorage.getItem('demoRole') || JSON.parse(localStorage.getItem('user') || '{}').role) === r;
+        return `<button type="button" data-r="${r}" style="cursor:pointer;border:1px solid ${active ? 'var(--color-accent)' : 'transparent'};background:${active ? 'var(--accent-wash)' : 'transparent'};color:${active ? 'var(--color-accent-text)' : 'var(--color-ink-2)'};border-radius:999px;padding:4px 9px;font:inherit;text-transform:capitalize;transition:background-color 120ms ease,color 120ms ease">${r}</button>`;
+      }).join('');
     c.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{ localStorage.setItem('demoRole', b.dataset.r); localStorage.removeItem('accessToken'); location.reload(); }));
     document.body.appendChild(c);
   } catch {}

@@ -186,9 +186,9 @@ function renderAssignmentStats(stats) {
         setStat('avgSubmissionRate', '--%');
         return;
     }
-    setStat('totalAssignments', String(stats.totalAssignments));
-    setStat('activeAssignments', String(stats.activeAssignments));
-    setStat('pendingSubmissions', String(stats.pendingSubmissions));
+    setStat('totalAssignments', stats.totalAssignments === null || stats.totalAssignments === undefined ? '0' : String(stats.totalAssignments));
+    setStat('activeAssignments', stats.activeAssignments === null || stats.activeAssignments === undefined ? '0' : String(stats.activeAssignments));
+    setStat('pendingSubmissions', stats.pendingSubmissions === null || stats.pendingSubmissions === undefined ? '0' : String(stats.pendingSubmissions));
     setStat('avgSubmissionRate', stats.avgSubmissionRate === null || stats.avgSubmissionRate === undefined
         ? '--%'
         : `${stats.avgSubmissionRate}%`);

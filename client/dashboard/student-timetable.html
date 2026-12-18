@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Timetable · ITERasn hub</title>
     <meta name="description" content="Timetable on ITERasn hub, the portal for ITER, SOA University students, teachers and admins.">
-    <meta name="theme-color" content="#0f0b0b">
+    <meta name="theme-color" content="#f8f7f4">
     <link rel="icon" href="/assets/icon.png">
     <link rel="apple-touch-icon" href="/assets/icon.png">
     <!-- SECURITY: Immediate authentication check before any content loads -->
@@ -63,7 +63,7 @@
                 var theme = raw;
                 if (raw !== null) {
                     try { theme = JSON.parse(raw); } catch (error) { theme = raw.replace(/"/g, ''); }
-                } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
+                } else {
                     theme = 'light';
                 }
                 if (theme !== 'light' && theme !== 'dark') return;
@@ -400,21 +400,26 @@
         }
 
         .reconnect-cta {
-            display: inline-block;
-            margin-top: 0.6rem;
-            padding: var(--space-xs) 0.9rem;
-            border: 1px solid var(--primary);
-            border-radius: 0;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 40px;
+            margin-top: 0.75rem;
+            padding: 0 var(--space-md);
+            border: 1px solid var(--color-accent);
+            border-radius: var(--radius-pill);
             font-family: var(--font-body);
-            font-size: 0.68rem;
+            font-size: var(--text-sm);
+            font-weight: 600;
             letter-spacing: normal;
             color: var(--color-accent-text);
             text-decoration: none;
             background: transparent;
+            transition: background-color 140ms var(--ease-out), border-color 140ms var(--ease-out);
         }
 
         .reconnect-cta:hover {
-            background: color-mix(in oklab, var(--color-accent) 8%, transparent);
+            background: var(--accent-wash);
         }
 
         .cache-badge {

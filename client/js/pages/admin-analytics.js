@@ -98,15 +98,34 @@ function renderAnalyticsCharts(data) {
         } else {
             clearChartMessage(userCtx);
             new Chart(userCtx, {
-                type: 'pie',
+                type: 'doughnut',
                 data: {
                     labels: ['Students', 'Teachers', 'Admins'],
-                    datasets: [{ data: [students, teachers, admins], backgroundColor: ['#6366f1','#22c55e','#f59e0b'], borderWidth: 0 }]
+                    datasets: [{
+                        data: [students, teachers, admins],
+                        backgroundColor: ['#d71921', isLight ? '#3d6b82' : '#78b0cf', isLight ? '#665f5a' : '#b7afa8'],
+                        borderColor: isLight ? '#ede9e6' : '#1b1716',
+                        borderWidth: 3,
+                        hoverOffset: 4
+                    }]
                 },
                 options: {
+                    cutout: '68%',
                     plugins: {
-                        legend: { position: 'bottom', labels: { color: tickColor } }
-                    }
+                        legend: {
+                            position: 'bottom',
+                            labels: {
+                                color: tickColor,
+                                usePointStyle: true,
+                                pointStyle: 'circle',
+                                boxWidth: 8,
+                                boxHeight: 8,
+                                padding: 18,
+                                font: { family: 'IBM Plex Mono, monospace', size: 11 }
+                            }
+                        }
+                    },
+                    layout: { padding: { bottom: 8 } }
                 }
             });
         }
@@ -128,13 +147,13 @@ function renderAnalyticsCharts(data) {
                 type: 'bar',
                 data: {
                     labels: departments.map(d=>d.name),
-                    datasets: [{ label: 'Users', data: departments.map(d=>d.total ?? d.count ?? 0), backgroundColor: '#d71921' }]
+                    datasets: [{ label: 'Users', data: departments.map(d=>d.total ?? d.count ?? 0), backgroundColor: '#d71921', borderRadius: 2, maxBarThickness: 48 }]
                 },
                 options: {
                     plugins: { legend: { display: false } },
                     scales: {
-                        x: { ticks: { color: tickColor }, grid: { display: false } },
-                        y: { beginAtZero: true, ticks: { color: tickColor, precision: 0 }, grid: { color: gridColor } }
+                        x: { ticks: { color: tickColor, font: { family: 'IBM Plex Mono, monospace', size: 11 } }, grid: { display: false }, border: { color: gridColor } },
+                        y: { beginAtZero: true, ticks: { color: tickColor, precision: 0, font: { family: 'IBM Plex Mono, monospace', size: 11 } }, grid: { color: gridColor }, border: { display: false } }
                     }
                 }
             });

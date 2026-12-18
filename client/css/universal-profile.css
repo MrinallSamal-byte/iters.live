@@ -1,104 +1,118 @@
-/* Universal Profile Styles */
+/* Universal Profile Component - Token-aligned with tokens.css / app.css */
 .universal-profile {
     position: fixed;
-    top: var(--space-md, 16px);
-    right: var(--space-lg, 24px);
-    z-index: 1000;
+    top: 12px;
+    right: 20px;
+    z-index: var(--z-sticky, 200);
 }
 
 .universal-profile .profile-avatar-btn {
+    position: relative;
+    display: grid;
+    place-items: center;
     width: 40px;
     height: 40px;
-    border-radius: 50%;
-    border: 1px solid var(--color-rule, rgba(255, 255, 255, 0.2));
-    background: var(--color-paper-2, rgba(255, 255, 255, 0.1));
-    backdrop-filter: blur(10px);
-    cursor: pointer;
-    position: relative;
-    overflow: hidden;
-    transition: all 0.3s ease;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    box-shadow: none;
     padding: 0;
+    border: 1px solid var(--color-accent);
+    border-radius: var(--radius-pill, 999px);
+    background: var(--color-accent);
+    color: var(--color-accent-ink);
+    cursor: pointer;
+    overflow: visible;
+    transition: transform var(--dur-micro, 120ms) var(--ease-out, ease), border-color var(--dur-micro, 120ms) var(--ease-out, ease), background-color var(--dur-micro, 120ms) var(--ease-out, ease);
 }
 
 .universal-profile .profile-avatar-btn:hover {
-    transform: scale(1.06);
-    box-shadow: none;
+    background: color-mix(in oklab, var(--color-accent) 86%, var(--color-ink));
+    transform: scale(1.04);
+}
+
+.universal-profile .profile-avatar-btn:active {
+    transform: scale(0.96);
+}
+
+.universal-profile .profile-avatar-btn:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 3px;
 }
 
 .profile-avatar-img {
     width: 100%;
     height: 100%;
     object-fit: cover;
+    border-radius: var(--radius-pill, 999px);
 }
 
 .profile-avatar-initials {
-    font-size: 15px;
+    font-family: var(--font-body);
+    font-size: 0.875rem;
     font-weight: 700;
-    color: var(--color-ink, var(--text-primary, #fff));
+    line-height: 1;
+    letter-spacing: 0.02em;
+    color: var(--color-accent-ink);
 }
 
 .profile-status-indicator {
     position: absolute;
-    bottom: 1px;
-    right: 1px;
-    width: 10px;
-    height: 10px;
-    background: #10b981;
-    border: 2px solid var(--color-paper, var(--bg-primary, #0a0a1a));
+    bottom: -1px;
+    right: -1px;
+    width: 11px;
+    height: 11px;
+    border: 2px solid var(--color-paper);
     border-radius: 50%;
-    animation: pulse-status 2s infinite;
+    background: var(--color-success);
+    pointer-events: none;
 }
 
-@keyframes pulse-status {
-    0%, 100% { transform: scale(1); opacity: 1; }
-    50% { transform: scale(1.1); opacity: 0.8; }
-}
-
+/* Dropdown menu */
 .profile-dropdown {
     position: absolute;
-    top: 60px;
+    top: calc(100% + 10px);
     right: 0;
-    width: 320px;
-    background: var(--glass-bg, rgba(10, 10, 26, 0.95));
-    backdrop-filter: blur(20px);
-    border: 1px solid var(--glass-border, rgba(255,255,255,0.1));
-    border-radius: 16px;
+    z-index: var(--z-dropdown, 100);
+    width: 288px;
+    background: var(--color-paper-2);
+    border: 1px solid var(--color-rule);
+    border-radius: var(--radius-card, 6px);
+    box-shadow: var(--shadow-popover);
+    overflow: hidden;
     opacity: 0;
     visibility: hidden;
-    transform: translateY(-10px);
-    transition: all 0.3s ease;
-    box-shadow: 0 20px 60px rgba(0,0,0,0.42);
+    pointer-events: none;
+    transform: translateY(-6px) scale(0.98);
+    transform-origin: top right;
+    transition: opacity var(--dur-short, 220ms) var(--ease-out, ease), transform var(--dur-short, 220ms) var(--ease-out, ease), visibility 0s linear var(--dur-short, 220ms);
 }
 
-.profile-dropdown.active {
+.profile-dropdown.active,
+.profile-dropdown.show {
     opacity: 1;
     visibility: visible;
-    transform: translateY(0);
+    pointer-events: auto;
+    transform: none;
+    transition: opacity var(--dur-short, 220ms) var(--ease-out, ease), transform var(--dur-short, 220ms) var(--ease-out, ease), visibility 0s linear 0s;
 }
 
 .profile-dropdown-header {
-    padding: 20px;
     display: flex;
-    gap: 15px;
     align-items: center;
-    background: rgba(215, 25, 33, 0.12);
+    gap: var(--space-sm, 12px);
+    padding: var(--space-md, 16px);
+    background: var(--color-paper);
+    border-bottom: 1px solid var(--color-rule);
 }
 
 .profile-dropdown-avatar {
-    width: 55px;
-    height: 55px;
-    border-radius: 50%;
-    overflow: hidden;
-    border: 2px solid var(--primary, #d71921);
     flex-shrink: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: var(--glass-bg, rgba(255,255,255,0.1));
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    overflow: hidden;
+    border: 1px solid var(--color-accent);
+    border-radius: var(--radius-pill, 999px);
+    background: var(--color-accent);
+    color: var(--color-accent-ink);
 }
 
 .profile-dropdown-img {
@@ -108,9 +122,9 @@
 }
 
 .profile-dropdown-initials {
-    font-size: 22px;
+    font-size: 1rem;
     font-weight: 700;
-    color: var(--text-primary, #fff);
+    color: var(--color-accent-ink);
 }
 
 .profile-dropdown-info {
@@ -119,39 +133,44 @@
 }
 
 .profile-dropdown-name {
-    font-weight: 700;
-    font-size: 17px;
-    color: var(--text-primary, #fff);
+    margin-bottom: 2px;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    color: var(--color-ink);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    margin-bottom: 3px;
 }
 
 .profile-dropdown-role {
-    font-size: 13px;
-    /* accent-text is the tokenised text-safe red in both themes (accent itself fails on small text) */
-    color: var(--color-accent-text, var(--primary, #d71921));
-    text-transform: capitalize;
-    font-weight: 600;
+    font-family: var(--font-outlier);
+    font-size: 0.7rem;
+    font-weight: 500;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--color-accent-text);
 }
 
 .profile-dropdown-id {
-    font-size: 12px;
-    color: var(--text-secondary, rgba(255,255,255,0.62));
-    margin-top: 3px;
+    margin-top: 2px;
+    font-family: var(--font-outlier);
+    font-size: 0.72rem;
+    color: var(--color-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .profile-dropdown-divider {
     height: 1px;
-    background: var(--glass-border, rgba(255,255,255,0.1));
-    margin: 8px 15px;
+    margin: 4px 8px;
+    background: var(--color-rule);
 }
 
 .profile-dropdown-menu {
     list-style: none;
-    padding: 8px;
     margin: 0;
+    padding: 6px;
 }
 
 .profile-dropdown-menu li {
@@ -159,145 +178,157 @@
 }
 
 .profile-dropdown-item {
-    width: 100%;
-    padding: 12px 15px;
-    background: none;
-    border: none;
-    border-radius: 10px;
     display: flex;
     align-items: center;
-    gap: 12px;
-    cursor: pointer;
-    transition: all 0.2s ease;
-    color: var(--text-primary, #fff);
-    font-size: 14px;
-    text-align: left;
+    gap: 10px;
+    width: 100%;
+    min-height: 40px;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: var(--radius-card, 6px);
+    background: transparent;
+    color: var(--color-ink-2);
+    font: inherit;
+    font-size: var(--text-sm, 0.875rem);
     font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color var(--dur-micro, 120ms) var(--ease-out, ease), color var(--dur-micro, 120ms) var(--ease-out, ease);
 }
 
-.profile-dropdown-item:hover {
-    background: var(--glass-hover, rgba(215, 25, 33, 0.12));
-    transform: translateX(5px);
+.profile-dropdown-item:hover,
+.profile-dropdown-link:hover {
+    background: var(--color-paper-3);
+    color: var(--color-ink);
+}
+
+.profile-dropdown-item:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: -2px;
 }
 
 .profile-dropdown-item-danger {
-    /* theme-aware error token instead of a fixed mid-red that fails on light surfaces */
-    color: var(--color-error, #ef4444);
+    color: var(--color-error);
 }
 
 .profile-dropdown-item-danger:hover {
-    background: rgba(239, 68, 68, 0.15);
+    background: color-mix(in oklab, var(--color-error) 12%, transparent);
+    color: var(--color-error);
 }
 
 .profile-dropdown-icon {
-    font-size: 20px;
-    width: 24px;
-    text-align: center;
+    display: inline-grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    font-size: 1rem;
+    opacity: 0.85;
 }
 
+/* Profile modals */
 .profile-modal {
     position: fixed;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background: rgba(0,0,0,0.8);
-    backdrop-filter: blur(8px);
+    inset: 0;
     z-index: 10020;
     display: flex;
     align-items: center;
     justify-content: center;
     padding: 16px;
-    box-sizing: border-box;
+    background: var(--color-scrim);
+    backdrop-filter: blur(6px);
     overflow-y: auto;
-    animation: fadeIn 0.3s ease;
+    animation: profile-fade-in 180ms var(--ease-out, ease);
 }
 
-@keyframes fadeIn {
+@keyframes profile-fade-in {
     from { opacity: 0; }
     to { opacity: 1; }
 }
 
-.profile-modal-content {
-    background: var(--glass-bg, rgba(10, 10, 26, 0.95));
-    backdrop-filter: blur(20px);
-    border: 1px solid var(--glass-border, rgba(255,255,255,0.1));
-    border-radius: 20px;
-    width: 100%;
-    max-width: 560px;
-    max-height: calc(100vh - 32px);
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
-    animation: slideUp 0.3s ease;
+@keyframes profile-slide-up {
+    from { opacity: 0; transform: translateY(12px) scale(0.985); }
+    to { opacity: 1; transform: none; }
 }
 
-@keyframes slideUp {
-    from { transform: translateY(20px); opacity: 0; }
-    to { transform: translateY(0); opacity: 1; }
+.profile-modal-content {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-width: 540px;
+    max-height: calc(100dvh - 32px);
+    overflow: hidden;
+    background: var(--color-paper-2);
+    border: 1px solid var(--color-rule);
+    border-radius: var(--radius-card, 6px);
+    box-shadow: var(--shadow-popover);
+    color: var(--color-ink);
+    animation: profile-slide-up 220ms var(--ease-out, ease);
 }
 
 .profile-modal-large {
-    max-width: 760px;
+    max-width: 720px;
 }
 
 .profile-modal-header {
-    padding: 25px;
-    border-bottom: 1px solid var(--glass-border, rgba(255,255,255,0.1));
     display: flex;
-    justify-content: space-between;
     align-items: center;
-    background: rgba(215, 25, 33, 0.14);
+    justify-content: space-between;
+    gap: var(--space-sm, 12px);
+    padding: var(--space-md, 16px) var(--space-lg, 24px);
+    background: var(--color-paper);
+    border-bottom: 1px solid var(--color-rule);
 }
 
 .profile-modal-header h3 {
     margin: 0;
-    font-size: 22px;
-    color: var(--text-primary, #fff);
-    font-weight: 700;
+    font-family: var(--font-body);
+    font-size: var(--text-lg, 1.25rem);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--color-ink);
 }
 
 .profile-modal-close {
-    background: rgba(255,255,255,0.1);
-    border: none;
-    font-size: 28px;
-    color: var(--text-secondary, rgba(255,255,255,0.7));
-    cursor: pointer;
-    width: 38px;
-    height: 38px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 10px;
-    transition: all 0.2s ease;
-    line-height: 1;
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
     flex-shrink: 0;
+    padding: 0;
+    border: 1px solid var(--color-rule);
+    border-radius: var(--radius-pill, 999px);
+    background: transparent;
+    color: var(--color-ink-2);
+    font-size: 1.25rem;
+    line-height: 1;
+    cursor: pointer;
+    transition: background-color var(--dur-micro, 120ms) var(--ease-out, ease), border-color var(--dur-micro, 120ms) var(--ease-out, ease), color var(--dur-micro, 120ms) var(--ease-out, ease);
 }
 
 .profile-modal-close:hover {
-    background: rgba(239, 68, 68, 0.2);
-    color: #ef4444;
-    transform: rotate(90deg);
+    background: color-mix(in oklab, var(--color-error) 12%, transparent);
+    border-color: color-mix(in oklab, var(--color-error) 40%, transparent);
+    color: var(--color-error);
 }
 
 .profile-modal-body {
-    padding: 30px;
+    padding: var(--space-lg, 24px);
     overflow-y: auto;
     overflow-x: hidden;
 }
 
 .profile-upload-preview {
-    width: 200px;
-    height: 200px;
-    margin: 0 auto 25px;
-    border-radius: 50%;
-    overflow: hidden;
-    border: 4px solid var(--primary, #d71921);
-    background: var(--glass-bg, rgba(255,255,255,0.05));
     display: flex;
     align-items: center;
     justify-content: center;
-    box-shadow: none;
+    width: 176px;
+    height: 176px;
+    margin: 0 auto var(--space-lg, 24px);
+    overflow: hidden;
+    border: 2px solid var(--color-accent);
+    border-radius: var(--radius-pill, 999px);
+    background: var(--color-paper);
 }
 
 .profile-upload-preview img {
@@ -308,40 +339,38 @@
 
 .profile-preview-placeholder {
     text-align: center;
-    color: var(--text-secondary, rgba(255,255,255,0.62));
+    color: var(--color-muted);
 }
 
 .profile-preview-placeholder span {
-    font-size: 60px;
     display: block;
-    margin-bottom: 10px;
+    margin-bottom: 6px;
+    font-size: 2.5rem;
 }
 
 .profile-preview-placeholder p {
     margin: 0;
-    font-size: 14px;
+    font-size: var(--text-sm, 0.875rem);
 }
 
+/* Digital ID Card */
 .id-card {
-    background: rgba(24, 24, 24, 0.98);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 32px;
-    padding: 34px;
-    color: #f5f4ef;
-    box-shadow: 0 26px 60px rgba(0,0,0,0.42);
     position: relative;
     overflow: hidden;
+    padding: var(--space-lg, 24px);
+    border: 1px solid var(--color-rule);
+    border-left: 3px solid var(--color-accent);
+    border-radius: var(--radius-card, 6px);
+    background: var(--color-paper);
+    color: var(--color-ink);
 }
 
 .id-card::before {
     content: '';
     position: absolute;
     inset: 0;
-    background-image:
-        linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
-    background-size: 26px 26px;
-    opacity: 0.45;
+    background-image: radial-gradient(var(--dot-grid) 1px, transparent 1px);
+    background-size: 16px 16px;
     pointer-events: none;
 }
 
@@ -352,58 +381,64 @@
 
 .id-card-header {
     display: flex;
-    gap: 15px;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 26px;
-    padding-bottom: 18px;
-    border-bottom: 1px solid rgba(255,255,255,0.12);
+    gap: var(--space-md, 16px);
+    margin-bottom: var(--space-lg, 24px);
+    padding-bottom: var(--space-md, 16px);
+    border-bottom: 1px solid var(--color-rule);
 }
 
 .id-card-logo {
-    width: 62px;
-    height: 62px;
-    border-radius: 18px;
-    object-fit: contain;
-    background: #f5f4ef;
-    padding: 6px;
+    width: 52px;
+    height: 52px;
     flex-shrink: 0;
+    padding: 4px;
+    border: 1px solid var(--color-rule);
+    border-radius: var(--radius-card, 6px);
+    background: var(--color-ink);
+    object-fit: contain;
+}
+
+body.light-theme .id-card-logo {
+    background: var(--color-paper);
 }
 
 .id-card-college h4 {
-    margin: 0 0 5px 0;
-    font-size: 1.2rem;
+    margin: 0 0 4px;
+    font-family: var(--font-body);
+    font-size: 1.05rem;
     font-weight: 700;
-    line-height: 1.3;
-    letter-spacing: -0.03em;
+    line-height: 1.25;
+    color: var(--color-ink);
 }
 
 .id-card-college p {
     margin: 0;
-    font-size: 0.82rem;
-    opacity: 0.78;
-    letter-spacing: 0.12em;
+    font-family: var(--font-outlier);
+    font-size: 0.72rem;
+    letter-spacing: 0.08em;
     text-transform: uppercase;
+    color: var(--color-muted);
 }
 
 .id-card-body {
     display: grid;
-    grid-template-columns: 148px 1fr;
-    gap: 24px;
-    margin-bottom: 24px;
+    grid-template-columns: 132px minmax(0, 1fr);
+    gap: var(--space-lg, 24px);
+    margin-bottom: var(--space-lg, 24px);
 }
 
 .id-card-photo {
-    width: 148px;
-    height: 188px;
-    border-radius: 24px;
-    overflow: hidden;
-    border: 1px solid rgba(255,255,255,0.16);
-    background: rgba(255, 255, 255, 0.08);
     display: flex;
     align-items: center;
     justify-content: center;
-    box-shadow: inset 0 1px 0 rgba(255,255,255,0.08);
+    width: 132px;
+    height: 164px;
+    overflow: hidden;
+    border: 1px solid var(--color-rule);
+    border-radius: var(--radius-card, 6px);
+    background: var(--color-paper-2);
 }
 
 .id-card-photo img {
@@ -417,121 +452,129 @@
 }
 
 .id-card-photo-placeholder span {
-    font-size: 56px;
-    font-weight: 700;
+    font-family: var(--font-display);
+    font-size: 2.75rem;
+    font-weight: 800;
+    color: var(--color-accent-text);
 }
 
 .id-card-details {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 14px 16px;
+    gap: var(--space-sm, 12px);
 }
 
 .id-card-field {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    padding: 0.9rem 0.95rem;
-    border-radius: 18px;
-    background: rgba(255,255,255,0.04);
-    border: 1px solid rgba(255,255,255,0.06);
+    gap: 4px;
+    padding: 10px 12px;
+    border: 1px solid var(--color-rule);
+    border-radius: var(--radius-card, 6px);
+    background: var(--color-paper-2);
 }
 
 .id-card-field label,
 .id-card-field .id-card-field-label {
-    font-size: 10px;
-    opacity: 0.72;
+    font-family: var(--font-outlier);
+    font-size: 0.65rem;
+    font-weight: 500;
+    letter-spacing: 0.1em;
     text-transform: uppercase;
-    letter-spacing: 0.18em;
-    font-weight: 700;
+    color: var(--color-muted);
 }
 
 .id-card-field span {
-    font-size: 15px;
-    font-weight: 700;
-    line-height: 1.35;
+    font-size: 0.9rem;
+    font-weight: 600;
+    line-height: 1.3;
+    color: var(--color-ink);
     overflow-wrap: anywhere;
 }
 
 .id-card-footer {
     display: flex;
-    justify-content: space-between;
     align-items: center;
-    gap: 1rem;
-    padding-top: 18px;
-    border-top: 1px solid rgba(255,255,255,0.12);
+    justify-content: space-between;
+    gap: var(--space-md, 16px);
+    padding-top: var(--space-md, 16px);
+    border-top: 1px solid var(--color-rule);
 }
 
 .id-card-footer p {
     margin: 0;
-    font-size: 0.86rem;
-    opacity: 0.9;
-    font-weight: 600;
+    font-family: var(--font-outlier);
+    font-size: 0.78rem;
+    color: var(--color-ink-2);
 }
 
 .id-card-actions {
     display: flex;
     justify-content: center;
-    margin-top: 1.25rem;
+    margin-top: var(--space-md, 16px);
 }
 
 .id-card-qr {
-    width: 60px;
-    height: 60px;
-    background: white;
-    border-radius: 14px;
     display: flex;
     align-items: center;
     justify-content: center;
-    box-shadow: 0 10px 24px rgba(0,0,0,0.18);
+    width: 56px;
+    height: 56px;
+    padding: 4px;
+    border: 1px solid var(--color-rule);
+    border-radius: var(--radius-card, 6px);
+    background: var(--color-ink);
 }
 
+/* Settings form inside profile modal (scoped so dashboard styles stay untouched) */
 .settings-section {
-    margin-bottom: 30px;
+    margin-bottom: var(--space-lg, 24px);
 }
 
 .settings-section:last-of-type {
-    margin-bottom: 20px;
+    margin-bottom: var(--space-md, 16px);
 }
 
 .settings-section h4 {
-    margin: 0 0 18px 0;
-    color: var(--text-primary, #fff);
-    font-size: 17px;
-    font-weight: 700;
-    padding-bottom: 10px;
-    border-bottom: 2px solid var(--glass-border, rgba(255,255,255,0.1));
+    margin: 0 0 var(--space-md, 16px);
+    padding-bottom: var(--space-xs, 8px);
+    border-bottom: 1px solid var(--color-rule);
+    font-family: var(--font-body);
+    font-size: var(--text-md, 1rem);
+    font-weight: 600;
+    color: var(--color-ink);
 }
 
 .profile-modal .form-group {
-    margin-bottom: 18px;
+    margin-bottom: var(--space-md, 16px);
 }
 
 .profile-modal .form-group label {
     display: block;
-    margin-bottom: 8px;
-    color: var(--color-ink-2, rgba(255,255,255,0.8));
-    font-size: 14px;
-    font-weight: 500;
+    margin-bottom: 6px;
+    font-size: var(--text-sm, 0.875rem);
+    font-weight: 600;
+    color: var(--color-ink-2);
 }
 
 .profile-modal .form-control {
     width: 100%;
-    padding: 12px 15px;
-    background: color-mix(in oklab, var(--color-ink) 6%, var(--color-paper));
-    border: 1px solid var(--color-rule, rgba(255,255,255,0.2));
-    border-radius: 10px;
-    color: var(--color-ink, #fff);
-    font-size: 14px;
-    transition: all 0.2s ease;
+    min-height: 44px;
+    padding: 10px 12px;
+    border: 1px solid var(--color-rule);
+    border-radius: var(--radius-card, 6px);
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font: inherit;
+    font-size: var(--text-sm, 0.875rem);
     box-sizing: border-box;
+    transition: border-color var(--dur-micro, 120ms) var(--ease-out, ease);
 }
 
 .profile-modal .form-control:focus {
-    outline: none;
-    border-color: var(--color-accent, #d71921);
-    background: color-mix(in oklab, var(--color-accent) 8%, var(--color-paper));
-    box-shadow: 0 0 0 4px rgba(215, 25, 33, 0.12);
+    outline: 2px solid var(--color-focus);
+    outline-offset: 1px;
+    border-color: var(--color-accent);
 }
 
 .profile-modal .form-control:read-only {
@@ -540,71 +583,62 @@
 }
 
 .profile-modal .form-control::placeholder {
-    color: var(--color-muted, rgba(255,255,255,0.62));
+    color: var(--color-muted);
 }
 
-/* Scoped Button Styles for Profile Modals only (never override dashboard app.css buttons) */
 .universal-profile .btn,
 .profile-modal .btn {
-    padding: 12px 24px;
-    border: none;
-    border-radius: 10px;
-    font-size: 14px;
-    font-weight: 600;
-    cursor: pointer;
-    transition: all 0.3s ease;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 8px;
+    min-height: 40px;
+    padding: 0 20px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-pill, 999px);
+    font: inherit;
+    font-size: var(--text-sm, 0.875rem);
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color var(--dur-micro, 120ms) var(--ease-out, ease), border-color var(--dur-micro, 120ms) var(--ease-out, ease), color var(--dur-micro, 120ms) var(--ease-out, ease);
 }
 
 .universal-profile .btn-primary,
 .profile-modal .btn-primary {
-    background: var(--primary, #d71921);
-    color: white;
-    box-shadow: none;
+    background: var(--color-accent);
+    border-color: var(--color-accent);
+    color: var(--color-accent-ink);
 }
 
 .universal-profile .btn-primary:hover,
 .profile-modal .btn-primary:hover {
-    transform: translateY(-2px);
-    box-shadow: none;
+    background: color-mix(in oklab, var(--color-accent) 85%, var(--color-ink));
 }
 
 .universal-profile .btn-primary:disabled,
 .profile-modal .btn-primary:disabled {
-    opacity: 0.5;
+    opacity: 0.55;
     cursor: not-allowed;
-    transform: none;
 }
 
 .universal-profile .btn-secondary,
 .profile-modal .btn-secondary {
-    background: color-mix(in oklab, var(--color-ink) 8%, transparent);
-    color: var(--color-ink, #fff);
-    border: 1px solid var(--color-rule, rgba(255,255,255,0.2));
+    background: transparent;
+    border-color: var(--color-rule);
+    color: var(--color-ink);
 }
 
 .universal-profile .btn-secondary:hover,
 .profile-modal .btn-secondary:hover {
-    background: color-mix(in oklab, var(--color-ink) 14%, transparent);
-    transform: translateY(-2px);
+    background: var(--color-paper-3);
+    border-color: var(--color-ink-2);
 }
 
+/* Responsive */
 @media (max-width: 1023px) {
     .universal-profile {
-        top: var(--space-sm, 12px);
-        right: var(--space-md, 16px);
-    }
-
-    .universal-profile .profile-avatar-btn {
-        width: 40px;
-        height: 40px;
-    }
-
-    .profile-avatar-initials {
-        font-size: 15px;
+        top: 10px;
+        right: 12px;
     }
 }
 
@@ -615,26 +649,8 @@
     }
 
     .profile-dropdown {
-        width: min(320px, calc(100vw - 24px));
+        width: min(300px, calc(100vw - 24px));
         max-width: calc(100vw - 24px);
-        right: 0;
-        left: auto;
-    }
-
-    .profile-modal-content {
-        max-width: calc(100vw - 28px);
-        max-height: calc(100vh - 28px);
-    }
-
-    .id-card {
-        padding: 24px;
-        border-radius: 26px;
-    }
-
-    .id-card-header {
-        flex-direction: column;
-        align-items: flex-start;
-        text-align: left;
     }
 
     .id-card-body {
@@ -644,232 +660,44 @@
 
     .id-card-photo {
         margin: 0 auto;
-        width: 132px;
-        height: 168px;
     }
 
     .id-card-details {
         grid-template-columns: 1fr;
     }
 
-    .id-card-field {
-        align-items: center;
-    }
-
     .profile-modal-body {
-        padding: 20px;
+        padding: var(--space-md, 16px);
     }
 
     .profile-upload-preview {
-        width: 160px;
-        height: 160px;
+        width: 148px;
+        height: 148px;
     }
 }
 
 @media (max-width: 480px) {
-    .profile-modal {
-        padding: 12px;
-    }
-
-    .profile-modal-content {
-        max-width: calc(100vw - 24px);
-        max-height: calc(100vh - 24px);
-        border-radius: 18px;
-    }
-
-    .profile-modal-header {
-        padding: 16px 18px;
-        gap: 12px;
-    }
-
-    .profile-modal-header h3 {
-        font-size: 20px;
-    }
-
-    .profile-modal-body {
-        padding: 16px;
-    }
-
-    .profile-dropdown-name {
-        font-size: 15px;
-    }
-
-    .profile-dropdown-avatar {
-        width: 50px;
-        height: 50px;
-    }
-
-    .id-card-logo {
-        width: 60px;
-        height: 60px;
-    }
-
-    .id-card-college h4 {
-        font-size: 16px;
-    }
-
-    .id-card {
-        padding: 18px;
-        border-radius: 22px;
-    }
-
     .id-card-header {
-        gap: 12px;
-        margin-bottom: 18px;
-        padding-bottom: 14px;
-    }
-
-    .id-card-body {
-        gap: 16px;
-        margin-bottom: 18px;
-    }
-
-    .id-card-photo {
-        width: 120px;
-        height: 148px;
-        border-radius: 20px;
-    }
-
-    .id-card-photo-placeholder span {
-        font-size: 46px;
-    }
-
-    .id-card-field {
-        padding: 0.8rem 0.85rem;
-        border-radius: 16px;
-    }
-
-    .id-card-field label,
-    .id-card-field .id-card-field-label {
-        letter-spacing: 0.14em;
-    }
-
-    .id-card-field span {
-        font-size: 14px;
+        flex-direction: column;
+        align-items: flex-start;
     }
 
     .id-card-footer {
         flex-direction: column;
         align-items: flex-start;
-        gap: 0.75rem;
     }
 
     .id-card-actions .btn {
         width: 100%;
-        justify-content: center;
     }
 }
 
-body.light-theme .id-card {
-    background: rgba(255, 255, 255, 0.98);
-    color: #161616;
-    border-color: rgba(19, 19, 19, 0.08);
-}
-
-body.light-theme .id-card::before {
-    background-image:
-        linear-gradient(rgba(19, 19, 19, 0.05) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(19, 19, 19, 0.05) 1px, transparent 1px);
-}
-
-body.light-theme .id-card-field {
-    background: rgba(19, 19, 19, 0.03);
-    border-color: rgba(19, 19, 19, 0.06);
-}
-
-body.light-theme .id-card-header,
-body.light-theme .id-card-footer {
-    border-color: rgba(19, 19, 19, 0.08);
-}
-
-/* ITERasn hub workspace profile refresh */
-body:not(.nothing-home) .universal-profile .profile-avatar-btn,
-body:not(.nothing-home) .profile-icon {
-    border-color: rgba(215, 25, 33, 0.2);
-    background: var(--color-paper-2, rgba(16, 16, 16, 0.92));
-    box-shadow: 0 12px 24px rgba(0, 0, 0, 0.16);
-}
-
-body.light-theme:not(.nothing-home) .universal-profile .profile-avatar-btn,
-body.light-theme:not(.nothing-home) .profile-icon {
-    border-color: rgba(19, 19, 19, 0.14);
-    background: var(--color-paper-2, #ffffff);
-}
-
-body:not(.nothing-home) .universal-profile .profile-avatar-btn:hover,
-body:not(.nothing-home) .profile-icon:hover {
-    box-shadow: none;
-}
-
-body:not(.nothing-home) .profile-status-indicator {
-    border-color: var(--color-paper, rgba(12, 12, 12, 0.95));
-    box-shadow: 0 0 0 6px rgba(34, 197, 94, 0.08);
-}
-
-body:not(.nothing-home) .profile-dropdown,
-body:not(.nothing-home) .profile-modal-content {
-    background: rgba(14, 14, 14, 0.94);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 24px;
-    box-shadow: 0 26px 60px rgba(0, 0, 0, 0.35);
-}
-
-body.light-theme .profile-dropdown,
-body.light-theme .profile-modal-content {
-    background: rgba(255, 255, 255, 0.96);
-    border-color: rgba(19, 19, 19, 0.1);
-}
-
-body:not(.nothing-home) .profile-dropdown-header,
-body:not(.nothing-home) .profile-modal-header {
-    background: rgba(215, 25, 33, 0.14);
-}
-
-body:not(.nothing-home) .profile-dropdown-name {
-    letter-spacing: -0.03em;
-}
-
-body:not(.nothing-home) .profile-dropdown-role {
-    color: var(--color-accent-text, var(--primary, #d71921));
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-}
-
-body:not(.nothing-home) .profile-dropdown-item:hover,
-body:not(.nothing-home) .profile-dropdown-link:hover {
-    background: rgba(215, 25, 33, 0.1);
-}
-
-body:not(.nothing-home) .profile-dropdown-item {
-    border-radius: 14px;
-}
-
-body:not(.nothing-home) .universal-profile .btn-primary,
-body:not(.nothing-home) .profile-modal .btn-primary {
-    background: var(--primary, #d71921);
-    box-shadow: none;
-}
-
-body:not(.nothing-home) .universal-profile .btn-secondary,
-body:not(.nothing-home) .profile-modal .btn-secondary {
-    background: rgba(255, 255, 255, 0.06);
-    border-color: rgba(255, 255, 255, 0.12);
-}
-
-body.light-theme .universal-profile .btn-secondary,
-body.light-theme .profile-modal .btn-secondary {
-    background: rgba(19, 19, 19, 0.04);
-    border-color: rgba(19, 19, 19, 0.1);
-    color: var(--color-ink, #161616);
-}
-
-
-/* Reduced motion: enforce OS accessibility preference */
-@media (prefers-reduced-motion: reduce){
-    *,
-    *::before,
-    *::after{
-        animation-duration:.01ms !important;
-        transition-duration:.01ms !important;
+@media (prefers-reduced-motion: reduce) {
+    .profile-dropdown,
+    .profile-modal,
+    .profile-modal-content,
+    .universal-profile .profile-avatar-btn {
+        animation: none !important;
+        transition: none !important;
     }
 }

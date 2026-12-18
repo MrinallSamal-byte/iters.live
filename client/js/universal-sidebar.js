@@ -55,7 +55,10 @@
             'id-card': svg('<rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path d="M14 10h3.5"/><path d="M14 13.5h3.5"/><path d="M6.5 16.25c.5-1.2 1.4-1.85 2.5-1.85s2 .65 2.5 1.85"/>'),
             'chevron': svg('<path d="M14.5 6.5L9 12l5.5 5.5"/>'),
             'menu': svg('<path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h16"/>'),
-            'logout': svg('<path d="M9.5 21H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.5"/><path d="M15.5 16.5L20 12l-4.5-4.5"/><path d="M20 12H9.5"/>')
+            'logout': svg('<path d="M9.5 21H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.5"/><path d="M15.5 16.5L20 12l-4.5-4.5"/><path d="M20 12H9.5"/>'),
+            'search': svg('<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/>'),
+            'theme': svg('<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.5 12h-2M21.5 12h-2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4l1.4-1.4M17 7l1.4-1.4"/>'),
+            'bell': svg('<path d="M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 2h-14z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>')
         };
     })();
 
@@ -138,25 +141,55 @@
                 }
             ],
             teacher: [
-                { text: 'Dashboard', href: '/dashboard/teacher.html', page: 'dashboard' },
-                { text: 'Mark Attendance', href: '/dashboard/teacher-attendance.html', page: 'attendance' },
-                { text: 'Upload Marks', href: '/dashboard/teacher-marks.html', page: 'marks' },
-                { text: 'Assignments', href: '/dashboard/teacher-assignments.html', page: 'assignments' },
-                { text: 'Study Material', href: '/dashboard/teacher-notes.html', page: 'notes' },
-                { text: 'Question Bank', href: '/dashboard/teacher-question-bank.html', page: 'question-bank' },
-                { text: 'Rubric Creator', href: '/dashboard/teacher-rubric-creator.html', page: 'rubric' },
-                { text: 'My Students', href: '/dashboard/teacher-students.html', page: 'students' },
-                { text: 'Logout', href: '#', page: 'logout' }
+                {
+                    section: 'TEACHING',
+                    items: [
+                        { text: 'Dashboard', href: '/dashboard/teacher.html', page: 'dashboard' },
+                        { text: 'Mark Attendance', href: '/dashboard/teacher-attendance.html', page: 'attendance' },
+                        { text: 'Upload Marks', href: '/dashboard/teacher-marks.html', page: 'marks' },
+                        { text: 'Assignments', href: '/dashboard/teacher-assignments.html', page: 'assignments' },
+                        { text: 'My Students', href: '/dashboard/teacher-students.html', page: 'students' }
+                    ]
+                },
+                {
+                    section: 'RESOURCES',
+                    items: [
+                        { text: 'Study Material', href: '/dashboard/teacher-notes.html', page: 'notes' },
+                        { text: 'Question Bank', href: '/dashboard/teacher-question-bank.html', page: 'question-bank' },
+                        { text: 'Rubric Creator', href: '/dashboard/teacher-rubric-creator.html', page: 'rubric' }
+                    ]
+                },
+                {
+                    section: 'ACCOUNT',
+                    items: [
+                        { text: 'Logout', href: '#', page: 'logout' }
+                    ]
+                }
             ],
             admin: [
-                { text: 'Dashboard', href: '/dashboard/admin.html', page: 'dashboard' },
-                { text: 'Approvals', href: '/dashboard/admin-approvals.html', page: 'approvals' },
-                { text: 'User Management', href: '/dashboard/admin-users.html', page: 'users' },
-                { text: 'Analytics', href: '/dashboard/admin-analytics.html', page: 'analytics' },
-                { text: 'Announcements', href: '/dashboard/admin-announcements.html', page: 'announcements' },
-                { text: 'Departments', href: '/dashboard/admin-departments.html', page: 'departments' },
-                { text: 'Settings', href: '/dashboard/admin-settings.html', page: 'settings' },
-                { text: 'Logout', href: '#', page: 'logout' }
+                {
+                    section: 'OVERVIEW',
+                    items: [
+                        { text: 'Dashboard', href: '/dashboard/admin.html', page: 'dashboard' },
+                        { text: 'Approvals', href: '/dashboard/admin-approvals.html', page: 'approvals' },
+                        { text: 'Analytics', href: '/dashboard/admin-analytics.html', page: 'analytics' }
+                    ]
+                },
+                {
+                    section: 'MANAGEMENT',
+                    items: [
+                        { text: 'User Management', href: '/dashboard/admin-users.html', page: 'users' },
+                        { text: 'Announcements', href: '/dashboard/admin-announcements.html', page: 'announcements' },
+                        { text: 'Departments', href: '/dashboard/admin-departments.html', page: 'departments' }
+                    ]
+                },
+                {
+                    section: 'SYSTEM',
+                    items: [
+                        { text: 'Settings', href: '/dashboard/admin-settings.html', page: 'settings' },
+                        { text: 'Logout', href: '#', page: 'logout' }
+                    ]
+                }
             ]
         },
 
@@ -209,6 +242,222 @@
             this.restoreScrollPosition();
             // Save scroll position on navigation
             this.setupScrollPositionSaving();
+            // Mount topbar scroll depth & keyboard-first command palette (Ctrl+K / Cmd+K)
+            this.initTopbarScroll();
+            this.initCommandPalette();
+        },
+
+        initTopbarScroll() {
+            const topbar = document.getElementById('appTopbar');
+            if (!topbar) return;
+            const update = () => {
+                topbar.classList.toggle('is-scrolled', (window.scrollY || 0) > 8);
+            };
+            update();
+            window.addEventListener('scroll', update, { passive: true });
+        },
+
+        getCommandPaletteItems() {
+            const sections = this.getMenuSections(this.currentRole);
+            const navItems = [];
+            sections.forEach((sec) => {
+                (sec.items || []).forEach((item) => {
+                    if (item.page === 'logout') return;
+                    navItems.push({
+                        group: sec.section || 'NAVIGATION',
+                        label: item.text,
+                        icon: item.page,
+                        meta: 'Page',
+                        run: () => {
+                            if (item.href && item.href.includes('/dashboard/') && window.APP && typeof window.APP.navigateToDashboard === 'function') {
+                                window.APP.navigateToDashboard(item.href);
+                            } else if (window.LinkEncoding && typeof window.LinkEncoding.navigateTo === 'function') {
+                                window.LinkEncoding.navigateTo(item.href);
+                            } else {
+                                window.location.href = item.href;
+                            }
+                        }
+                    });
+                });
+            });
+
+            const actions = [
+                {
+                    group: 'ACTIONS',
+                    label: 'Toggle dark / light theme',
+                    icon: 'theme',
+                    meta: 'Theme',
+                    run: () => document.getElementById('themeToggle')?.click()
+                },
+                {
+                    group: 'ACTIONS',
+                    label: 'Open notifications',
+                    icon: 'bell',
+                    meta: 'Panel',
+                    run: () => document.getElementById('notificationBell')?.click()
+                },
+                {
+                    group: 'ACTIONS',
+                    label: 'Collapse / expand sidebar',
+                    icon: 'chevron',
+                    meta: 'Layout',
+                    run: () => this.toggleSidebar()
+                },
+                {
+                    group: 'ACTIONS',
+                    label: 'View ID card',
+                    icon: 'id-card',
+                    meta: 'Profile',
+                    run: () => {
+                        if (window.UniversalProfile && typeof window.UniversalProfile.showIDCard === 'function') {
+                            window.UniversalProfile.showIDCard();
+                        } else {
+                            this.showIDCard?.();
+                        }
+                    }
+                },
+                {
+                    group: 'ACTIONS',
+                    label: 'Logout',
+                    icon: 'logout',
+                    meta: 'Session',
+                    run: () => this.logout()
+                }
+            ];
+
+            return [...navItems, ...actions];
+        },
+
+        initCommandPalette() {
+            if (document.getElementById('cmdkBackdrop')) return;
+            const isMac = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent || '');
+            const hint = isMac ? '⌘K' : 'Ctrl K';
+            const kbd = document.querySelector('#cmdkTrigger .cmdk-kbd');
+            if (kbd) kbd.textContent = hint;
+
+            const backdrop = document.createElement('div');
+            backdrop.id = 'cmdkBackdrop';
+            backdrop.className = 'cmdk-backdrop';
+            backdrop.hidden = true;
+            backdrop.innerHTML = `
+                <div class="cmdk-dialog" role="dialog" aria-modal="true" aria-label="Quick navigation and actions">
+                    <div class="cmdk-search-row">
+                        ${SIDEBAR_ICONS.search}
+                        <input type="search" class="cmdk-input" id="cmdkInput" placeholder="Search pages or run an action…" autocomplete="off" spellcheck="false" aria-label="Search pages and actions">
+                        <span class="cmdk-kbd">Esc</span>
+                    </div>
+                    <div class="cmdk-list" id="cmdkList" role="listbox"></div>
+                    <div class="cmdk-foot">
+                        <span>ITERasn hub quick jump</span>
+                        <div class="cmdk-foot-hints">
+                            <span><kbd class="cmdk-kbd">↑↓</kbd> navigate</span>
+                            <span><kbd class="cmdk-kbd">↵</kbd> open</span>
+                            <span><kbd class="cmdk-kbd">Esc</kbd> close</span>
+                        </div>
+                    </div>
+                </div>
+            `;
+            document.body.appendChild(backdrop);
+
+            const input = backdrop.querySelector('#cmdkInput');
+            const listEl = backdrop.querySelector('#cmdkList');
+            const trigger = document.getElementById('cmdkTrigger');
+            let activeIndex = 0;
+            let filtered = [];
+            let lastFocused = null;
+
+            const render = (query = '') => {
+                const q = query.trim().toLowerCase();
+                const all = this.getCommandPaletteItems();
+                filtered = q
+                    ? all.filter((it) => it.label.toLowerCase().includes(q) || it.group.toLowerCase().includes(q) || it.meta.toLowerCase().includes(q))
+                    : all;
+                activeIndex = 0;
+                if (!filtered.length) {
+                    listEl.innerHTML = `<div class="cmdk-empty">No matching page or action for “${escapeHtml(query.trim())}”.</div>`;
+                    return;
+                }
+                let html = '';
+                let prevGroup = '';
+                filtered.forEach((it, idx) => {
+                    if (it.group !== prevGroup) {
+                        prevGroup = it.group;
+                        html += `<div class="cmdk-group-label">${escapeHtml(prevGroup)}</div>`;
+                    }
+                    html += `<button type="button" class="cmdk-item${idx === activeIndex ? ' is-active' : ''}" role="option" aria-selected="${idx === activeIndex}" data-cmdk-idx="${idx}">
+                        ${SIDEBAR_ICONS[it.icon] || SIDEBAR_ICONS.search}
+                        <span class="cmdk-item-label">${escapeHtml(it.label)}</span>
+                        <span class="cmdk-item-meta">${escapeHtml(it.meta)}</span>
+                    </button>`;
+                });
+                listEl.innerHTML = html;
+                listEl.querySelectorAll('.cmdk-item').forEach((btn) => {
+                    btn.addEventListener('click', () => {
+                        const item = filtered[Number(btn.dataset.cmdkIdx)];
+                        close();
+                        item?.run?.();
+                    });
+                });
+            };
+
+            const setActive = (nextIdx) => {
+                if (!filtered.length) return;
+                activeIndex = (nextIdx + filtered.length) % filtered.length;
+                const btns = listEl.querySelectorAll('.cmdk-item');
+                btns.forEach((b, i) => {
+                    const active = i === activeIndex;
+                    b.classList.toggle('is-active', active);
+                    b.setAttribute('aria-selected', String(active));
+                    if (active) b.scrollIntoView?.({ block: 'nearest' });
+                });
+            };
+
+            const open = () => {
+                if (!backdrop.hidden) return;
+                lastFocused = document.activeElement;
+                backdrop.hidden = false;
+                document.body.classList.add('cmdk-open');
+                input.value = '';
+                render('');
+                window.requestAnimationFrame(() => input.focus());
+            };
+
+            const close = () => {
+                if (backdrop.hidden) return;
+                backdrop.hidden = true;
+                document.body.classList.remove('cmdk-open');
+                if (lastFocused && typeof lastFocused.focus === 'function') {
+                    lastFocused.focus();
+                }
+            };
+
+            trigger?.addEventListener('click', open);
+            backdrop.addEventListener('click', (e) => {
+                if (e.target === backdrop) close();
+            });
+            input.addEventListener('input', () => render(input.value));
+            input.addEventListener('keydown', (e) => {
+                if (e.key === 'ArrowDown') { e.preventDefault(); setActive(activeIndex + 1); }
+                else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(activeIndex - 1); }
+                else if (e.key === 'Enter' && filtered[activeIndex]) {
+                    e.preventDefault();
+                    const item = filtered[activeIndex];
+                    close();
+                    item.run();
+                } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    close();
+                }
+            });
+
+            document.addEventListener('keydown', (e) => {
+                if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+                    e.preventDefault();
+                    if (backdrop.hidden) open(); else close();
+                } else if (e.key === 'Escape' && !backdrop.hidden) {
+                    close();
+                }
+            });
         },
 
         /**
@@ -410,6 +659,20 @@
                 <button class="mobile-sidebar-toggle" id="mobileSidebarToggle" type="button" aria-controls="universalSidebar" aria-expanded="false" aria-label="Open sidebar menu">
                     ${SIDEBAR_ICONS.menu}
                 </button>
+
+                <!-- Unified frosted top utility bar -->
+                <header class="app-topbar" id="appTopbar" aria-label="Workspace toolbar">
+                    <div class="app-topbar-crumb">
+                        <span class="app-topbar-role">${escapeHtml(roleTitle)}</span>
+                        <span class="app-topbar-sep" aria-hidden="true">/</span>
+                        <span class="app-topbar-page" id="appTopbarPage">${escapeHtml(((document.title || 'Dashboard').split('·')[0].trim()).replace(/^(Student|Teacher|Admin)\s+Dashboard$/i, 'Dashboard'))}</span>
+                    </div>
+                    <button type="button" class="cmdk-trigger" id="cmdkTrigger" aria-label="Quick search and jump">
+                        ${SIDEBAR_ICONS.search}
+                        <span class="cmdk-trigger-label">Jump to page…</span>
+                        <kbd class="cmdk-kbd">Ctrl K</kbd>
+                    </button>
+                </header>
             `;
 
             document.body.insertAdjacentHTML('afterbegin', sidebarHTML);

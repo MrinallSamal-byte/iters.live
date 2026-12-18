@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>AI Assistant · ITERasn hub</title>
     <meta name="description" content="AI Assistant on ITERasn hub, the portal for ITER, SOA University students, teachers and admins.">
-    <meta name="theme-color" content="#0f0b0b">
+    <meta name="theme-color" content="#f8f7f4">
     <link rel="icon" href="/assets/icon.png">
     <link rel="apple-touch-icon" href="/assets/icon.png">
     <!-- SECURITY: Immediate authentication check before any content loads -->
@@ -61,52 +61,62 @@
         }
 
         .ai-container {
-            padding: 2rem;
-            max-width: 1400px;
-            margin: 0 auto;
+            width: 100%;
+            max-width: 1200px;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            gap: var(--space-lg);
         }
 
         .ai-header {
-            text-align: center;
-            margin-bottom: 2rem;
-            background: var(--r-panel);
-            border: 1px solid var(--r-line);
-            border-left: 2px solid var(--r-accent);
-            padding: 2rem;
+            text-align: left;
+            margin: 0;
+            background: transparent;
+            border: 0;
+            border-bottom: 1px solid var(--color-rule);
+            padding: 0 0 var(--space-lg);
             border-radius: 0;
-            color: var(--r-text);
+            color: var(--color-ink);
         }
 
         .ai-header h1 {
-            font-family: var(--font-body);
-            font-size: 2.5rem;
+            font-family: var(--font-display);
+            font-size: clamp(1.85rem, 3.1vw, 2.75rem);
             font-weight: 800;
             text-transform: none;
-            letter-spacing: 0.02em;
-            margin-bottom: var(--space-xs);
+            letter-spacing: -0.015em;
+            margin-bottom: var(--space-2xs);
         }
 
         .ai-header p {
             font-family: var(--font-body);
-            font-size: 0.72rem;
+            font-size: var(--text-md);
             text-transform: none;
             letter-spacing: normal;
-            color: var(--r-text-3);
+            color: var(--color-ink-2);
         }
 
         .feature-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-            gap: var(--space-lg);
-            margin-bottom: 2rem;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: var(--space-md);
+            margin-bottom: 0;
+        }
+
+        @media (max-width: 720px) {
+            .feature-grid {
+                grid-template-columns: minmax(0, 1fr);
+            }
         }
 
         .feature-card {
-            background: var(--r-panel-raised);
-            border: 1px solid var(--r-line);
-            border-radius: 2px;
+            background: var(--color-paper-2);
+            border: 1px solid var(--color-rule);
+            border-radius: var(--radius-card);
             padding: var(--space-lg);
-            transition: border-color 160ms ease;
+            transition: border-color 160ms var(--ease-out), background-color 160ms var(--ease-out), transform 160ms var(--ease-out);
             cursor: pointer;
             /* Native <button>: reset button defaults, keep card look/layout. */
             font-family: inherit;
@@ -116,9 +126,9 @@
         }
 
         .feature-card:hover {
-            transform: none;
-            box-shadow: none;
-            border-color: var(--r-accent);
+            transform: translateY(-2px);
+            background: var(--color-paper-3);
+            border-color: var(--color-accent);
         }
 
         .feature-card:focus-visible {
@@ -127,13 +137,13 @@
         }
 
         .feature-icon {
-            display: block;
-            font-family: var(--font-body);
-            font-size: 0.7rem;
-            font-weight: 600;
-            letter-spacing: normal;
-            color: var(--r-text-3);
-            margin-bottom: var(--space-md);
+            display: inline-block;
+            font-family: var(--font-outlier);
+            font-size: 0.75rem;
+            font-weight: 500;
+            letter-spacing: 0.06em;
+            color: var(--color-accent-text);
+            margin-bottom: var(--space-sm);
         }
 
         .feature-card-title {
@@ -943,7 +953,7 @@
                 var theme = raw;
                 if (raw !== null) {
                     try { theme = JSON.parse(raw); } catch (error) { theme = raw.replace(/"/g, ''); }
-                } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
+                } else {
                     theme = 'light';
                 }
                 if (theme !== 'light' && theme !== 'dark') return;

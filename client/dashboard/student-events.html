@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Events · ITERasn hub</title>
     <meta name="description" content="Events on ITERasn hub, the portal for ITER, SOA University students, teachers and admins.">
-    <meta name="theme-color" content="#0f0b0b">
+    <meta name="theme-color" content="#f8f7f4">
     <link rel="icon" href="/assets/icon.png">
     <link rel="apple-touch-icon" href="/assets/icon.png">
     <!-- SECURITY: Immediate authentication check before any content loads -->
@@ -62,7 +62,7 @@
                 var theme = raw;
                 if (raw !== null) {
                     try { theme = JSON.parse(raw); } catch (error) { theme = raw.replace(/"/g, ''); }
-                } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
+                } else {
                     theme = 'light';
                 }
                 if (theme !== 'light' && theme !== 'dark') return;
@@ -193,18 +193,19 @@
         }
 
         .filter-chip {
-            padding: 0.6rem 1.25rem;
-            background: transparent;
-            border: 1px solid var(--r-line-strong);
-            border-radius: 2px;
-            color: var(--r-text-2);
+            min-height: 38px;
+            padding: 0 14px;
+            background: var(--color-paper);
+            border: 1px solid var(--color-rule);
+            border-radius: var(--radius-card);
+            color: var(--color-ink-2);
             font-family: var(--font-body);
-            font-size: 0.68rem;
+            font-size: var(--text-xs);
             font-weight: 500;
             text-transform: none;
             letter-spacing: normal;
             cursor: pointer;
-            transition: border-color 160ms ease, color 160ms ease, background 160ms ease;
+            transition: border-color 140ms var(--ease-out), color 140ms var(--ease-out), background-color 140ms var(--ease-out);
         }
 
         .filter-chip:hover {

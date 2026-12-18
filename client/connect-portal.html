@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#0f0b0b">
+    <meta name="theme-color" content="#f8f7f4">
     <title>Connect SOA Portal · ITERasn hub</title>
     <meta name="description" content="Connect SOA Portal on ITERasn hub, the portal for ITER, SOA University students, teachers and admins.">
     <link rel="icon" href="/assets/icon.png">
@@ -98,14 +98,14 @@
 
         .portal-page {
             min-height: 100vh;
-            padding: 32px 20px 48px;
+            padding: calc(var(--app-topbar-h, 64px) + var(--space-lg)) clamp(var(--space-md), 3vw, var(--space-xl)) calc(var(--space-2xl) + var(--space-xl));
         }
 
         /* clear the universal sidebar on desktop, release at its mobile breakpoint (matches app.css 1023px / 280px) */
         @media (min-width: 1024px) {
             body:has(.universal-sidebar) .portal-page {
                 margin-left: 280px;
-                transition: color var(--dur-micro) var(--ease-out), background-color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out), opacity var(--dur-micro) var(--ease-out);
+                transition: margin-left var(--dur-short) var(--ease-out);
             }
             body:has(.universal-sidebar.collapsed) .portal-page {
                 margin-left: 80px;
@@ -114,8 +114,11 @@
         @media (max-width: 1023px) {
             body:has(.universal-sidebar) .portal-page {
                 margin-left: 0;
-                padding-top: 84px;
+                padding-top: calc(var(--app-topbar-h, 60px) + var(--space-md));
             }
+        }
+        body:has(.universal-sidebar) .portal-brand {
+            display: none;
         }
 
         .portal-shell {
@@ -262,10 +265,10 @@
             font-family: var(--font-body);
             font-weight: 700;
             font-size: 1.05rem;
-            letter-spacing: 0.02em;
+            letter-spacing: 0;
             text-transform: none;
             padding-bottom: 0.7rem;
-            border-bottom: 1px dotted var(--np-line-strong);
+            border-bottom: 1px solid var(--color-rule);
         }
 
         .section-copy {
@@ -1039,7 +1042,7 @@
     
 </head>
 
-<body>
+<body class="portal-page">
     <script>
         // theme-bootstrap: apply the saved preference before the first paint
         (function () {
@@ -1049,7 +1052,7 @@
                 var theme = raw;
                 if (raw !== null) {
                     try { theme = JSON.parse(raw); } catch (error) { theme = raw.replace(/"/g, ''); }
-                } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
+                } else {
                     theme = 'light';
                 }
                 if (theme !== 'light' && theme !== 'dark') return;

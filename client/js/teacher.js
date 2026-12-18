@@ -123,7 +123,7 @@
       msg.style.cssText = 'display:flex;align-items:center;justify-content:center;height:100%;color:var(--text-secondary);font-size:0.85rem;';
       wrapper.appendChild(msg);
     }
-    msg.textContent = label || '// No data yet';
+    msg.textContent = label || 'No data yet';
   }
 
   function clearChartEmptyState(canvas){
@@ -167,11 +167,11 @@
     lastAttendanceTrend = rows;
     lastAttendanceLoadFailed = !!loadFailed;
     if (typeof Chart === 'undefined') {
-      showChartEmptyState(el, '// Chart unavailable');
+      showChartEmptyState(el, 'Chart unavailable');
       return;
     }
     if (rows.length === 0) {
-      showChartEmptyState(el, loadFailed ? '// Data unavailable' : '// No data yet');
+      showChartEmptyState(el, loadFailed ? 'Data unavailable' : 'No data yet');
       return;
     }
 
@@ -219,7 +219,7 @@
       });
     } catch(err) {
       console.error('Chart error:', err);
-      showChartEmptyState(el, '// Chart unavailable');
+      showChartEmptyState(el, 'Chart unavailable');
     }
   }
 
@@ -231,11 +231,11 @@
     lastGradeDistribution = rows;
     lastPerformanceLoadFailed = !!loadFailed;
     if (typeof Chart === 'undefined') {
-      showChartEmptyState(el, '// Chart unavailable');
+      showChartEmptyState(el, 'Chart unavailable');
       return;
     }
     if (rows.length === 0 || rows.every((row) => !row || !(row.count > 0))) {
-      showChartEmptyState(el, loadFailed ? '// Data unavailable' : '// No data yet');
+      showChartEmptyState(el, loadFailed ? 'Data unavailable' : 'No data yet');
       return;
     }
 
@@ -278,7 +278,7 @@
       });
     } catch(err) {
       console.error('Chart error:', err);
-      showChartEmptyState(el, '// Chart unavailable');
+      showChartEmptyState(el, 'Chart unavailable');
     }
   }
 
