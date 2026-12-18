@@ -210,13 +210,27 @@ app.use(helmet({
       objectSrc: ["'none'"],
       baseUri: ["'self'"],
       formAction: ["'self'"],
-      frameAncestors: ["'self'"],
+      frameAncestors: ["'self'", 'https://mrinall.dev', 'http://localhost:3000', 'http://127.0.0.1:3000'],
       reportUri: ['/api/security/csp-report']
     }
   },
+  // Allow embedding strictly from mrinall.dev (enforced below via frame-ancestors).
+  frameguard: false,
+  crossOriginResourcePolicy: { policy: 'cross-origin' },
   crossOriginEmbedderPolicy: false,
   crossOriginOpenerPolicy: false
 }));
+
+// Enforce frame-ancestors even while CSP_MODE stays report-only so only mrinall.dev can embed.
+app.use((req, res, next) => {
+  if (!req.path.startsWith('/api/') && !CSP_ENFORCE_UNSAFE) {
+    res.setHeader(
+      'Content-Security-Policy',
+      "frame-ancestors 'self' https://mrinall.dev http://localhost:3000 http://127.0.0.1:3000"
+    );
+  }
+  next();
+});
 
 // CORS configuration (whitelist + origin callback defined with the
 // Socket.IO setup above so both transports enforce the identical policy).
