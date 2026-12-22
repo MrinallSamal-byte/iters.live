@@ -217,6 +217,7 @@ The full guide is [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 | --- | --- | --- |
 | Vercel | `vercel.json`, `api/index.js` | Serverless: no Socket.IO push, uploads are not kept, SOA import needs your own Chromium |
 | Render | `render.yaml`, `Dockerfile` | All features, with a persistent uploads disk |
+| Cloudflare Pages | `wrangler.toml` | Static frontend only: there is no API, so sign-in and data do not work |
 | Docker Compose | `docker-compose.yml`, `Dockerfile`, `nginx/nginx.conf` | Self-hosted app behind nginx |
 | PM2 | `ecosystem.config.js` | Process manager on your own server |
 

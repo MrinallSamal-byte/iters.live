@@ -1,0 +1,5 @@
+# Cloudflare Pages: publish only the static client, not the whole repository.
+# Once Pages reads this file, these settings are edited here, not in the dashboard.
+name = "updated-iters-live"
+pages_build_output_dir = "./client"
+compatibility_date = "2026-12-22"
