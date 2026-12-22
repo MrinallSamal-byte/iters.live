@@ -167,7 +167,7 @@
             const items = Array.isArray(response?.items) ? response.items.slice(0, 6) : [];
 
             if (!items.length) {
-                listEl.innerHTML = '<div class="empty-deadlines">NOTHING DUE - YOU ARE CLEAR</div>';
+                listEl.innerHTML = '<div class="empty-deadlines">Nothing due. You are clear.</div>';
                 return;
             }
 
@@ -234,10 +234,10 @@
             const assignments = Array.isArray(response?.data) ? response.data : [];
             currentAssignments = assignments;
 
-            setBadge(assignments.length ? `${assignments.length} SHARED` : 'NONE YET');
+            setBadge(assignments.length ? `${assignments.length} SHARED` : 'None yet');
 
             if (!assignments.length) {
-                listEl.innerHTML = '<div class="empty-assignments">NOTHING SHARED FOR YOUR CLASS YET</div>';
+                listEl.innerHTML = '<div class="empty-assignments">Nothing shared for your class yet</div>';
                 return;
             }
 
@@ -296,7 +296,7 @@
         }
         if (assignment.is_overdue) {
             return {
-                label: assignment.allow_late === false ? 'DEADLINE PASSED' : 'OVERDUE (LATE ACCEPTED)',
+                label: assignment.allow_late === false ? 'Deadline passed' : 'OVERDUE (LATE ACCEPTED)',
                 className: assignment.allow_late === false ? 'error' : 'pending'
             };
         }

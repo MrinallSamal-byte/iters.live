@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Assignment Management · ITERasn hub</title>
     <meta name="description" content="Assignment Management on ITERasn hub, the portal for ITER, SOA University students, teachers and admins.">
-    <meta name="theme-color" content="#f8f7f4">
+    <meta name="theme-color" content="#f2f4ee">
     <link rel="icon" href="/assets/icon.png">
     <link rel="apple-touch-icon" href="/assets/icon.png">
     <!-- SECURITY: Immediate authentication check before any content loads -->
@@ -42,7 +42,7 @@
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Doto:wght@400;600;700;800;900&family=IBM+Plex+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700;12..96,800&family=Caveat:wght@600;700&family=Instrument+Sans:wght@400;500;600;700&family=Spline+Sans+Mono:wght@400;500;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="../css/site/tokens.css">
     <link rel="stylesheet" href="../css/site/base.css">
     <link rel="stylesheet" href="../css/site/app.css">
@@ -70,7 +70,7 @@
                 document.body.classList.toggle('light-theme', isLight);
                 document.documentElement.style.colorScheme = isLight ? 'light' : 'dark';
                 var meta = document.querySelector('meta[name="theme-color"]');
-                if (meta) meta.setAttribute('content', isLight ? '#f8f7f4' : '#0f0b0b');
+                if (meta) meta.setAttribute('content', isLight ? '#f2f4ee' : '#0b1411');
             } catch (error) {
                 // Theme must never block the page.
             }
@@ -90,17 +90,17 @@
         <!-- Quick Stats -->
         <section class="quick-stats stagger-animation">
             <div class="stat-box info scroll-reveal">
-                <div class="stat-number" id="totalAssignments">--</div>
+                <div class="stat-number" id="totalAssignments">—</div>
                 <div class="stat-text">Total Assignments</div>
                 <div class="stat-subtext">All time</div>
             </div>
             <div class="stat-box success scroll-reveal">
-                <div class="stat-number" id="activeAssignments">--</div>
+                <div class="stat-number" id="activeAssignments">—</div>
                 <div class="stat-text">Active</div>
                 <div class="stat-subtext">Currently open</div>
             </div>
             <div class="stat-box warning scroll-reveal">
-                <div class="stat-number" id="pendingSubmissions">--</div>
+                <div class="stat-number" id="pendingSubmissions">—</div>
                 <div class="stat-text">Pending Review</div>
                 <div class="stat-subtext">To be graded</div>
             </div>
@@ -376,7 +376,7 @@
         .page-hero {
             padding: 2rem;
             margin-bottom: 2rem;
-            border-radius: 2px;
+            border-radius: var(--radius-control);
         }
 
         .page-title {
@@ -451,7 +451,7 @@
             padding: 0.8rem 0.9rem;
             background: var(--np-inset);
             border: 1px solid var(--np-line);
-            border-radius: 2px;
+            border-radius: var(--radius-control);
             color: var(--np-text);
             font-size: 0.92rem;
             transition: border-color 140ms ease;
@@ -484,7 +484,7 @@
         .file-upload-area {
             position: relative;
             border: 1px dotted var(--np-line-strong);
-            border-radius: 2px;
+            border-radius: var(--radius-control);
             padding: 2rem;
             text-align: center;
             background: transparent;
@@ -539,7 +539,7 @@
             padding: 0.7rem var(--space-md);
             background: var(--np-inset);
             border: 1px solid var(--np-line);
-            border-radius: 2px;
+            border-radius: var(--radius-control);
         }
 
         .file-name {
@@ -550,7 +550,7 @@
         .file-remove {
             background: none;
             border: 1px solid transparent;
-            border-radius: 0;
+            border-radius: var(--radius-control);
             color: var(--color-accent-text);
             cursor: pointer;
             font-size: 1.15rem;
@@ -593,7 +593,7 @@
             padding: 0.45rem 0.9rem;
             background: transparent;
             border: 1px solid var(--np-line-strong);
-            border-radius: 2px;
+            border-radius: var(--radius-control);
             color: var(--np-text-2);
             cursor: pointer;
             transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
@@ -620,7 +620,7 @@
             padding: 1.35rem;
             background: var(--np-panel);
             border: 1px solid var(--np-line);
-            border-radius: 2px;
+            border-radius: var(--radius-control);
             transition: border-color 140ms ease, transform 140ms ease;
         }
 
@@ -669,7 +669,7 @@
             text-transform: none;
             letter-spacing: normal;
             padding: 0.26rem 0.55rem;
-            border-radius: 0;
+            border-radius: var(--radius-control);
             border: 1px solid var(--np-line-strong);
             white-space: nowrap;
         }
@@ -729,7 +729,7 @@
             letter-spacing: normal;
             background: var(--np-red);
             border: 1px solid var(--np-red);
-            border-radius: 0;
+            border-radius: var(--radius-control);
             color: var(--color-accent-ink);
             padding: 0.26rem 0.55rem;
         }
@@ -803,7 +803,7 @@
             overflow-y: auto;
             background: var(--np-panel);
             border: 1px solid var(--np-line-strong);
-            border-radius: 2px;
+            border-radius: var(--radius-control);
             box-shadow: none;
         }
 
@@ -830,7 +830,7 @@
         .modal-close {
             background: none;
             border: 1px solid transparent;
-            border-radius: 0;
+            border-radius: var(--radius-control);
             font-size: 1.6rem;
             line-height: 1;
             cursor: pointer;

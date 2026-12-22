@@ -10,7 +10,7 @@
     <meta name="keywords"
         content="ITERasn hub, ITER, SOA University, student portal, technical education, Bhubaneswar, Odisha">
     <meta name="author" content="ITER - Institute of Technical Education & Research">
-    <meta name="theme-color" content="#f8f7f4">
+    <meta name="theme-color" content="#f2f4ee">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="ITERasn hub">
     <meta property="og:title" content="ITERasn hub | Attendance. Marks. Timetable. One quiet place.">
@@ -25,7 +25,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link
-        href="https://fonts.googleapis.com/css2?family=Doto:wght@400;600;700;800;900&family=IBM+Plex+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap"
+        href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700;12..96,800&family=Caveat:wght@600;700&family=Instrument+Sans:wght@400;500;600;700&family=Spline+Sans+Mono:wght@400;500;600&display=swap"
         rel="stylesheet">
     <link rel="stylesheet" href="/css/site/tokens.css">
     <link rel="stylesheet" href="/css/site/base.css">
@@ -206,7 +206,7 @@
                 document.body.classList.toggle('light-theme', isLight);
                 document.documentElement.style.colorScheme = isLight ? 'light' : 'dark';
                 var meta = document.querySelector('meta[name="theme-color"]');
-                if (meta) meta.setAttribute('content', isLight ? '#f8f7f4' : '#0f0b0b');
+                if (meta) meta.setAttribute('content', isLight ? '#f2f4ee' : '#0b1411');
             } catch (error) {
                 // Theme must never block the page.
             }
@@ -257,12 +257,11 @@
                 <div class="intro-copy">
                     <p class="hero-eyebrow"><span class="hero-eyebrow-dot" aria-hidden="true"></span>ITER · SOA University · Student Portal</p>
                     <h1 class="display-title" id="hero-title">
-                        <span class="hero-line">Attendance.</span>
-                        <span class="hero-line">Marks.</span>
-                        <span class="hero-line">Timetable.</span>
-                        <span class="hero-line hero-line-accent">One quiet place.</span>
+                        <span class="hero-line">Know your day</span>
+                        <span class="hero-line"><span class="marked">before</span> the</span>
+                        <span class="hero-line">first bell.</span>
                     </h1>
-                    <p class="lead">Import your official SOA portal data once, then check standing, grades, classes, notes, and deadlines in seconds — even offline.</p>
+                    <p class="lead">Attendance. Marks. Timetable. Import your official SOA portal data once, then check them, with notes and deadlines, in seconds, even offline.</p>
                     <div class="hero-actions">
                         <a href="/register.html" class="btn btn-primary btn-lg btn-arrow">Register <span aria-hidden="true">→</span></a>
                         <a href="/login.html" class="btn btn-outline btn-lg">Portal Login</a>
@@ -274,6 +273,8 @@
                     </p>
                 </div>
 
+                <div class="hero-stage">
+                    <p class="scribble scribble-top" aria-hidden="true">go on, tap the tabs<svg class="doodle" viewBox="0 0 80 46" fill="none" aria-hidden="true"><path d="M4 6c26-2 52 8 62 32m0 0-11-6m11 6 3-13" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></p>
                 <figure class="console-shell" id="heroConsole" aria-label="Interactive preview of ITERasn hub">
                     <div class="console-frame">
                         <div class="console-chrome">
@@ -466,76 +467,90 @@
                         </div>
                     </div>
                 </figure>
+                    <p class="sticky-note" aria-hidden="true">Networks is at 72%.<br>Attend the next 3!</p>
+                </div>
             </div>
         </section>
 
-        <div class="ticker-band" aria-hidden="true">
-            <div class="ticker-track">
-                <div class="ticker-group">
-                    <span>Attendance Standing</span><span class="ticker-dot"></span>
-                    <span>Bunk Budget</span><span class="ticker-dot"></span>
-                    <span>Marks &amp; GPA</span><span class="ticker-dot"></span>
-                    <span>Live Timetable</span><span class="ticker-dot"></span>
-                    <span>Approved Notes &amp; PYQs</span><span class="ticker-dot"></span>
-                    <span>AI Study Assistant</span><span class="ticker-dot"></span>
-                    <span>Offline-First PWA</span><span class="ticker-dot"></span>
-                    <span>Zero Password Storage</span><span class="ticker-dot"></span>
-                </div>
-                <div class="ticker-group">
-                    <span>Attendance Standing</span><span class="ticker-dot"></span>
-                    <span>Bunk Budget</span><span class="ticker-dot"></span>
-                    <span>Marks &amp; GPA</span><span class="ticker-dot"></span>
-                    <span>Live Timetable</span><span class="ticker-dot"></span>
-                    <span>Approved Notes &amp; PYQs</span><span class="ticker-dot"></span>
-                    <span>AI Study Assistant</span><span class="ticker-dot"></span>
-                    <span>Offline-First PWA</span><span class="ticker-dot"></span>
-                    <span>Zero Password Storage</span><span class="ticker-dot"></span>
-                </div>
+        <section class="day-strip" aria-labelledby="day-title">
+            <div class="container">
+                <h2 id="day-title" class="day-title">One ordinary Tuesday</h2>
+                <ol class="day">
+                    <li><time>08:40</time><strong>Before you leave</strong><span>Check the bunk budget, subject by subject.</span></li>
+                    <li><time>09:00</time><strong>First class</strong><span>The next class and its room, without asking the group chat.</span></li>
+                    <li class="is-free"><time>13:15</time><strong>Free window</strong><span>Pull up the notes or last year’s paper.</span></li>
+                    <li><time>21:30</time><strong>Before bed</strong><span>Tick off what is due, see what is next.</span></li>
+                </ol>
             </div>
-        </div>
+        </section>
 
         <section id="features" class="section" aria-labelledby="features-title">
-            <div class="container split-rows">
+            <div class="container">
                 <header class="section-head reveal-on-scroll">
                     <h2 id="features-title">Daily tools</h2>
                     <p class="section-lead">Import once. Check in seconds.</p>
                 </header>
-                <div class="rows feature-rows">
-                    <div class="row feature-row reveal-on-scroll">
-                        <span class="row-index" aria-hidden="true">01</span>
+                <div class="bento">
+                    <article class="tile tile-wide reveal-on-scroll">
+                        <div class="art art-offline" aria-hidden="true">
+                            <span class="art-pill">No signal</span>
+                            <ul>
+                                <li><span>Attendance</span><b>84.5%</b></li>
+                                <li><span>CGPA</span><b>8.74</b></li>
+                                <li><span>Next class</span><b>E-204</b></li>
+                            </ul>
+                        </div>
                         <h3>Offline after first load</h3>
                         <p>Attendance, marks and timetable stay on your device, even without Wi-Fi.</p>
-                    </div>
-                    <div class="row feature-row reveal-on-scroll">
-                        <span class="row-index" aria-hidden="true">02</span>
+                    </article>
+                    <article class="tile reveal-on-scroll">
+                        <div class="art art-import" aria-hidden="true">
+                            <span class="node">SOA portal</span><i></i>
+                            <span class="node node-captcha">x7Kq2<small>you type this</small></span><i></i>
+                            <span class="node node-hub">Your hub</span>
+                        </div>
                         <h3>One-click SOA import</h3>
                         <p>Your credentials pass straight through and never touch our servers.</p>
-                    </div>
-                    <div class="row feature-row reveal-on-scroll">
-                        <span class="row-index" aria-hidden="true">03</span>
+                    </article>
+                    <article class="tile reveal-on-scroll">
+                        <div class="art art-chat" aria-hidden="true">
+                            <p class="you">explain deadlock like I’m tired</p>
+                            <p class="bot">Two people, one stapler, one punch. Each waits for the other. Nobody moves.</p>
+                        </div>
                         <h3>AI study assistant</h3>
                         <p>Summaries, revision plans and plain explanations, beside your notes and deadlines.</p>
-                    </div>
-                    <div class="row feature-row reveal-on-scroll">
-                        <span class="row-index" aria-hidden="true">04</span>
+                    </article>
+                    <article class="tile reveal-on-scroll">
+                        <div class="art art-ticket" aria-hidden="true">
+                            <div class="ticket"><b>Coding Club</b><span>Hack night · Lab-3</span></div>
+                            <div class="ticket ticket-menu"><b>Mess menu</b><span>Tonight’s dinner, 7–9 PM</span></div>
+                        </div>
                         <h3>Forum, clubs and events</h3>
                         <p>Student forum, club pages, event listings and the weekly mess menu.</p>
-                    </div>
-                    <div class="row feature-row reveal-on-scroll">
-                        <span class="row-index" aria-hidden="true">05</span>
+                    </article>
+                    <article class="tile reveal-on-scroll">
+                        <div class="art art-files" aria-hidden="true">
+                            <span><em>PYQ</em>DBMS End-Sem 2024</span>
+                            <span><em>PDF</em>Balanced Trees, Unit 3</span>
+                            <span><em>PDF</em>Subnetting quick sheet</span>
+                        </div>
                         <h3>Notes and PYQs</h3>
                         <p>Approved study material and previous-year papers, by subject, shared by faculty and seniors.</p>
-                    </div>
-                    <div class="row feature-row reveal-on-scroll">
-                        <span class="row-index" aria-hidden="true">06</span>
-                        <h3>Payments and dues</h3>
-                        <p>Fees, receipts and payment history, without the queue.</p>
-                    </div>
+                    </article>
+                    <article class="tile tile-full reveal-on-scroll">
+                        <div class="tile-copy">
+                            <h3>Payments and dues</h3>
+                            <p>Fees, receipts and payment history, without the queue.</p>
+                        </div>
+                        <div class="art art-receipt" aria-hidden="true">
+                            <span>Semester fee</span><i></i><b>Paid ✓</b>
+                        </div>
+                    </article>
                 </div>
             </div>
         </section>
 
-        <section id="how" class="section" aria-labelledby="how-title">
+        <section id="how" class="section section-ruled" aria-labelledby="how-title">
             <div class="container">
                 <header class="section-head reveal-on-scroll">
                     <h2 id="how-title">How it works</h2>
@@ -543,17 +558,17 @@
                 </header>
                 <ol class="steps reveal-on-scroll">
                     <li>
-                        <span class="step-index" aria-hidden="true">01</span>
+                        <span class="step-index" aria-hidden="true">1</span>
                         <h3>Register with your institute details</h3>
                         <p>Your name, registration number, department and role. Students add a year and section.</p>
                     </li>
                     <li>
-                        <span class="step-index" aria-hidden="true">02</span>
+                        <span class="step-index" aria-hidden="true">2</span>
                         <h3>Connect the SOA portal once</h3>
                         <p>You solve the CAPTCHA yourself. Credentials pass straight through and are never stored on our servers.</p>
                     </li>
                     <li>
-                        <span class="step-index" aria-hidden="true">03</span>
+                        <span class="step-index" aria-hidden="true">3</span>
                         <h3>Check the day in seconds</h3>
                         <p>Attendance, marks, timetable, notes and deadlines on any device, even without a connection.</p>
                     </li>
@@ -565,29 +580,17 @@
             </div>
         </section>
 
-        <section class="section section-band" aria-labelledby="numbers-title">
+        <section class="section section-board" aria-labelledby="numbers-title">
             <div class="container">
                 <header class="section-head reveal-on-scroll">
                     <h2 id="numbers-title">In numbers</h2>
                     <p class="section-note">ITER, SOA University</p>
                 </header>
                 <div class="figures reveal-on-scroll">
-                    <div class="figure-item">
-                        <strong class="figure-value counter" data-target="10000" data-suffix="+">10,000+</strong>
-                        <span class="figure-label">Student community</span>
-                    </div>
-                    <div class="figure-item">
-                        <strong class="figure-value counter" data-target="500" data-suffix="+">500+</strong>
-                        <span class="figure-label">Faculty strength</span>
-                    </div>
-                    <div class="figure-item">
-                        <strong class="figure-value counter" data-target="20" data-suffix="+">20+</strong>
-                        <span class="figure-label">Academic tracks</span>
-                    </div>
-                    <div class="figure-item">
-                        <strong class="figure-value counter" data-target="95" data-suffix="%">95%</strong>
-                        <span class="figure-label">Placement momentum</span>
-                    </div>
+                    <div class="figure-item"><strong class="figure-value counter" data-target="10000" data-suffix="+">10,000+</strong><span class="figure-label">Student community</span></div>
+                    <div class="figure-item"><strong class="figure-value counter" data-target="500" data-suffix="+">500+</strong><span class="figure-label">Faculty strength</span></div>
+                    <div class="figure-item"><strong class="figure-value counter" data-target="20" data-suffix="+">20+</strong><span class="figure-label">Academic tracks</span></div>
+                    <div class="figure-item"><strong class="figure-value counter" data-target="95" data-suffix="%">95%</strong><span class="figure-label">Placement momentum</span></div>
                 </div>
             </div>
         </section>
@@ -600,40 +603,40 @@
                 </header>
                 <div class="index reveal-on-scroll">
                     <a class="index-row" href="/login.html">
+                        <span class="index-code">CSE</span>
                         <h3>Computer Science</h3>
                         <p>AI, data science, cloud, cyber security, software systems and applied computing.</p>
-                        <span class="index-code">CSE</span>
                     </a>
                     <a class="index-row" href="/login.html">
+                        <span class="index-code">ECE</span>
                         <h3>Electronics</h3>
                         <p>Embedded systems, communication, VLSI, IoT and hardware pathways.</p>
-                        <span class="index-code">ECE</span>
                     </a>
                     <a class="index-row" href="/login.html">
+                        <span class="index-code">MEC</span>
                         <h3>Mechanical</h3>
                         <p>Design, manufacturing, robotics, thermal systems and modern industrial tooling.</p>
-                        <span class="index-code">MEC</span>
                     </a>
                     <a class="index-row" href="/login.html">
+                        <span class="index-code">CIV</span>
                         <h3>Civil</h3>
                         <p>Infrastructure, construction systems, structural thinking and sustainable development.</p>
-                        <span class="index-code">CIV</span>
                     </a>
                     <a class="index-row" href="/login.html">
+                        <span class="index-code">EEE</span>
                         <h3>Electrical</h3>
                         <p>Power systems, control, renewable energy, machines and grid-focused engineering.</p>
-                        <span class="index-code">EEE</span>
                     </a>
                     <a class="index-row" href="/login.html">
+                        <span class="index-code">MIT</span>
                         <h3>Management &amp; IT</h3>
                         <p>Technology-enabled management, digital operations and interdisciplinary business readiness.</p>
-                        <span class="index-code">MIT</span>
                     </a>
                 </div>
             </div>
         </section>
 
-        <section id="about" class="section section-band" aria-labelledby="about-title">
+        <section id="about" class="section section-ruled" aria-labelledby="about-title">
             <div class="container split">
                 <div class="split-copy reveal-on-scroll">
                     <h2 id="about-title">The institute</h2>
@@ -641,12 +644,19 @@
                     <p>ITER, a constituent institute of Siksha ‘O’ Anusandhan (Deemed to be University), has built its reputation on academic rigor, applied learning and technical excellence.</p>
                     <p>Official records always remain on the SOA portal. The hub mirrors what matters day to day: attendance standing, due submissions and the next class.</p>
                 </div>
-                <dl class="facts reveal-on-scroll">
-                    <div><dt>Accreditation</dt><dd class="fact-value">NAAC A++</dd></div>
-                    <div><dt>Learning</dt><dd class="fact-value">Applied, lab-first</dd></div>
-                    <div><dt>Placements</dt><dd class="fact-value">Career readiness</dd></div>
-                    <div><dt>Digital layer</dt><dd class="fact-value">One portal, ITERasn hub</dd></div>
-                </dl>
+                <div class="id-badge reveal-on-scroll">
+                    <div class="id-badge-head">
+                        <img src="/assets/soa-logo.png" alt="" width="48" height="48">
+                        <p><strong>ITER</strong><span>Bhubaneswar, Odisha</span></p>
+                    </div>
+                    <dl class="facts">
+                        <div><dt>Accreditation</dt><dd class="fact-value">NAAC A++</dd></div>
+                        <div><dt>Learning</dt><dd class="fact-value">Applied, lab-first</dd></div>
+                        <div><dt>Placements</dt><dd class="fact-value">Career readiness</dd></div>
+                        <div><dt>Digital layer</dt><dd class="fact-value">One portal, ITERasn hub</dd></div>
+                    </dl>
+                    <div class="id-badge-code" aria-hidden="true"></div>
+                </div>
             </div>
         </section>
 
@@ -656,20 +666,20 @@
                     <h2 id="faq-title">Questions</h2>
                     <p class="section-note">Short answers to the usual ones</p>
                 </header>
-                <div class="faq-list reveal-on-scroll">
-                    <details class="faq-item">
+                <div class="qa-list reveal-on-scroll">
+                    <details class="qa-item" open>
                         <summary>Does ITERasn hub replace the SOA portal?</summary>
                         <p>No. The official SOA portal remains the source of record. ITERasn hub mirrors the parts you check every day, so you do not have to sign in to the portal for a quick look.</p>
                     </details>
-                    <details class="faq-item">
+                    <details class="qa-item">
                         <summary>Is my SOA portal password stored?</summary>
                         <p>No. Credentials pass straight through during an import and are never stored on our servers. You solve the CAPTCHA yourself, on the official portal.</p>
                     </details>
-                    <details class="faq-item">
+                    <details class="qa-item">
                         <summary>What works without a connection?</summary>
                         <p>After the first load, attendance, marks and timetable stay on your device. Notes and deadlines are available too once they have been opened.</p>
                     </details>
-                    <details class="faq-item">
+                    <details class="qa-item">
                         <summary>How current is the data?</summary>
                         <p>It reflects your last import. When the portal changes, import again and the dashboard catches up. Nothing is changed on the portal from here.</p>
                     </details>
@@ -678,17 +688,19 @@
         </section>
 
         <section class="section" aria-labelledby="cta-title">
-            <div class="container statement reveal-on-scroll">
-                <h2 id="cta-title">Ready when you are.</h2>
-                <p class="section-lead">One import. Everything you actually check, in seconds.</p>
-                <div class="hero-actions">
-                    <a href="/login.html" class="btn btn-primary btn-lg">Portal Login</a>
-                    <a href="/register.html" class="btn btn-outline btn-lg">Register</a>
+            <div class="container">
+                <div class="statement reveal-on-scroll">
+                    <h2 id="cta-title">Ready when you are.</h2>
+                    <p class="section-lead">One import. Everything you actually check, in seconds.</p>
+                    <div class="hero-actions">
+                        <a href="/login.html" class="btn btn-primary btn-lg">Portal Login</a>
+                        <a href="/register.html" class="btn btn-outline btn-lg">Register</a>
+                    </div>
                 </div>
             </div>
         </section>
 
-        <section id="contact" class="section section-band" aria-labelledby="contact-title">
+        <section id="contact" class="section" aria-labelledby="contact-title">
             <div class="container contact-grid">
                 <header class="section-head reveal-on-scroll">
                     <h2 id="contact-title">Contact</h2>

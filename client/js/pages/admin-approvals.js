@@ -42,7 +42,7 @@ async function loadApprovals() {
     updateQueueStats(items);
 
     if (!items.length) {
-        tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; padding: 2rem; font-family: \'IBM Plex Mono\', ui-monospace, monospace; letter-spacing: 0.08em;">NO PENDING ITEMS</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; padding: 2rem;">Nothing waiting for approval</td></tr>';
         return;
     }
 

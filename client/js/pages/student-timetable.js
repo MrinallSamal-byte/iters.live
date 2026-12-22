@@ -164,7 +164,7 @@
     }
 
     function reconnectCtaHtml() {
-        return '<a class="reconnect-cta" href="/connect-portal.html">RECONNECT SOA PORTAL</a>';
+        return '<a class="reconnect-cta" href="/connect-portal.html">Reconnect SOA portal</a>';
     }
 
     function buildTimetableModel(data) {

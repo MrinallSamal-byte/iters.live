@@ -375,7 +375,7 @@
       msg.style.cssText = 'display:flex;align-items:center;justify-content:center;height:100%;color:var(--text-secondary);font-size:0.85rem;';
       wrapper.appendChild(msg);
     }
-    msg.textContent = message || '// No user data yet';
+    msg.textContent = message || 'No user data yet';
   }
 
   function clearChartState(canvas){
@@ -435,7 +435,7 @@
               teachers,
               admins
             ],
-            backgroundColor: ['#6366f1', '#22c55e', '#f59e0b'],
+            backgroundColor: ['#2f8a6f', '#eeb72c', '#d9584a'],
             borderWidth: 0
           }]
         },
@@ -492,7 +492,7 @@
             label: 'Users',
             // /admin/stats sends {name, total}; `count` is the older field name.
             data: departments.map(d => d.total ?? d.count ?? 0),
-            backgroundColor: '#d71921',
+            backgroundColor: '#2f8a6f',
             borderRadius: 2
           }]
         },
@@ -577,7 +577,7 @@
     if (countBadge) countBadge.textContent = approvals.length;
 
     if (approvals.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding: 2rem; font-family: \'IBM Plex Mono\', ui-monospace, monospace; letter-spacing: 0.08em; color: var(--text-secondary);">NO PENDING ITEMS</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding: 2rem; color: var(--text-secondary);">Nothing waiting for approval</td></tr>';
       return;
     }
 
@@ -629,7 +629,7 @@
     const container = document.getElementById('recentActivity');
     if (!container) return;
 
-    container.innerHTML = '<div class="activity-item"><div class="activity-description" style="font-family: \'IBM Plex Mono\', ui-monospace, monospace; letter-spacing: 0.08em; color: var(--text-secondary);">LOADING ACTIVITY…</div></div>';
+    container.innerHTML = '<div class="activity-item"><div class="activity-description" style=" color: var(--text-secondary);">Loading activity…</div></div>';
 
     let logs;
     try {
@@ -637,12 +637,12 @@
       logs = response.data || [];
     } catch (err) {
       console.error('Error loading activity log:', err);
-      container.innerHTML = '<div class="activity-item"><div class="activity-description" style="font-family: \'IBM Plex Mono\', ui-monospace, monospace; letter-spacing: 0.08em; color: var(--text-secondary);">ACTIVITY UNAVAILABLE — COULD NOT REACH THE SERVER</div></div>';
+      container.innerHTML = '<div class="activity-item"><div class="activity-description" style=" color: var(--text-secondary);">Activity unavailable. Could not reach the server.</div></div>';
       return;
     }
 
     if (!logs.length) {
-      container.innerHTML = '<div class="activity-item"><div class="activity-description" style="font-family: \'IBM Plex Mono\', ui-monospace, monospace; letter-spacing: 0.08em; color: var(--text-secondary);">NO RECENT ACTIVITY</div></div>';
+      container.innerHTML = '<div class="activity-item"><div class="activity-description" style=" color: var(--text-secondary);">No recent activity</div></div>';
       return;
     }
 

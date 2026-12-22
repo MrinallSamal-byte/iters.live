@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Payment Details · ITERasn hub</title>
     <meta name="description" content="Payment Details on ITERasn hub, the portal for ITER, SOA University students, teachers and admins.">
-    <meta name="theme-color" content="#f8f7f4">
+    <meta name="theme-color" content="#f2f4ee">
     <link rel="icon" href="/assets/icon.png">
     <link rel="apple-touch-icon" href="/assets/icon.png">
     <!-- SECURITY: Immediate authentication check before any content loads -->
@@ -38,7 +38,7 @@
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Doto:wght@400;600;700;800;900&family=IBM+Plex+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700;12..96,800&family=Caveat:wght@600;700&family=Instrument+Sans:wght@400;500;600;700&family=Spline+Sans+Mono:wght@400;500;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="../css/site/tokens.css">
     <link rel="stylesheet" href="../css/site/base.css">
     <link rel="stylesheet" href="../css/site/app.css">
@@ -68,7 +68,7 @@
                 document.body.classList.toggle('light-theme', isLight);
                 document.documentElement.style.colorScheme = isLight ? 'light' : 'dark';
                 var meta = document.querySelector('meta[name="theme-color"]');
-                if (meta) meta.setAttribute('content', isLight ? '#f8f7f4' : '#0f0b0b');
+                if (meta) meta.setAttribute('content', isLight ? '#f2f4ee' : '#0b1411');
             } catch (error) {
                 // Theme must never block the page.
             }
@@ -123,19 +123,19 @@
                 <div class="details-grid">
                     <div class="detail-item">
                         <span class="detail-label">Payment ID</span>
-                        <span id="paymentId">--</span>
+                        <span id="paymentId">—</span>
                     </div>
                     <div class="detail-item">
                         <span class="detail-label">Transaction ID</span>
-                        <span id="transactionId">--</span>
+                        <span id="transactionId">—</span>
                     </div>
                     <div class="detail-item">
                         <span class="detail-label">Payment Date</span>
-                        <span id="paymentDate">--</span>
+                        <span id="paymentDate">—</span>
                     </div>
                     <div class="detail-item">
                         <span class="detail-label">Status</span>
-                        <span id="paymentStatus" class="status-badge">--</span>
+                        <span id="paymentStatus" class="status-badge">—</span>
                     </div>
                 </div>
             </section>
@@ -150,15 +150,15 @@
                 <div class="details-grid">
                     <div class="detail-item">
                         <span class="detail-label">Name</span>
-                        <span id="studentName">--</span>
+                        <span id="studentName">—</span>
                     </div>
                     <div class="detail-item">
                         <span class="detail-label">Registration Number</span>
-                        <span id="studentRegNo">--</span>
+                        <span id="studentRegNo">—</span>
                     </div>
                     <div class="detail-item">
                         <span class="detail-label">Email</span>
-                        <span id="studentEmail">--</span>
+                        <span id="studentEmail">—</span>
                     </div>
                 </div>
             </section>
@@ -173,19 +173,19 @@
                 <div class="details-grid">
                     <div class="detail-item">
                         <span class="detail-label">Semester</span>
-                        <span id="semester">--</span>
+                        <span id="semester">—</span>
                     </div>
                     <div class="detail-item">
                         <span class="detail-label">Category</span>
-                        <span id="category">--</span>
+                        <span id="category">—</span>
                     </div>
                     <div class="detail-item">
                         <span class="detail-label">Payment Method</span>
-                        <span id="paymentMethod">--</span>
+                        <span id="paymentMethod">—</span>
                     </div>
                     <div class="detail-item full-width">
                         <span class="detail-label">Description</span>
-                        <span id="description">--</span>
+                        <span id="description">—</span>
                     </div>
                     <div class="detail-item amount-item">
                         <span class="detail-label" id="amountLabel">Amount Paid</span>
@@ -418,7 +418,7 @@
         .status-badge {
             display: inline-block;
             padding: 0.26rem 0.55rem;
-            border-radius: 0;
+            border-radius: var(--radius-control);
             font-family: var(--font-body);
             font-size: 0.62rem;
             font-weight: 500;

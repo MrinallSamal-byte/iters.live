@@ -54,7 +54,7 @@ async function loadAnalytics() {
         try { logRes = await APP.API.get('/admin/activity-log?limit=20'); }
         catch (e) {
             console.error('Error loading activity log:', e);
-            body.innerHTML = '<tr><td colspan="4" style="text-align:center; padding: 1.5rem; font-family: \'IBM Plex Mono\', ui-monospace, monospace; letter-spacing: 0.08em; color: var(--text-secondary);">ACTIVITY UNAVAILABLE</td></tr>';
+            body.innerHTML = '<tr><td colspan="4" style="text-align:center; padding: 1.5rem; color: var(--text-secondary);">Activity unavailable</td></tr>';
             return;
         }
         const items = logRes?.data || [];
@@ -67,7 +67,7 @@ async function loadAnalytics() {
                 <td><span class="badge primary">${escapeHtml(l.action)}</span></td>
                 <td>${escapeHtml(l.summary || l.details || '--')}</td>
             </tr>
-        `).join('') || '<tr><td colspan="4" style="text-align:center; padding: 1.5rem; font-family: \'IBM Plex Mono\', ui-monospace, monospace; letter-spacing: 0.08em; color: var(--text-secondary);">NO ACTIVITY RECORDED</td></tr>';
+        `).join('') || '<tr><td colspan="4" style="text-align:center; padding: 1.5rem; color: var(--text-secondary);">No activity recorded</td></tr>';
     }
 }
 
@@ -78,8 +78,8 @@ function renderAnalyticsCharts(data) {
     const deptCtx = document.getElementById('deptChart');
 
     if (!window.Chart) {
-        if (userCtx) showChartMessage(userCtx, 'CHART UNAVAILABLE');
-        if (deptCtx) showChartMessage(deptCtx, 'CHART UNAVAILABLE');
+        if (userCtx) showChartMessage(userCtx, 'Chart unavailable');
+        if (deptCtx) showChartMessage(deptCtx, 'Chart unavailable');
         return;
     }
 
@@ -103,7 +103,7 @@ function renderAnalyticsCharts(data) {
                     labels: ['Students', 'Teachers', 'Admins'],
                     datasets: [{
                         data: [students, teachers, admins],
-                        backgroundColor: ['#d71921', isLight ? '#3d6b82' : '#78b0cf', isLight ? '#665f5a' : '#b7afa8'],
+                        backgroundColor: ['#2f8a6f', '#eeb72c', isLight ? '#5d7d8f' : '#8fb4c8'],
                         borderColor: isLight ? '#ede9e6' : '#1b1716',
                         borderWidth: 3,
                         hoverOffset: 4
@@ -121,7 +121,7 @@ function renderAnalyticsCharts(data) {
                                 boxWidth: 8,
                                 boxHeight: 8,
                                 padding: 18,
-                                font: { family: 'IBM Plex Mono, monospace', size: 11 }
+                                font: { family: 'Spline Sans Mono, monospace', size: 11 }
                             }
                         }
                     },
@@ -147,13 +147,13 @@ function renderAnalyticsCharts(data) {
                 type: 'bar',
                 data: {
                     labels: departments.map(d=>d.name),
-                    datasets: [{ label: 'Users', data: departments.map(d=>d.total ?? d.count ?? 0), backgroundColor: '#d71921', borderRadius: 2, maxBarThickness: 48 }]
+                    datasets: [{ label: 'Users', data: departments.map(d=>d.total ?? d.count ?? 0), backgroundColor: '#2f8a6f', borderRadius: 8, maxBarThickness: 48 }]
                 },
                 options: {
                     plugins: { legend: { display: false } },
                     scales: {
-                        x: { ticks: { color: tickColor, font: { family: 'IBM Plex Mono, monospace', size: 11 } }, grid: { display: false }, border: { color: gridColor } },
-                        y: { beginAtZero: true, ticks: { color: tickColor, precision: 0, font: { family: 'IBM Plex Mono, monospace', size: 11 } }, grid: { color: gridColor }, border: { display: false } }
+                        x: { ticks: { color: tickColor, font: { family: 'Spline Sans Mono, monospace', size: 11 } }, grid: { display: false }, border: { color: gridColor } },
+                        y: { beginAtZero: true, ticks: { color: tickColor, precision: 0, font: { family: 'Spline Sans Mono, monospace', size: 11 } }, grid: { color: gridColor }, border: { display: false } }
                     }
                 }
             });
@@ -203,7 +203,7 @@ function renderStatsError(error) {
     const userCtx = document.getElementById('userChart');
     if (userCtx) { destroyChart(userCtx); showChartMessage(userCtx, `STATS UNAVAILABLE — ${error.message || 'request failed'}`); }
     const deptCtx = document.getElementById('deptChart');
-    if (deptCtx) { destroyChart(deptCtx); showChartMessage(deptCtx, 'DEPARTMENT DATA UNAVAILABLE'); }
+    if (deptCtx) { destroyChart(deptCtx); showChartMessage(deptCtx, 'Department data unavailable'); }
 }
 
 function escapeHtml(value) { // ponytail: tiny local escaper

@@ -249,7 +249,7 @@ function renderPagination(total, totalPages) {
     if (!container && section) {
         container = document.createElement('div');
         container.id = 'usersPagination';
-        container.style.cssText = 'display:flex;align-items:center;justify-content:center;gap:0.75rem;padding:1rem;font-family:\'IBM Plex Mono\',ui-monospace,monospace;';
+        container.style.cssText = 'display:flex;align-items:center;justify-content:center;gap:0.75rem;padding:1rem;font-family:\'Spline Sans Mono\',ui-monospace,monospace;';
         section.appendChild(container);
     }
     if (!container) return;

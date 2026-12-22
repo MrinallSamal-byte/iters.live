@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Dashboard · ITERasn hub</title>
     <meta name="description" content="Dashboard on ITERasn hub, the portal for ITER, SOA University students, teachers and admins.">
-    <meta name="theme-color" content="#f8f7f4">
+    <meta name="theme-color" content="#f2f4ee">
     <link rel="icon" href="/assets/icon.png">
     <link rel="apple-touch-icon" href="/assets/icon.png">
     <!-- SECURITY: Immediate authentication check before any content loads -->
@@ -42,7 +42,7 @@
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Doto:wght@400;600;700;800;900&family=IBM+Plex+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700;12..96,800&family=Caveat:wght@600;700&family=Instrument+Sans:wght@400;500;600;700&family=Spline+Sans+Mono:wght@400;500;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="../css/site/tokens.css">
     <link rel="stylesheet" href="../css/site/base.css">
     <link rel="stylesheet" href="../css/site/app.css">
@@ -73,7 +73,7 @@
                 document.body.classList.toggle('light-theme', isLight);
                 document.documentElement.style.colorScheme = isLight ? 'light' : 'dark';
                 var meta = document.querySelector('meta[name="theme-color"]');
-                if (meta) meta.setAttribute('content', isLight ? '#f8f7f4' : '#0f0b0b');
+                if (meta) meta.setAttribute('content', isLight ? '#f2f4ee' : '#0b1411');
             } catch (error) {
                 // Theme must never block the page.
             }
@@ -100,17 +100,17 @@
         <section class="today-strip" id="todayStrip" aria-label="Today at a glance">
             <div class="today-cell">
                 <span class="today-label">Next class</span>
-                <span class="today-value" id="stripNextClass">--</span>
+                <span class="today-value" id="stripNextClass">—</span>
                 <span class="today-sub" id="stripNextClassTime"></span>
             </div>
             <div class="today-cell">
                 <span class="today-label">Attendance</span>
-                <span class="today-value" id="stripAttendance">--</span>
+                <span class="today-value" id="stripAttendance">—</span>
                 <span class="today-sub" id="stripAttendanceSub"></span>
             </div>
             <div class="today-cell">
                 <span class="today-label">Next deadline</span>
-                <span class="today-value today-value-sm" id="stripDeadline">--</span>
+                <span class="today-value today-value-sm" id="stripDeadline">—</span>
                 <span class="today-sub" id="stripDeadlineDue"></span>
             </div>
         </section>
@@ -118,22 +118,22 @@
         <!-- Quick Stats -->
         <section class="quick-stats stagger-animation">
             <div class="stat-box success hover-lift scroll-reveal">
-                <div class="stat-number" id="overallAttendance">--</div>
+                <div class="stat-number" id="overallAttendance">—</div>
                 <div class="stat-text">Attendance</div>
                 <div class="stat-subtext">Overall percentage</div>
             </div>
             <div class="stat-box info hover-lift scroll-reveal">
-                <div class="stat-number" id="currentCGPA">--</div>
+                <div class="stat-number" id="currentCGPA">—</div>
                 <div class="stat-text">Current CGPA</div>
                 <div class="stat-subtext">Academic performance</div>
             </div>
             <div class="stat-box warning hover-lift scroll-reveal">
-                <div class="stat-number" id="pendingAssignments">--</div>
+                <div class="stat-number" id="pendingAssignments">—</div>
                 <div class="stat-text">Assignments</div>
                 <div class="stat-subtext">Pending submissions</div>
             </div>
             <div class="stat-box hover-lift scroll-reveal">
-                <div class="stat-number" id="upcomingEvents">--</div>
+                <div class="stat-number" id="upcomingEvents">—</div>
                 <div class="stat-text">Events</div>
                 <div class="stat-subtext">Coming up soon</div>
             </div>
@@ -356,6 +356,7 @@
     <script defer src="/js/live-updates.js"></script>
     <script defer src="/js/linkEncoding.js"></script>
     <script defer src="/js/universal-sidebar.js"></script>
+    <script defer src="/js/day-greeting.js"></script>
     <script defer src="/js/universal-profile.js"></script>
     <script defer src="/js/offline-cache.js"></script>
     <script defer src="/js/timetable-insights.js"></script>
@@ -525,7 +526,7 @@
             padding: var(--space-md);
             background: var(--r-panel-inset);
             border-left: 4px solid var(--primary);
-            border-radius: 2px;
+            border-radius: var(--radius-control);
             display: flex;
             justify-content: space-between;
             align-items: center;

@@ -172,7 +172,7 @@
 
         resultEl.innerHTML = `
             <span class="projection-line">CURRENT ${escapeHtml(current)} / TARGET ${escapeHtml(target)} / NEED AVG SGPA ${escapeHtml(needed)} NEXT SEM</span>
-            <span class="${feasible ? 'proj-tag feasible' : 'proj-tag not-feasible'}">${feasible ? 'FEASIBLE' : 'NOT FEASIBLE'}</span>
+            <span class="${feasible ? 'proj-tag feasible' : 'proj-tag not-feasible'}">${feasible ? 'FEASIBLE' : 'Not feasible'}</span>
         `;
     }
 
@@ -232,7 +232,7 @@
     }
 
     function reconnectCtaHtml() {
-        return '<a class="reconnect-cta" href="/connect-portal.html" style="display:inline-block;margin-top:0.6rem;padding:0.5rem 0.9rem;border:1px solid var(--primary);font-family:\'IBM Plex Mono\',monospace;font-size:0.68rem;letter-spacing:0.12em;color:var(--color-accent-text);text-decoration:none;background:transparent;">CONNECT SOA PORTAL</a>';
+        return '<a class="reconnect-cta btn btn-outline btn-sm" href="/connect-portal.html">Connect SOA portal</a>';
     }
 
     function showEmptyMarks(message, isLoadError = false) {
@@ -321,7 +321,7 @@
             if (!wrap || document.getElementById('subjectComparisonLine')) return;
             const line = document.createElement('p');
             line.id = 'subjectComparisonLine';
-            line.style.cssText = 'margin:0.6rem 0 0;font-family:\'IBM Plex Mono\',monospace;font-size:0.72rem;letter-spacing:0.06em;color:var(--text-secondary);';
+            line.style.cssText = 'margin:0.6rem 0 0;font-family:\'Spline Sans Mono\',monospace;font-size:0.72rem;letter-spacing:0.06em;color:var(--text-secondary);';
             line.textContent = 'CLASS AVERAGE \u00b7 ' + data.subjects
                 .map((subject, i) => {
                     const classAverage = finiteNumberOrNull(data.classAverage?.[i]);
@@ -527,7 +527,7 @@
                 datasets: [{
                     label: 'SGPA',
                     data: points.map((item) => item.value),
-                    borderColor: '#d71921',
+                    borderColor: '#2f8a6f',
                     backgroundColor: 'rgba(215, 25, 33, 0.16)',
                     tension: 0.35,
                     fill: true,
@@ -594,8 +594,8 @@
                     data: Object.values(grades),
                     // The 'A' slice was white, invisible on the light theme.
                     backgroundColor: isLightTheme()
-                        ? ['#d71921', '#1d1d20', '#8a8a8a', '#bdbdbd', '#5a5a5a']
-                        : ['#d71921', '#ffffff', '#8a8a8a', '#4a4a4a', '#7b7b7b'],
+                        ? ['#1f6f58', '#eeb72c', '#6fae97', '#d9584a', '#8b9a92']
+                        : ['#6fd3ae', '#eeb72c', '#3f8f74', '#e2705f', '#8b9a92'],
                     borderWidth: 0
                 }]
             },
@@ -648,8 +648,8 @@
         const empty = document.createElement('div');
         empty.className = 'chart-empty';
         empty.innerHTML = loadFailed
-            ? '<div class="chart-empty-label">DATA COULD NOT BE LOADED</div>'
-            : '<div class="chart-empty-label">NO DATA YET</div>';
+            ? '<div class="chart-empty-label">Data could not be loaded</div>'
+            : '<div class="chart-empty-label">No data yet</div>';
         wrapper.appendChild(empty);
     }
 

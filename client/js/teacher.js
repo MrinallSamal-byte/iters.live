@@ -191,7 +191,7 @@
           datasets: [{
             label: 'Attendance %',
             data: rows.map((row) => row.percent ?? 0),
-            borderColor: '#d71921',
+            borderColor: '#2f8a6f',
             backgroundColor: 'rgba(215, 25, 33, 0.12)',
             tension: 0.4,
             fill: true

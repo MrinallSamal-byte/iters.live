@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Approvals · ITERasn hub</title>
     <meta name="description" content="Approvals on ITERasn hub, the portal for ITER, SOA University students, teachers and admins.">
-    <meta name="theme-color" content="#f8f7f4">
+    <meta name="theme-color" content="#f2f4ee">
     <link rel="icon" href="/assets/icon.png">
     <link rel="apple-touch-icon" href="/assets/icon.png">
     <!-- SECURITY: Immediate authentication check before any content loads -->
@@ -43,7 +43,7 @@
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Doto:wght@400;600;700;800;900&family=IBM+Plex+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700;12..96,800&family=Caveat:wght@600;700&family=Instrument+Sans:wght@400;500;600;700&family=Spline+Sans+Mono:wght@400;500;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="../css/site/tokens.css">
     <link rel="stylesheet" href="../css/site/base.css">
     <link rel="stylesheet" href="../css/site/app.css">
@@ -72,7 +72,7 @@
                 document.body.classList.toggle('light-theme', isLight);
                 document.documentElement.style.colorScheme = isLight ? 'light' : 'dark';
                 var meta = document.querySelector('meta[name="theme-color"]');
-                if (meta) meta.setAttribute('content', isLight ? '#f8f7f4' : '#0f0b0b');
+                if (meta) meta.setAttribute('content', isLight ? '#f2f4ee' : '#0b1411');
             } catch (error) {
                 // Theme must never block the page.
             }
@@ -92,22 +92,22 @@
         <!-- Quick Stats -->
         <section class="quick-stats stagger-animation">
             <div class="stat-box warning scroll-reveal">
-                <div class="stat-number" id="pendingNotes">--</div>
+                <div class="stat-number" id="pendingNotes">—</div>
                 <div class="stat-text">Pending Notes</div>
                 <div class="stat-subtext">Awaiting review</div>
             </div>
             <div class="stat-box info scroll-reveal">
-                <div class="stat-number" id="pendingAssignments">--</div>
+                <div class="stat-number" id="pendingAssignments">—</div>
                 <div class="stat-text">Assignments</div>
                 <div class="stat-subtext">Need approval</div>
             </div>
             <div class="stat-box success scroll-reveal">
-                <div class="stat-number" id="approvedToday">--</div>
+                <div class="stat-number" id="approvedToday">—</div>
                 <div class="stat-text">Approved Today</div>
                 <div class="stat-subtext">Successfully processed</div>
             </div>
             <div class="stat-box scroll-reveal">
-                <div class="stat-number" id="avgResponseTime">--</div>
+                <div class="stat-number" id="avgResponseTime">—</div>
                 <div class="stat-text">Avg Response</div>
                 <div class="stat-subtext">Processing time</div>
             </div>
@@ -344,7 +344,7 @@
             background: var(--r-panel-inset, color-mix(in oklab, var(--color-ink) 8%, transparent));
             color: var(--r-ok, var(--color-ink));
             border: 1px solid var(--r-line-strong, var(--color-rule));
-            border-radius: 0;
+            border-radius: var(--radius-control);
             font-family: var(--font-body);
             font-size: 0.62rem;
             font-weight: 500;
@@ -360,7 +360,7 @@
             background: var(--r-accent-wash, color-mix(in oklab, var(--color-accent) 10%, transparent));
             color: var(--color-accent-text);
             border: 1px solid color-mix(in oklab, var(--color-accent) 40%, transparent);
-            border-radius: 0;
+            border-radius: var(--radius-control);
             font-family: var(--font-body);
             font-size: 0.62rem;
             font-weight: 500;
@@ -454,7 +454,7 @@
             background: transparent;
             color: var(--r-ok, var(--color-ink));
             border: 1px solid var(--r-line-strong, var(--color-rule));
-            border-radius: 0;
+            border-radius: var(--radius-control);
             font-family: var(--font-body);
             font-size: 0.62rem;
             font-weight: 500;
@@ -618,7 +618,7 @@
                 width: 100%;
                 min-width: 0;
                 background: transparent;
-                border-radius: 0;
+                border-radius: var(--radius-control);
                 overflow: visible;
             }
 
@@ -670,7 +670,7 @@
 
             #approvalsTableBody td:nth-child(1)::before { content: "TYPE"; }
             #approvalsTableBody td:nth-child(2)::before { content: "TITLE"; }
-            #approvalsTableBody td:nth-child(3)::before { content: "UPLOADED BY"; }
+            #approvalsTableBody td:nth-child(3)::before { content: "Uploaded by"; }
             #approvalsTableBody td:nth-child(4)::before { content: "DEPARTMENT"; }
             #approvalsTableBody td:nth-child(5)::before { content: "SUBMITTED"; }
             #approvalsTableBody td:nth-child(6)::before { content: "PRIORITY"; }

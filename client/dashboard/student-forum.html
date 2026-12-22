@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Student Forum · ITERasn hub</title>
     <meta name="description" content="Student Forum on ITERasn hub, the portal for ITER, SOA University students, teachers and admins.">
-    <meta name="theme-color" content="#f8f7f4">
+    <meta name="theme-color" content="#f2f4ee">
     <link rel="icon" href="/assets/icon.png">
     <link rel="apple-touch-icon" href="/assets/icon.png">
     <!-- SECURITY: Immediate authentication check before any content loads -->
@@ -42,7 +42,7 @@
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Doto:wght@400;600;700;800;900&family=IBM+Plex+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700;12..96,800&family=Caveat:wght@600;700&family=Instrument+Sans:wght@400;500;600;700&family=Spline+Sans+Mono:wght@400;500;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="../css/site/tokens.css">
     <link rel="stylesheet" href="../css/site/base.css">
     <link rel="stylesheet" href="../css/site/app.css">
@@ -72,7 +72,7 @@
                 document.body.classList.toggle('light-theme', isLight);
                 document.documentElement.style.colorScheme = isLight ? 'light' : 'dark';
                 var meta = document.querySelector('meta[name="theme-color"]');
-                if (meta) meta.setAttribute('content', isLight ? '#f8f7f4' : '#0f0b0b');
+                if (meta) meta.setAttribute('content', isLight ? '#f2f4ee' : '#0b1411');
             } catch (error) {
                 // Theme must never block the page.
             }
@@ -96,22 +96,22 @@
         <!-- Quick Stats -->
         <section class="quick-stats stagger-animation">
             <div class="stat-box info hover-lift scroll-reveal">
-                <div class="stat-number" id="totalQuestions">--</div>
+                <div class="stat-number" id="totalQuestions">—</div>
                 <div class="stat-text">Questions</div>
                 <div class="stat-subtext">Total asked</div>
             </div>
             <div class="stat-box success hover-lift scroll-reveal">
-                <div class="stat-number" id="answeredQuestions">--</div>
+                <div class="stat-number" id="answeredQuestions">—</div>
                 <div class="stat-text">Answered</div>
                 <div class="stat-subtext">Resolved</div>
             </div>
             <div class="stat-box warning hover-lift scroll-reveal">
-                <div class="stat-number" id="activeUsers">--</div>
+                <div class="stat-number" id="activeUsers">—</div>
                 <div class="stat-text">Active Users</div>
                 <div class="stat-subtext">This week</div>
             </div>
             <div class="stat-box hover-lift scroll-reveal">
-                <div class="stat-number" id="topContributors">--</div>
+                <div class="stat-number" id="topContributors">—</div>
                 <div class="stat-text">Top Contributors</div>
                 <div class="stat-subtext">Best answers</div>
             </div>
@@ -127,27 +127,27 @@
             <div class="category-grid">
                 <button class="category-btn active" data-category="all" aria-pressed="true">
                     <span class="category-name">All Topics</span>
-                    <span class="category-count" id="countAll">--</span>
+                    <span class="category-count" id="countAll">—</span>
                 </button>
                 <button class="category-btn" data-category="academic" aria-pressed="false">
                     <span class="category-name">Academic</span>
-                    <span class="category-count" id="countAcademic">--</span>
+                    <span class="category-count" id="countAcademic">—</span>
                 </button>
                 <button class="category-btn" data-category="technical" aria-pressed="false">
                     <span class="category-name">Technical</span>
-                    <span class="category-count" id="countTechnical">--</span>
+                    <span class="category-count" id="countTechnical">—</span>
                 </button>
                 <button class="category-btn" data-category="placement" aria-pressed="false">
                     <span class="category-name">Placement</span>
-                    <span class="category-count" id="countPlacement">--</span>
+                    <span class="category-count" id="countPlacement">—</span>
                 </button>
                 <button class="category-btn" data-category="campus" aria-pressed="false">
                     <span class="category-name">Campus Life</span>
-                    <span class="category-count" id="countCampus">--</span>
+                    <span class="category-count" id="countCampus">—</span>
                 </button>
                 <button class="category-btn" data-category="general" aria-pressed="false">
                     <span class="category-name">General</span>
-                    <span class="category-count" id="countGeneral">--</span>
+                    <span class="category-count" id="countGeneral">—</span>
                 </button>
             </div>
         </section>
@@ -393,7 +393,7 @@
         .forum-controls {
             padding: 1.25rem;
             margin-bottom: var(--space-lg);
-            border-radius: 2px;
+            border-radius: var(--radius-control);
         }
 
         .search-filter-row {
@@ -414,7 +414,7 @@
             padding: var(--space-sm) var(--space-md);
             background: var(--r-panel-inset);
             border: 1px solid var(--r-line-strong);
-            border-radius: 2px;
+            border-radius: var(--radius-control);
             color: var(--r-text);
             font-size: 0.95rem;
         }
@@ -428,7 +428,7 @@
             padding: var(--space-sm) var(--space-md);
             background: var(--r-panel-inset);
             border: 1px solid var(--r-line-strong);
-            border-radius: 2px;
+            border-radius: var(--radius-control);
             color: var(--r-text);
             font-size: 0.95rem;
             min-width: 150px;
@@ -460,7 +460,7 @@
             background: var(--color-paper);
             border: 1px solid var(--color-rule);
             border-radius: var(--radius-pill);
-            border-radius: 0;
+            border-radius: var(--radius-control);
             font-family: var(--font-body);
             font-size: 0.62rem;
             text-transform: none;
@@ -491,7 +491,7 @@
         .question-card {
             background: var(--r-panel-raised);
             border: 1px solid var(--r-line);
-            border-radius: 2px;
+            border-radius: var(--radius-control);
             padding: var(--space-lg);
             transition: border-color 160ms ease;
             cursor: pointer;
@@ -533,7 +533,7 @@
             align-items: center;
             gap: 0.35rem;
             padding: 0.28rem 0.6rem;
-            border-radius: 0;
+            border-radius: var(--radius-control);
             font-family: var(--font-body);
             font-size: 0.58rem;
             font-weight: 600;
@@ -590,7 +590,7 @@
             background: var(--r-panel-inset);
             border: 1px solid var(--r-line-strong);
             border-left: 2px solid var(--r-accent);
-            border-radius: 0;
+            border-radius: var(--radius-control);
             display: flex;
             align-items: center;
             justify-content: center;
@@ -624,7 +624,7 @@
             background: transparent;
             color: var(--r-text-2);
             border: 1px dotted var(--r-line-strong);
-            border-radius: 0;
+            border-radius: var(--radius-control);
             font-family: var(--font-body);
             font-size: 0.6rem;
             font-weight: 500;
@@ -644,7 +644,7 @@
             padding: 0.45rem 0.95rem;
             background: transparent;
             border: 1px solid var(--r-line-strong);
-            border-radius: 0;
+            border-radius: var(--radius-control);
             color: var(--r-text-2);
             font-family: var(--font-body);
             font-size: 0.68rem;
@@ -704,7 +704,7 @@
             padding: var(--space-md);
             background: var(--r-panel-raised);
             border: 1px solid var(--r-line);
-            border-radius: 2px;
+            border-radius: var(--radius-control);
             transition: border-color 160ms ease;
         }
 
@@ -717,7 +717,7 @@
             height: 45px;
             background: var(--r-panel-inset);
             border: 1px solid var(--r-line-strong);
-            border-radius: 0;
+            border-radius: var(--radius-control);
             display: flex;
             align-items: center;
             justify-content: center;
@@ -769,7 +769,7 @@
             max-width: 600px;
             max-height: 90vh;
             overflow-y: auto;
-            border-radius: 0;
+            border-radius: var(--radius-control);
             border: 1px solid var(--r-line-strong);
         }
 
@@ -799,7 +799,7 @@
             border: 1px solid var(--r-line-strong);
             width: 36px;
             height: 36px;
-            border-radius: 0;
+            border-radius: var(--radius-control);
             font-size: 1rem;
             cursor: pointer;
             color: var(--r-text-3);
@@ -839,7 +839,7 @@
             padding: 0.875rem var(--space-md);
             background: var(--r-panel-inset);
             border: 1px solid var(--r-line-strong);
-            border-radius: 2px;
+            border-radius: var(--radius-control);
             color: var(--r-text);
             font-size: 0.95rem;
         }
@@ -893,7 +893,7 @@
             padding: 1.25rem;
             background: var(--r-panel-raised);
             border: 1px solid var(--r-line);
-            border-radius: 0;
+            border-radius: var(--radius-control);
             margin-bottom: var(--space-md);
         }
 
@@ -936,7 +936,7 @@
             padding: 0.35rem var(--space-sm);
             background: transparent;
             border: 1px solid var(--r-line-strong);
-            border-radius: 0;
+            border-radius: var(--radius-control);
             cursor: pointer;
             color: var(--r-text-3);
             font-family: var(--font-body);

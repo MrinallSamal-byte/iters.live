@@ -1009,7 +1009,7 @@ function updateThemeColor(theme) {
 
     const meta = document.querySelector('meta[name="theme-color"]');
     if (!meta) return;
-    meta.setAttribute('content', theme === 'light' ? '#f8f7f4' : '#0f0b0b');
+    meta.setAttribute('content', theme === 'light' ? '#f2f4ee' : '#0b1411');
 }
 
 function updateThemeIcon(theme) {
@@ -1063,7 +1063,7 @@ function showToast(message, type = 'info') {
         border-left: 3px solid var(--primary, #d71921);
         border-radius: 10px;
         color: var(--color-ink, var(--text-primary, #f6f3ee));
-        font-family: 'IBM Plex Mono', ui-monospace, monospace;
+        font-family: 'Spline Sans Mono', ui-monospace, monospace;
         font-size: 0.8rem;
         z-index: 10000;
         box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);

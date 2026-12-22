@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Teacher Dashboard · ITERasn hub</title>
     <meta name="description" content="Teacher Dashboard on ITERasn hub, the portal for ITER, SOA University students, teachers and admins.">
-    <meta name="theme-color" content="#f8f7f4">
+    <meta name="theme-color" content="#f2f4ee">
     <link rel="icon" href="/assets/icon.png">
     <link rel="apple-touch-icon" href="/assets/icon.png">
     <!-- SECURITY: Immediate authentication check before any content loads -->
@@ -42,7 +42,7 @@
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Doto:wght@400;600;700;800;900&family=IBM+Plex+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700;12..96,800&family=Caveat:wght@600;700&family=Instrument+Sans:wght@400;500;600;700&family=Spline+Sans+Mono:wght@400;500;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="../css/site/tokens.css">
     <link rel="stylesheet" href="../css/site/base.css">
     <link rel="stylesheet" href="../css/site/app.css">
@@ -71,7 +71,7 @@
                 document.body.classList.toggle('light-theme', isLight);
                 document.documentElement.style.colorScheme = isLight ? 'light' : 'dark';
                 var meta = document.querySelector('meta[name="theme-color"]');
-                if (meta) meta.setAttribute('content', isLight ? '#f8f7f4' : '#0f0b0b');
+                if (meta) meta.setAttribute('content', isLight ? '#f2f4ee' : '#0b1411');
             } catch (error) {
                 // Theme must never block the page.
             }
@@ -92,7 +92,7 @@
         <!-- Quick Stats -->
         <section class="quick-stats stagger-animation">
             <div class="stat-box success scroll-reveal">
-                <div class="stat-number" id="totalStudents">--</div>
+                <div class="stat-number" id="totalStudents">—</div>
                 <div class="stat-text">My Students</div>
                 <div class="stat-subtext">Total enrolled</div>
             </div>
@@ -102,12 +102,12 @@
                 <div class="stat-subtext">Class average</div>
             </div>
             <div class="stat-box warning scroll-reveal">
-                <div class="stat-number" id="pendingSubmissions">--</div>
+                <div class="stat-number" id="pendingSubmissions">—</div>
                 <div class="stat-text">Pending</div>
                 <div class="stat-subtext">Submissions to grade</div>
             </div>
             <div class="stat-box scroll-reveal">
-                <div class="stat-number" id="classAverage">--</div>
+                <div class="stat-number" id="classAverage">—</div>
                 <div class="stat-text">Class Average</div>
                 <div class="stat-subtext">Overall performance</div>
             </div>
@@ -148,7 +148,7 @@
                 <h2 class="section-title-formal">
                     Students need attention
                 </h2>
-                <span class="notification-badge" id="atRiskCount">--</span>
+                <span class="notification-badge" id="atRiskCount">—</span>
             </div>
             <div id="atRiskList" class="schedule-list empty-state-inline">
                 <span class="empty-state-label">Loading attendance…</span>
@@ -161,7 +161,7 @@
                 <h2 class="section-title-formal">
                     Pending Submissions
                 </h2>
-                <span class="notification-badge" id="submissionCount">--</span>
+                <span class="notification-badge" id="submissionCount">—</span>
             </div>
             <div class="table-responsive">
                 <table class="data-table modern-table">
@@ -192,7 +192,7 @@
                 </div>
                 <!-- CUT: static sample rows removed; timetable feed not wired yet -->
                 <div id="todayClasses" class="schedule-list empty-state-inline">
-                    <span class="empty-state-label">// no classes scheduled today</span>
+                    <span class="empty-state-label">No classes scheduled today</span>
                     <span class="empty-state-hint">Timetable entries will appear here once connected</span>
                 </div>
             </section>
@@ -206,7 +206,7 @@
                 </div>
                 <!-- CUT: static sample posts removed; announcements feed not wired yet -->
                 <div id="recentAnnouncements" class="announcements-list empty-state-inline">
-                    <span class="empty-state-label">// no new announcements</span>
+                    <span class="empty-state-label">No new announcements</span>
                     <span class="empty-state-hint">Institute notices will appear here once connected</span>
                 </div>
             </section>
@@ -280,6 +280,7 @@
     <script defer src="/js/live-updates.js"></script>
     <script defer src="/js/linkEncoding.js"></script>
     <script defer src="/js/universal-sidebar.js"></script>
+    <script defer src="/js/day-greeting.js"></script>
     <script defer src="/js/universal-profile.js"></script>
     <script defer src="/js/prototype-mode.js"></script>
     <script defer src="/js/teacher.js"></script>
@@ -405,7 +406,7 @@
             color: var(--r-warn);
             background: var(--r-accent-wash);
             border: 1px solid color-mix(in oklab, var(--color-accent) 40%, transparent);
-            border-radius: 0;
+            border-radius: var(--radius-control);
             padding: 0.22rem 0.55rem;
         }
 
@@ -437,7 +438,7 @@
             font-weight: 500;
             text-transform: none;
             letter-spacing: normal;
-            border-radius: 0;
+            border-radius: var(--radius-control);
             padding: 0.22rem 0.55rem;
             border: 1px solid transparent;
         }

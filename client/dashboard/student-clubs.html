@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Clubs · ITERasn hub</title>
     <meta name="description" content="Clubs on ITERasn hub, the portal for ITER, SOA University students, teachers and admins.">
-    <meta name="theme-color" content="#f8f7f4">
+    <meta name="theme-color" content="#f2f4ee">
     <link rel="icon" href="/assets/icon.png">
     <link rel="apple-touch-icon" href="/assets/icon.png">
     <!-- SECURITY: Immediate authentication check before any content loads -->
@@ -42,7 +42,7 @@
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Doto:wght@400;600;700;800;900&family=IBM+Plex+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700;12..96,800&family=Caveat:wght@600;700&family=Instrument+Sans:wght@400;500;600;700&family=Spline+Sans+Mono:wght@400;500;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="../css/site/tokens.css">
     <link rel="stylesheet" href="../css/site/base.css">
     <link rel="stylesheet" href="../css/site/app.css">
@@ -70,7 +70,7 @@
                 document.body.classList.toggle('light-theme', isLight);
                 document.documentElement.style.colorScheme = isLight ? 'light' : 'dark';
                 var meta = document.querySelector('meta[name="theme-color"]');
-                if (meta) meta.setAttribute('content', isLight ? '#f8f7f4' : '#0f0b0b');
+                if (meta) meta.setAttribute('content', isLight ? '#f2f4ee' : '#0b1411');
             } catch (error) {
                 // Theme must never block the page.
             }
@@ -93,19 +93,19 @@
         <!-- Quick Stats -->
         <section class="quick-stats stagger-animation">
             <div class="stat-box info hover-lift scroll-reveal">
-                <div class="stat-number" id="totalClubs">--</div>
+                <div class="stat-number" id="totalClubs">—</div>
                 <div class="stat-text">Total Clubs</div>
             </div>
             <div class="stat-box success hover-lift scroll-reveal">
-                <div class="stat-number" id="myClubsCount">--</div>
+                <div class="stat-number" id="myClubsCount">—</div>
                 <div class="stat-text">My Clubs</div>
             </div>
             <div class="stat-box warning hover-lift scroll-reveal">
-                <div class="stat-number" id="totalMembers">--</div>
+                <div class="stat-number" id="totalMembers">—</div>
                 <div class="stat-text">Total Members</div>
             </div>
             <div class="stat-box hover-lift scroll-reveal">
-                <div class="stat-number" id="activeClubs">--</div>
+                <div class="stat-number" id="activeClubs">—</div>
                 <div class="stat-text">Active Clubs</div>
             </div>
         </section>
@@ -185,7 +185,7 @@
             padding: var(--space-lg);
             background: var(--r-panel-raised);
             border: 1px solid var(--r-line);
-            border-radius: 2px;
+            border-radius: var(--radius-control);
             transition: border-color 160ms ease;
         }
 
@@ -197,7 +197,7 @@
             font-size: 2.5rem;
             width: 60px;
             height: 60px;
-            border-radius: 0;
+            border-radius: var(--radius-control);
             display: flex;
             align-items: center;
             justify-content: center;
@@ -228,7 +228,7 @@
 
         .leave-btn {
             padding: var(--space-xs) 1.25rem;
-            border-radius: 0;
+            border-radius: var(--radius-control);
             background: transparent;
             border: 1px solid var(--r-accent);
             color: var(--color-accent-text);
@@ -256,7 +256,7 @@
         .club-card {
             background: var(--r-panel-raised);
             border: 1px solid var(--r-line);
-            border-radius: 2px;
+            border-radius: var(--radius-control);
             overflow: clip;
             transition: border-color 160ms ease;
         }
@@ -293,7 +293,7 @@
         .club-category {
             display: inline-block;
             padding: 0.3rem 0.65rem;
-            border-radius: 0;
+            border-radius: var(--radius-control);
             font-family: var(--font-body);
             font-size: 0.6rem;
             font-weight: 500;
@@ -340,7 +340,7 @@
         .join-btn {
             width: 100%;
             padding: 0.7rem;
-            border-radius: 0;
+            border-radius: var(--radius-control);
             background: var(--r-accent);
             border: 1px solid var(--r-accent);
             color: var(--color-accent-ink);

@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Admin Dashboard · ITERasn hub</title>
     <meta name="description" content="Admin Dashboard on ITERasn hub, the portal for ITER, SOA University students, teachers and admins.">
-    <meta name="theme-color" content="#f8f7f4">
+    <meta name="theme-color" content="#f2f4ee">
     <link rel="icon" href="/assets/icon.png">
     <link rel="apple-touch-icon" href="/assets/icon.png">
     <!-- SECURITY: Immediate authentication check before any content loads -->
@@ -42,7 +42,7 @@
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Doto:wght@400;600;700;800;900&family=IBM+Plex+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700;12..96,800&family=Caveat:wght@600;700&family=Instrument+Sans:wght@400;500;600;700&family=Spline+Sans+Mono:wght@400;500;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="../css/site/tokens.css">
     <link rel="stylesheet" href="../css/site/base.css">
     <link rel="stylesheet" href="../css/site/app.css">
@@ -71,7 +71,7 @@
                 document.body.classList.toggle('light-theme', isLight);
                 document.documentElement.style.colorScheme = isLight ? 'light' : 'dark';
                 var meta = document.querySelector('meta[name="theme-color"]');
-                if (meta) meta.setAttribute('content', isLight ? '#f8f7f4' : '#0f0b0b');
+                if (meta) meta.setAttribute('content', isLight ? '#f2f4ee' : '#0b1411');
             } catch (error) {
                 // Theme must never block the page.
             }
@@ -92,27 +92,27 @@
         <!-- Quick Stats -->
         <section class="quick-stats stagger-animation">
             <div class="stat-box info scroll-reveal">
-                <div class="stat-number" id="totalUsers">--</div>
+                <div class="stat-number" id="totalUsers">—</div>
                 <div class="stat-text">Total Users</div>
                 <div class="stat-subtext">Active accounts</div>
             </div>
             <div class="stat-box success scroll-reveal">
-                <div class="stat-number" id="totalStudents">--</div>
+                <div class="stat-number" id="totalStudents">—</div>
                 <div class="stat-text">Students</div>
                 <div class="stat-subtext">Enrolled students</div>
             </div>
             <div class="stat-box warning scroll-reveal">
-                <div class="stat-number" id="totalTeachers">--</div>
+                <div class="stat-number" id="totalTeachers">—</div>
                 <div class="stat-text">Teachers</div>
                 <div class="stat-subtext">Faculty members</div>
             </div>
             <div class="stat-box scroll-reveal">
-                <div class="stat-number" id="pendingApprovals">--</div>
+                <div class="stat-number" id="pendingApprovals">—</div>
                 <div class="stat-text">Pending</div>
                 <div class="stat-subtext">Awaiting approval</div>
             </div>
             <div class="stat-box success scroll-reveal">
-                <div class="stat-number" id="portalConnected">--</div>
+                <div class="stat-number" id="portalConnected">—</div>
                 <div class="stat-text">Portal connected students</div>
                 <div class="stat-subtext" id="portalNeverSynced">-- never synced</div>
             </div>
@@ -224,21 +224,21 @@
                     <div class="analytics-item">
                         <div class="analytics-icon" aria-hidden="true">+</div>
                         <div class="analytics-content">
-                            <div class="analytics-value" id="totalFiles">--</div>
+                            <div class="analytics-value" id="totalFiles">—</div>
                             <div class="analytics-label">Total Files</div>
                         </div>
                     </div>
                     <div class="analytics-item">
                         <div class="analytics-icon" aria-hidden="true">></div>
                         <div class="analytics-content">
-                            <div class="analytics-value" id="totalAssignments">--</div>
+                            <div class="analytics-value" id="totalAssignments">—</div>
                             <div class="analytics-label">Assignments</div>
                         </div>
                     </div>
                     <div class="analytics-item">
                         <div class="analytics-icon" aria-hidden="true">#</div>
                         <div class="analytics-content">
-                            <div class="analytics-value" id="totalEvents">--</div>
+                            <div class="analytics-value" id="totalEvents">—</div>
                             <div class="analytics-label">Events</div>
                         </div>
                     </div>
@@ -319,6 +319,7 @@
     <script defer src="/js/live-updates.js"></script>
     <script defer src="/js/linkEncoding.js"></script>
     <script defer src="/js/universal-sidebar.js"></script>
+    <script defer src="/js/day-greeting.js"></script>
     <script defer src="/js/universal-profile.js"></script>
     <script defer src="/js/prototype-mode.js"></script>
     <script defer src="/js/admin.js"></script>
@@ -419,7 +420,7 @@
         }
 
         .notification-badge {
-            border-radius: 0;
+            border-radius: var(--radius-control);
             font-family: var(--font-body);
             font-size: 0.62rem;
             font-weight: 500;
@@ -537,7 +538,7 @@
             align-items: center;
             gap: 0.4rem;
             padding: 0.26rem 0.55rem;
-            border-radius: 0;
+            border-radius: var(--radius-control);
             font-family: var(--font-body);
             font-size: 0.62rem;
             font-weight: 500;
@@ -740,7 +741,7 @@
             background: var(--r-panel-inset, color-mix(in oklab, var(--color-ink) 8%, transparent));
             color: var(--r-ok, var(--color-ink));
             border: 1px solid var(--r-line-strong, var(--color-rule));
-            border-radius: 0;
+            border-radius: var(--radius-control);
         }
 
         .badge.warning,
@@ -751,7 +752,7 @@
             background: var(--r-accent-wash, color-mix(in oklab, var(--color-accent) 10%, transparent));
             color: var(--color-accent-text);
             border: 1px solid color-mix(in oklab, var(--color-accent) 40%, transparent);
-            border-radius: 0;
+            border-radius: var(--radius-control);
         }
 
         /* re-point legacy tokens used by script-injected inline styles */
@@ -909,7 +910,7 @@
                 width: 100%;
                 min-width: 0;
                 background: transparent;
-                border-radius: 0;
+                border-radius: var(--radius-control);
                 overflow: visible;
             }
 
@@ -960,7 +961,7 @@
             }
 
             #approvalsTableBody td:nth-child(1)::before { content: "TYPE"; }
-            #approvalsTableBody td:nth-child(2)::before { content: "UPLOADED BY"; }
+            #approvalsTableBody td:nth-child(2)::before { content: "Uploaded by"; }
             #approvalsTableBody td:nth-child(3)::before { content: "TITLE"; }
             #approvalsTableBody td:nth-child(4)::before { content: "DATE"; }
 

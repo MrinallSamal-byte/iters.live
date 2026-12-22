@@ -681,8 +681,8 @@
                     <p>${esc(examType || '')} • Total Marks: ${paperMarks}${totalMarks ? ` / ${totalMarks}` : ''} • Duration: ${duration} mins</p>
                 </div>
                 ${sectionsHtml}
-                ${picked.length < wantedTotal ? `<p style="color:var(--warning,#d71921);"> Only ${picked.length} of the ${wantedTotal} requested questions matched the loaded questions. Widen the filters or add more questions, then generate again.</p>` : ''}
-                ${paperMarks !== totalMarks ? `<p style="color:var(--warning,#d71921);"> Paper totals ${paperMarks} marks vs a target of ${totalMarks}. Adjust counts or question marks.</p>` : ''}
+                ${picked.length < wantedTotal ? `<p style="color:var(--color-warn);"> Only ${picked.length} of the ${wantedTotal} requested questions matched the loaded questions. Widen the filters or add more questions, then generate again.</p>` : ''}
+                ${paperMarks !== totalMarks ? `<p style="color:var(--color-warn);"> Paper totals ${paperMarks} marks vs a target of ${totalMarks}. Adjust counts or question marks.</p>` : ''}
             `;
         }
         openModal();

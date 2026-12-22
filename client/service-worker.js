@@ -1,5 +1,5 @@
 // ITERasn hub service worker — offline-first caching strategies
-const CACHE_VERSION = 'v14-precache-postlogin-css-runtime';
+const CACHE_VERSION = 'v15-campus-register';
 const CACHE_NAME = `iter-core-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `iter-runtime-${CACHE_VERSION}`;
 const STATIC_CACHE = `iter-static-${CACHE_VERSION}`;
@@ -33,13 +33,13 @@ const OFFLINE_HTML = '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"
   '<meta name="viewport" content="width=device-width, initial-scale=1.0">' +
   '<title>ITERasn hub — Offline</title><style>' +
   'html,body{margin:0;height:100%}' +
-  'body{display:flex;align-items:center;justify-content:center;background:#0a0a0a;color:#eaeaea;' +
-  'font-family:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;text-align:center;padding:24px;box-sizing:border-box}' +
-  '.dot{width:10px;height:10px;border-radius:50%;background:#ff5a4f;margin:0 auto 18px;animation:pulse 1.6s ease-in-out infinite}' +
+  'body{display:flex;align-items:center;justify-content:center;background:#0e2a22;color:#eef3ea;' +
+  'font-family:ui-sans-serif,system-ui,sans-serif;text-align:center;padding:24px;box-sizing:border-box}' +
+  '.dot{width:10px;height:10px;border-radius:50%;background:#f0bb37;margin:0 auto 18px;animation:pulse 1.6s ease-in-out infinite}' +
   '@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}' +
-  'p{font-size:13px;line-height:1.7;letter-spacing:.08em;text-transform:uppercase;margin:0}' +
+  'p{font-size:16px;line-height:1.6;margin:0;max-width:30ch}' +
   '</style></head><body><div><div class="dot"></div>' +
-  "<p>OFFLINE — showing cached content isn't available for this page yet</p></div></body></html>";
+  "<p>You are offline, and this page has not been saved on this device yet.</p></div></body></html>";
 
 self.addEventListener('install', (event) => {
   console.log('[SW] Installing service worker...');

@@ -377,13 +377,13 @@
                 }
                 
                 .session-warning-buttons .btn-primary {
-                    background: linear-gradient(135deg, var(--primary, #6366f1), var(--accent, #8b5cf6));
-                    color: white;
+                    background: var(--color-accent, #14594a);
+                    color: var(--color-accent-ink, #fff);
                 }
                 
                 .session-warning-buttons .btn-primary:hover {
                     transform: translateY(-2px);
-                    box-shadow: 0 4px 15px rgba(99, 102, 241, 0.4);
+                    box-shadow: var(--shadow-float);
                 }
                 
                 .session-warning-buttons .btn-secondary {

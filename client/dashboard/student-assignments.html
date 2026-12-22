@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Assignments · ITERasn hub</title>
     <meta name="description" content="Assignments on ITERasn hub, the portal for ITER, SOA University students, teachers and admins.">
-    <meta name="theme-color" content="#f8f7f4">
+    <meta name="theme-color" content="#f2f4ee">
     <link rel="icon" href="/assets/icon.png">
     <link rel="apple-touch-icon" href="/assets/icon.png">
     <!-- SECURITY: Immediate authentication check before any content loads -->
@@ -42,7 +42,7 @@
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Doto:wght@400;600;700;800;900&family=IBM+Plex+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700;12..96,800&family=Caveat:wght@600;700&family=Instrument+Sans:wght@400;500;600;700&family=Spline+Sans+Mono:wght@400;500;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="../css/site/tokens.css">
     <link rel="stylesheet" href="../css/site/base.css">
     <link rel="stylesheet" href="../css/site/app.css">
@@ -70,7 +70,7 @@
                 document.body.classList.toggle('light-theme', isLight);
                 document.documentElement.style.colorScheme = isLight ? 'light' : 'dark';
                 var meta = document.querySelector('meta[name="theme-color"]');
-                if (meta) meta.setAttribute('content', isLight ? '#f8f7f4' : '#0f0b0b');
+                if (meta) meta.setAttribute('content', isLight ? '#f2f4ee' : '#0b1411');
             } catch (error) {
                 // Theme must never block the page.
             }
@@ -188,7 +188,7 @@
             background: color-mix(in oklab, var(--color-ink) 8%, transparent);
             border: 1px solid var(--r-line);
             border-left: 2px solid transparent;
-            border-radius: 0;
+            border-radius: var(--radius-control);
         }
 
         .deadline-item.is-urgent {
@@ -202,7 +202,7 @@
             min-width: 3.4rem;
             padding: 0.45rem var(--space-xs);
             border: 1px solid var(--r-line);
-            border-radius: 0;
+            border-radius: var(--radius-control);
             font-family: var(--font-body);
         }
 
@@ -240,7 +240,7 @@
             align-self: flex-start;
             padding: 0.18rem 0.55rem;
             border: 1px solid var(--color-rule);
-            border-radius: 0;
+            border-radius: var(--radius-control);
             font-family: var(--font-body);
             font-size: 0.58rem;
             letter-spacing: normal;
@@ -283,7 +283,7 @@
             display: inline-block;
             padding: var(--space-xs) 0.9rem;
             border: 1px solid var(--primary);
-            border-radius: 0;
+            border-radius: var(--radius-control);
             font-family: var(--font-body);
             font-size: 0.66rem;
             letter-spacing: normal;
@@ -343,7 +343,7 @@
             padding: 3px 10px;
             border: 1px solid var(--color-rule);
             border-radius: var(--radius-pill);
-            border-radius: 0;
+            border-radius: var(--radius-control);
             font-family: var(--font-body);
             font-size: 0.58rem;
             letter-spacing: normal;

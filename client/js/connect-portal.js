@@ -133,7 +133,7 @@
             btn.addEventListener('click', () => {
                 const willShow = input.type === 'password';
                 input.type = willShow ? 'text' : 'password';
-                btn.textContent = willShow ? '[ HIDE ]' : '[ SHOW ]';
+                btn.textContent = willShow ? 'Hide' : 'Show';
                 btn.setAttribute('aria-pressed', String(willShow));
             });
         });
@@ -503,7 +503,7 @@
         statusBanner.className = 'status-banner info visible';
         statusBanner.innerHTML = `
             <strong>Importing your SOA data.</strong>
-            <span style="font-family:'IBM Plex Mono',ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.85rem;letter-spacing:.05em">${stageMarkup}</span>
+            <span style="font-family:'Spline Sans Mono',ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.85rem;letter-spacing:.05em">${stageMarkup}</span>
         `;
     }
 

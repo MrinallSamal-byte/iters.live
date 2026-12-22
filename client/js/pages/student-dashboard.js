@@ -323,7 +323,7 @@
         link = document.createElement('a');
         link.className = 'stat-connect-link';
         link.href = '/connect-portal.html';
-        link.textContent = 'CONNECT SOA PORTAL \u2192';
+        link.textContent = 'Connect SOA portal \u2192';
         box.appendChild(link);
       }
     } else {
@@ -427,8 +427,8 @@
     const empty = document.createElement('div');
     empty.className = 'chart-empty';
     empty.innerHTML = loadFailed
-      ? '<div class="chart-empty-label">DATA COULD NOT BE LOADED</div>'
-      : '<div class="chart-empty-label">NO DATA YET</div><a class="stat-connect-link" href="/connect-portal.html">CONNECT SOA PORTAL \u2192</a>';
+      ? '<div class="chart-empty-label">Data could not be loaded</div>'
+      : '<div class="chart-empty-label">No data yet</div><a class="stat-connect-link" href="/connect-portal.html">Connect SOA portal \u2192</a>';
     wrapper.appendChild(empty);
   }
 
@@ -634,7 +634,7 @@
           labels: ['Present', 'Absent'],
           datasets: [{
             data: [present, absent],
-            backgroundColor: [isLightTheme() ? '#2f7a4f' : '#58b37a', '#d71921'],
+            backgroundColor: [isLightTheme() ? '#1f6f58' : '#6fd3ae', '#d9584a'],
             borderColor: isLightTheme() ? '#ede9e6' : '#1b1716',
             borderWidth: 3,
             hoverOffset: 4
@@ -646,7 +646,7 @@
             legend: {
               display: true,
               position: 'bottom',
-              labels: { color: chartTextColor(), usePointStyle: true, pointStyleWidth: 8, padding: 16, font: { family: 'IBM Plex Mono, monospace', size: 11 } }
+              labels: { color: chartTextColor(), usePointStyle: true, pointStyleWidth: 8, padding: 16, font: { family: 'Spline Sans Mono, monospace', size: 11 } }
             }
           },
           animation: {
@@ -712,8 +712,8 @@
           datasets: [{
             label: 'Percentage',
             data,
-            backgroundColor: '#d71921',
-            hoverBackgroundColor: isLightTheme() ? '#b9151c' : '#e63a41',
+            backgroundColor: '#2f8a6f',
+            hoverBackgroundColor: isLightTheme() ? '#1f6f58' : '#6fd3ae',
             borderRadius: 3,
             maxBarThickness: 44
           }]
@@ -733,12 +733,12 @@
             y: {
               beginAtZero: true,
               max: 100,
-              ticks: { color: chartTextColor(), callback: (v) => `${v}%`, font: { family: 'IBM Plex Mono, monospace', size: 11 } },
+              ticks: { color: chartTextColor(), callback: (v) => `${v}%`, font: { family: 'Spline Sans Mono, monospace', size: 11 } },
               grid: { color: chartGridColor() },
               border: { display: false }
             },
             x: {
-              ticks: { color: chartTextColor(), maxRotation: 24, autoSkip: false, font: { family: 'Space Grotesk, sans-serif', size: 11 } },
+              ticks: { color: chartTextColor(), maxRotation: 24, autoSkip: false, font: { family: 'Instrument Sans, sans-serif', size: 11 } },
               grid: { display: false },
               border: { color: chartGridColor() }
             }
@@ -836,9 +836,9 @@
       ` : `
         <div class="schedule-item">
           <div>
-            <strong>NO TIMETABLE YET</strong>
-            <p style="color: var(--text-secondary); font-size: 0.9rem; margin: 0.25rem 0 0.6rem 0;">IMPORT YOUR TIMETABLE TO SEE TODAY</p>
-            <a class="stat-connect-link" href="/connect-portal.html">CONNECT SOA PORTAL \u2192</a>
+            <strong>No timetable yet</strong>
+            <p style="color: var(--text-secondary); font-size: 0.9rem; margin: 0.25rem 0 0.6rem 0;">Import your timetable to see today</p>
+            <a class="stat-connect-link" href="/connect-portal.html">Connect SOA portal \u2192</a>
           </div>
           <div style="color: var(--text-secondary);">—</div>
         </div>
@@ -1164,7 +1164,7 @@
       }
       return;
     }
-    setText('stripNextClass', entry?.subject || 'NO CLASS');
+    setText('stripNextClass', entry?.subject || 'No class');
     const timeEl = document.getElementById('stripNextClassTime');
     if (timeEl) {
       timeEl.textContent = entry?.timeLabel || '';
@@ -1189,7 +1189,7 @@
     if (!strip || document.getElementById('stripBunkBudget')) return;
     const cell = document.createElement('div');
     cell.className = 'today-cell';
-    cell.innerHTML = '<span class="today-label">Bunk budget</span><span class="today-value" id="stripBunkBudget">--</span><span class="today-sub" id="stripBunkBudgetSub"></span>';
+    cell.innerHTML = '<span class="today-label">Bunk budget</span><span class="today-value" id="stripBunkBudget">—</span><span class="today-sub" id="stripBunkBudgetSub"></span>';
     strip.appendChild(cell);
     let canMissValues = [];
     try {
@@ -1224,7 +1224,7 @@
       renderDeadlinesList(futureItems);
       const next = futureItems[0];
       if (!next) {
-        setDeadlineState('NONE', false);
+        setDeadlineState('None', false);
         return;
       }
       setDeadlineState(next.title || 'Untitled', false);

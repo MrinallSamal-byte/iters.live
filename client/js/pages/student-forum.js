@@ -239,7 +239,7 @@
     // Load questions (first server page; later pages via loadMoreQuestions)
     async function loadQuestions() {
         const container = document.getElementById('questionsList');
-        container.innerHTML = '<div class="loading-text">LOADING...</div>';
+        container.innerHTML = '<div class="loading-text">Loading…</div>';
         document.getElementById('pagination').innerHTML = '';
 
         // A fresh first-page load supersedes any in-flight Load more append.
@@ -280,7 +280,7 @@
             container.innerHTML = `
                 <div class="loading-text">
                     <div style="font-size: 3rem; margin-bottom: 1rem;"></div>
-                    <h3>NO QUESTIONS YET</h3>
+                    <h3>No questions yet</h3>
                     <p>Be the first to ask!</p>
                 </div>
             `;
@@ -433,7 +433,7 @@
     // Load contributors
     async function loadContributors() {
         const container = document.getElementById('contributorsList');
-        container.innerHTML = '<div class="loading-text">LOADING...</div>';
+        container.innerHTML = '<div class="loading-text">Loading…</div>';
 
         try {
             const res = await APP.API.get('/forum/contributors');
@@ -646,7 +646,7 @@
         rememberFocus(modal);
 
         document.getElementById('modalQuestionTitle').textContent = 'Loading...';
-        body.innerHTML = '<div class="loading-text">LOADING...</div>';
+        body.innerHTML = '<div class="loading-text">Loading…</div>';
         modal.style.display = 'flex';
 
         let question;

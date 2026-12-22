@@ -89,14 +89,18 @@ window.__enableDemoRoleSwitcher = function() {
     if (c) return;
     c = document.createElement('div');
     c.id = 'demoRoleSwitcher';
-    c.style.cssText = 'position:fixed;bottom:14px;left:14px;z-index:350;background:var(--color-paper-2);color:var(--color-ink);border:1px solid var(--color-rule);border-radius:999px;padding:4px 6px 4px 10px;display:flex;gap:4px;align-items:center;font:500 11px var(--font-outlier,ui-monospace,monospace);box-shadow:var(--shadow-float)';
-    c.innerHTML = '<span style="color:var(--color-muted);margin-right:2px;letter-spacing:0.04em;text-transform:uppercase">Role</span>'+
+    // Inside the sidebar (and so inside the mobile drawer) it never covers page content.
+    const sidebar = document.querySelector('.universal-sidebar');
+    c.style.cssText = 'display:flex;gap:4px;align-items:center;font:500 11px var(--font-outlier,ui-monospace,monospace);padding:4px 6px 4px 10px;border-radius:10px;' + (sidebar
+      ? 'flex:none;margin:0 12px 12px;justify-content:space-between;border:1px dashed var(--board-rule);color:var(--board-muted)'
+      : 'position:fixed;bottom:14px;left:14px;z-index:350;background:var(--color-paper-2);color:var(--color-ink);border:1px solid var(--color-rule);box-shadow:var(--shadow-float)');
+    c.innerHTML = '<span>Role</span>'+
       ['student','teacher','admin'].map(r=>{
         const active = (localStorage.getItem('demoRole') || JSON.parse(localStorage.getItem('user') || '{}').role) === r;
-        return `<button type="button" data-r="${r}" style="cursor:pointer;border:1px solid ${active ? 'var(--color-accent)' : 'transparent'};background:${active ? 'var(--accent-wash)' : 'transparent'};color:${active ? 'var(--color-accent-text)' : 'var(--color-ink-2)'};border-radius:999px;padding:4px 9px;font:inherit;text-transform:capitalize;transition:background-color 120ms ease,color 120ms ease">${r}</button>`;
+        return `<button type="button" data-r="${r}" aria-pressed="${active}" style="cursor:pointer;border:0;background:${active ? 'var(--color-highlight)' : 'transparent'};color:${active ? 'var(--color-highlight-ink)' : 'inherit'};border-radius:8px;padding:5px 9px;font:inherit;text-transform:capitalize">${r}</button>`;
       }).join('');
     c.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{ localStorage.setItem('demoRole', b.dataset.r); localStorage.removeItem('accessToken'); location.reload(); }));
-    document.body.appendChild(c);
+    (sidebar || document.body).appendChild(c);
   } catch {}
 }
 document.addEventListener('DOMContentLoaded', ()=>{ if ((localStorage.getItem('prototypeMode')||'')==='true') { window.__enableDemoRoleSwitcher?.(); } });

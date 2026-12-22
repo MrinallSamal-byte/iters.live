@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#f8f7f4">
+    <meta name="theme-color" content="#f2f4ee">
     <title>Connect SOA Portal · ITERasn hub</title>
     <meta name="description" content="Connect SOA Portal on ITERasn hub, the portal for ITER, SOA University students, teachers and admins.">
     <link rel="icon" href="/assets/icon.png">
@@ -12,7 +12,7 @@
     <!-- Same URLs as the CSS @imports below; browser dedupes, this just unblocks parallel fetch -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Doto:wght@400;600;700;800;900&family=IBM+Plex+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700;12..96,800&family=Caveat:wght@600;700&family=Instrument+Sans:wght@400;500;600;700&family=Spline+Sans+Mono:wght@400;500;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/css/site/tokens.css">
     <link rel="stylesheet" href="/css/site/base.css">
     <link rel="stylesheet" href="/css/site/app.css">
@@ -36,9 +36,9 @@
             --np-red: var(--r-accent, var(--color-accent));
             --np-red-deep: var(--r-accent-deep, var(--color-accent));
             --np-red-wash: color-mix(in oklab, var(--color-accent) 10%, transparent);
-            --np-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-            --np-display: "Doto", "Space Grotesk", sans-serif;
-            --np-body: "Space Grotesk", "Segoe UI", sans-serif;
+            --np-mono: "Spline Sans Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+            --np-display: "Bricolage Grotesque", "Instrument Sans", sans-serif;
+            --np-body: "Instrument Sans", "Segoe UI", sans-serif;
 
             --status-info: var(--color-info);
             --status-info-bg: color-mix(in oklab, var(--color-info) 12%, transparent);
@@ -133,7 +133,7 @@
         .demo-card {
             background: var(--np-panel);
             border: 1px solid var(--np-line);
-            border-radius: 0;
+            border-radius: var(--radius-control);
             box-shadow: none;
             backdrop-filter: none;
             -webkit-backdrop-filter: none;
@@ -171,7 +171,7 @@
             gap: var(--space-xs);
             padding: 0.42rem 0.7rem;
             border: 1px solid color-mix(in oklab, var(--color-accent) 45%, transparent);
-            border-radius: 0;
+            border-radius: var(--radius-control);
             background: var(--np-red-wash);
             color: var(--color-accent-text);
             font-family: var(--font-body);
@@ -215,7 +215,7 @@
 
         .hero-note {
             padding: 1.2rem 1.3rem;
-            border-radius: 0;
+            border-radius: var(--radius-control);
             border: 1px solid var(--np-line);
             background: var(--np-inset);
         }
@@ -287,7 +287,7 @@
         .step-item {
             display: block;
             padding: 1.15rem;
-            border-radius: 0;
+            border-radius: var(--radius-control);
             border: 1px solid var(--np-line);
             background: var(--np-panel-raised);
             transition: border-color 0.16s ease;
@@ -312,7 +312,7 @@
             width: 30px;
             height: 30px;
             flex-shrink: 0;
-            border-radius: 0;
+            border-radius: var(--radius-control);
             display: grid;
             place-items: center;
             background: transparent;
@@ -359,7 +359,7 @@
         .btn-primary,
         .btn-secondary,
         .btn-ghost {
-            border-radius: 0;
+            border-radius: var(--radius-control);
             font-family: var(--font-body);
             font-size: 0.72rem;
             font-weight: 500;
@@ -428,7 +428,7 @@
             display: none;
             margin-top: var(--space-lg);
             padding: var(--space-md) 1.1rem;
-            border-radius: 0;
+            border-radius: var(--radius-control);
             font-family: var(--font-body);
             font-size: 0.78rem;
             line-height: 1.65;
@@ -486,7 +486,7 @@
             display: none;
             margin-top: var(--space-md);
             padding: var(--space-md);
-            border-radius: 0;
+            border-radius: var(--radius-control);
             border: 1px dotted var(--np-line-strong);
             background: var(--np-inset);
         }
@@ -497,7 +497,7 @@
 
         .captcha-frame {
             min-height: 92px;
-            border-radius: 0;
+            border-radius: var(--radius-control);
             border: 1px solid var(--np-line-strong);
             background: var(--color-paper-2);
             display: flex;
@@ -548,7 +548,7 @@
         .form-group input {
             width: 100%;
             padding: 0.9rem var(--space-md);
-            border-radius: 0;
+            border-radius: var(--radius-control);
             border: 1px solid var(--np-line-strong);
             background: var(--np-inset);
             color: var(--np-text);
@@ -605,7 +605,7 @@
             align-items: center;
             gap: 0.45rem;
             padding: 0.42rem 0.72rem;
-            border-radius: 0;
+            border-radius: var(--radius-control);
             font-family: var(--font-body);
             font-size: 0.62rem;
             font-weight: 500;
@@ -642,7 +642,7 @@
         .status-item,
         .support-item {
             padding: 0.95rem var(--space-md);
-            border-radius: 0;
+            border-radius: var(--radius-control);
             border: 1px solid var(--np-line);
             background: var(--np-inset);
         }
@@ -951,7 +951,7 @@
             -webkit-appearance: none;
             width: 100%;
             padding: 0.9rem var(--space-md);
-            border-radius: 0;
+            border-radius: var(--radius-control);
             border: 1px solid var(--np-line-strong);
             background-color: var(--np-bg);
             color: var(--np-text);
@@ -1060,7 +1060,7 @@
                 document.body.classList.toggle('light-theme', isLight);
                 document.documentElement.style.colorScheme = isLight ? 'light' : 'dark';
                 var meta = document.querySelector('meta[name="theme-color"]');
-                if (meta) meta.setAttribute('content', isLight ? '#f8f7f4' : '#0f0b0b');
+                if (meta) meta.setAttribute('content', isLight ? '#f2f4ee' : '#0b1411');
             } catch (error) {
                 // Theme must never block the page.
             }
@@ -1165,7 +1165,7 @@
                                         <div class="password-field">
                                             <input type="password" id="portalPassword" name="portalPassword" placeholder="Enter your SOA portal password" required>
                                             <button type="button" class="password-toggle-btn" data-password-toggle="portalPassword"
-                                                aria-label="Toggle password visibility" aria-pressed="false">[ show ]</button>
+                                                aria-label="Toggle password visibility" aria-pressed="false">Show</button>
                                         </div>
                                     </div>
                                 </div>

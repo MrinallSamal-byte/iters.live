@@ -1196,7 +1196,7 @@
             const actions = document.createElement('div');
             actions.style.cssText = 'display:flex; gap:10px; justify-content:flex-end; margin-top:12px;';
             actions.innerHTML = `
-                <button type="button" id="idCardDownload" class="btn btn-primary" style="padding:10px 14px; border-radius:8px; border:none; background:#d71921; color:white; cursor:pointer;">Download PNG</button>
+                <button type="button" id="idCardDownload" class="btn btn-primary" style="padding:10px 14px; border-radius:10px; border:none; background:var(--color-accent); color:var(--color-accent-ink); cursor:pointer;">Download PNG</button>
                 <button type="button" id="idCardPrint" class="btn" style="padding:10px 14px; border-radius:8px; border:1px solid rgba(255,255,255,0.15); background:transparent; color:inherit; cursor:pointer;">Print</button>
             `;
 
@@ -1237,22 +1237,22 @@
             // Brand palette - respects the app theme flag (body.light-theme, as used by main.js)
             const isLightTheme = document.body.classList.contains('light-theme');
             const palette = isLightTheme ? {
-                bg: '#f4efe7',
+                bg: '#f2f4ee',
                 panel: '#ffffff',
-                accent: '#d71921',
+                accent: '#14594a',
                 onAccent: '#ffffff',
-                text: '#161616',
-                muted: 'rgba(22,22,22,0.55)',
-                photoBg: '#ebe4da',
-                footerBg: 'rgba(19,19,19,0.05)'
+                text: '#10231d',
+                muted: 'rgba(16,35,29,0.6)',
+                photoBg: '#e4ebe0',
+                footerBg: 'rgba(16,35,29,0.05)'
             } : {
-                bg: '#0a0a0a',
-                panel: '#141414',
-                accent: '#d71921',
+                bg: '#0b1411',
+                panel: '#12201b',
+                accent: '#14594a',
                 onAccent: '#ffffff',
-                text: '#f6f3ee',
-                muted: 'rgba(246,243,238,0.55)',
-                photoBg: '#1e1e1e',
+                text: '#eef3ea',
+                muted: 'rgba(238,243,234,0.6)',
+                photoBg: '#1a2b25',
                 footerBg: 'rgba(255,255,255,0.06)'
             };
 

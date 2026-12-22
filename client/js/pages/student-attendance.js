@@ -38,7 +38,7 @@
                 const expanded = breakdownToggle.getAttribute('aria-expanded') === 'true';
                 breakdownToggle.setAttribute('aria-expanded', String(!expanded));
                 breakdownWrap.hidden = expanded;
-                breakdownToggle.textContent = expanded ? 'SHOW PER-SUBJECT BREAKDOWN' : 'HIDE PER-SUBJECT BREAKDOWN';
+                breakdownToggle.textContent = expanded ? 'Show per-subject breakdown' : 'Hide per-subject breakdown';
             });
         }
 
@@ -105,7 +105,7 @@
     }
 
     function reconnectCtaHtml() {
-        return '<a class="reconnect-cta" href="/connect-portal.html">RECONNECT SOA PORTAL</a>';
+        return '<a class="reconnect-cta" href="/connect-portal.html">Reconnect SOA portal</a>';
     }
 
     function isLightTheme() {
@@ -170,7 +170,10 @@
         bunkRequestSeq += 1;
         lastChartData = null;
         const chartCanvas = document.getElementById('attendanceChart');
-        if (chartCanvas) chartCanvas.setAttribute('aria-label', 'Attendance distribution: no data available');
+        if (chartCanvas) {
+            chartCanvas.setAttribute('aria-label', 'Attendance distribution: no data available');
+            showChartEmpty(chartCanvas, true);
+        }
 
         const bunkBody = document.getElementById('bunkTableBody');
         if (bunkBody) {
@@ -227,6 +230,21 @@
         setText('weeklyAttendance', hasClasses ? `Latest imported overall attendance: ${overallPercentage}%` : 'No classes have been held yet.');
     }
 
+    // A canvas with nothing to draw is just a blank box: say so instead.
+    function showChartEmpty(canvas, isEmpty) {
+        const holder = canvas.parentElement;
+        if (!holder) return;
+        let empty = holder.querySelector('.chart-empty');
+        if (isEmpty && !empty) {
+            empty = document.createElement('div');
+            empty.className = 'chart-empty';
+            empty.innerHTML = '<div class="chart-empty-label">No classes recorded yet</div><a class="stat-connect-link" href="/connect-portal.html">Connect SOA portal \u2192</a>';
+            holder.appendChild(empty);
+        }
+        if (empty) empty.hidden = !isEmpty;
+        canvas.hidden = isEmpty;
+    }
+
     function renderAttendanceChart(totalPresent, absentClasses) {
         const canvas = document.getElementById('attendanceChart');
         if (!canvas) return;
@@ -236,6 +254,8 @@
         canvas.setAttribute('aria-label', (totalPresent + absentClasses) > 0
             ? `Attendance distribution: ${totalPresent} classes present, ${absentClasses} classes absent`
             : 'Attendance distribution: no classes held yet');
+
+        showChartEmpty(canvas, (totalPresent + absentClasses) === 0);
 
         if ((totalPresent + absentClasses) === 0) {
             lastChartData = null;
@@ -532,8 +552,8 @@
                 <td>${escapeHtml(row.subject)}</td>
                 <td>${row.attended}</td>
                 <td><strong>${row.total > 0 ? row.percentage.toFixed(2) : '0.00'}%</strong></td>
-                <td${row.below ? ' class="bunk-needs"' : ''}>${row.below ? (row.recoverNeeded == null ? 'CANNOT RECOVER' : `NEEDS ${row.recoverNeeded || 1}`) : (row.canMiss != null ? row.canMiss : '-')}</td>
-                <td>${row.recoverNeeded == null ? (row.below ? 'CANNOT RECOVER' : '-') : (row.recoverNeeded > 0 ? row.recoverNeeded : '-')}</td>
+                <td${row.below ? ' class="bunk-needs"' : ''}>${row.below ? (row.recoverNeeded == null ? 'Cannot recover' : `NEEDS ${row.recoverNeeded || 1}`) : (row.canMiss != null ? row.canMiss : '-')}</td>
+                <td>${row.recoverNeeded == null ? (row.below ? 'Cannot recover' : '-') : (row.recoverNeeded > 0 ? row.recoverNeeded : '-')}</td>
             </tr>
         `).join('');
     }
@@ -576,8 +596,8 @@
         const btn = document.createElement('button');
         btn.id = 'exportAttendanceCsv';
         btn.type = 'button';
-        btn.textContent = 'EXPORT CSV';
-        btn.style.cssText = 'background:transparent;border:1px solid var(--border-color,rgba(128,128,128,0.35));color:inherit;font-family:\'IBM Plex Mono\',monospace;font-size:0.68rem;letter-spacing:0.12em;text-transform:uppercase;padding:0.4rem 0.7rem;border-radius:0;cursor:pointer;';
+        btn.textContent = 'Export CSV';
+        btn.className += ' btn btn-outline btn-sm';
         btn.addEventListener('click', () => {
             const rows = [['Subject Code', 'Subject Name', 'Present', 'Total Classes', 'Percentage']];
             summary.forEach((s) => rows.push([s.subject_code || '', s.subject || '', Number(s.present_count || 0), Number(s.total_classes || 0), (Number(s.present_count || 0) / Math.max(Number(s.total_classes || 0), 1) * 100).toFixed(2)]));

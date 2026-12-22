@@ -378,7 +378,7 @@ class TeacherStudentsPage {
     const isLight = document.body.classList.contains('light-theme');
     const tickColor = isLight ? '#1d1d20' : '#f6f3ee';
     const gridColor = isLight ? 'rgba(29, 29, 32, 0.12)' : 'rgba(255, 255, 255, 0.12)';
-    const barColors = [isLight ? '#1d1d20' : '#f4f4f4', '#8a8a8a', '#4a4a4a', '#d71921'];
+    const barColors = [isLight ? '#1f6f58' : '#6fd3ae', '#eeb72c', '#8b9a92', '#d9584a'];
     if (window.__perfChart instanceof Chart) window.__perfChart.destroy();
     window.__perfChart = new Chart(ctx.getContext('2d'), {
       type: 'bar',

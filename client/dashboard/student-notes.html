@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Notes & Resources · ITERasn hub</title>
     <meta name="description" content="Notes & Resources on ITERasn hub, the portal for ITER, SOA University students, teachers and admins.">
-    <meta name="theme-color" content="#f8f7f4">
+    <meta name="theme-color" content="#f2f4ee">
     <link rel="icon" href="/assets/icon.png">
     <link rel="apple-touch-icon" href="/assets/icon.png">
     <!-- SECURITY: Immediate authentication check before any content loads -->
@@ -42,7 +42,7 @@
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Doto:wght@400;600;700;800;900&family=IBM+Plex+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700;12..96,800&family=Caveat:wght@600;700&family=Instrument+Sans:wght@400;500;600;700&family=Spline+Sans+Mono:wght@400;500;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="../css/site/tokens.css">
     <link rel="stylesheet" href="../css/site/base.css">
     <link rel="stylesheet" href="../css/site/app.css">
@@ -71,7 +71,7 @@
                 document.body.classList.toggle('light-theme', isLight);
                 document.documentElement.style.colorScheme = isLight ? 'light' : 'dark';
                 var meta = document.querySelector('meta[name="theme-color"]');
-                if (meta) meta.setAttribute('content', isLight ? '#f8f7f4' : '#0f0b0b');
+                if (meta) meta.setAttribute('content', isLight ? '#f2f4ee' : '#0b1411');
             } catch (error) {
                 // Theme must never block the page.
             }
@@ -144,19 +144,19 @@
         <!-- Quick Stats -->
         <section class="quick-stats stagger-animation">
             <div class="stat-box info hover-lift scroll-reveal">
-                <div class="stat-number" id="totalNotes">--</div>
+                <div class="stat-number" id="totalNotes">—</div>
                 <div class="stat-text">Total Notes</div>
             </div>
             <div class="stat-box success hover-lift scroll-reveal">
-                <div class="stat-number" id="downloadedNotes">--</div>
+                <div class="stat-number" id="downloadedNotes">—</div>
                 <div class="stat-text">Downloaded</div>
             </div>
             <div class="stat-box warning hover-lift scroll-reveal">
-                <div class="stat-number" id="savedNotes">--</div>
+                <div class="stat-number" id="savedNotes">—</div>
                 <div class="stat-text">Saved</div>
             </div>
             <div class="stat-box hover-lift scroll-reveal">
-                <div class="stat-number" id="totalSubjects">--</div>
+                <div class="stat-number" id="totalSubjects">—</div>
                 <div class="stat-text">Subjects</div>
             </div>
         </section>
@@ -450,7 +450,7 @@
             background: transparent;
             color: var(--r-text-3);
             border: 1px dotted var(--r-line-strong);
-            border-radius: 0;
+            border-radius: var(--radius-control);
         }
 
         /* Subject code badge */
@@ -461,7 +461,7 @@
             background: transparent;
             color: var(--r-text-2);
             border: 1px dotted var(--r-line-strong);
-            border-radius: 0;
+            border-radius: var(--radius-control);
             font-family: var(--font-body);
             font-size: 0.62rem;
             font-weight: 500;
@@ -478,7 +478,7 @@
             background: transparent;
             color: var(--r-text-3);
             border: 1px dotted var(--r-line-strong);
-            border-radius: 0;
+            border-radius: var(--radius-control);
             font-family: var(--font-body);
             font-size: 0.62rem;
             font-weight: 500;
@@ -532,7 +532,7 @@
             min-height: 52px;
             background: var(--r-panel-inset);
             border: 1px solid var(--r-line-strong);
-            border-radius: 2px;
+            border-radius: var(--radius-control);
             color: var(--r-text);
             font-size: 0.95rem;
             cursor: pointer;
@@ -555,7 +555,7 @@
             gap: var(--space-xs);
             min-height: 52px;
             padding: 0.875rem 1.25rem;
-            border-radius: 2px;
+            border-radius: var(--radius-control);
             font-family: var(--font-body);
             font-size: 0.66rem;
             font-weight: 600;
@@ -577,7 +577,7 @@
             padding: var(--space-md) 1.15rem;
             background: var(--r-panel-inset);
             border: 1px solid var(--r-line-strong);
-            border-radius: 2px;
+            border-radius: var(--radius-control);
             color: var(--r-text);
             font-size: 1rem;
             transition: border-color 160ms ease;
@@ -631,7 +631,7 @@
             padding: 1.35rem;
             background: var(--r-panel-raised);
             border: 1px solid var(--r-line);
-            border-radius: 0;
+            border-radius: var(--radius-control);
             transition: border-color 160ms ease, background 160ms ease;
             cursor: pointer;
         }
@@ -654,7 +654,7 @@
             justify-content: center;
             width: 3.5rem;
             height: 3.5rem;
-            border-radius: 0;
+            border-radius: var(--radius-control);
             background: var(--r-panel-inset);
             border: 1px solid var(--r-line-strong);
             flex-shrink: 0;
@@ -669,7 +669,7 @@
             background: var(--r-accent-wash);
             border: 1px dotted var(--r-accent);
             color: var(--color-accent-text);
-            border-radius: 0;
+            border-radius: var(--radius-control);
             font-family: var(--font-body);
             font-size: 0.58rem;
             font-weight: 600;
@@ -722,7 +722,7 @@
             padding: 0.65rem 0.7rem;
             background: transparent;
             border: 1px dotted var(--r-line-strong);
-            border-radius: 0;
+            border-radius: var(--radius-control);
             overflow-wrap: anywhere;
         }
 
@@ -752,7 +752,7 @@
             font-size: 0.64rem;
             text-transform: none;
             letter-spacing: normal;
-            border-radius: 2px;
+            border-radius: var(--radius-control);
         }
 
         .recent-list {
@@ -770,7 +770,7 @@
             background: transparent;
             border: none;
             border-bottom: 1px dotted var(--r-line-strong);
-            border-radius: 0;
+            border-radius: var(--radius-control);
             transition: background 160ms ease;
         }
 
@@ -815,7 +815,7 @@
             padding: 0.6rem 1.1rem;
             background: transparent;
             border: 1px solid var(--r-line-strong);
-            border-radius: 0;
+            border-radius: var(--radius-control);
             color: var(--r-text-2);
             font-family: var(--font-body);
             font-size: 0.64rem;
@@ -857,7 +857,7 @@
             padding: var(--space-sm) var(--space-md);
             background: var(--r-panel-inset);
             border: 1px solid var(--r-line-strong);
-            border-radius: 2px;
+            border-radius: var(--radius-control);
             color: var(--r-text);
         }
 
@@ -876,7 +876,7 @@
             background: transparent;
             color: var(--r-text-2);
             border: 1px dotted var(--r-line-strong);
-            border-radius: 0;
+            border-radius: var(--radius-control);
             font-family: var(--font-body);
             font-size: 0.62rem;
             font-weight: 500;
@@ -893,7 +893,7 @@
             background: transparent;
             color: var(--r-text-2);
             border: 1px dotted var(--r-line-strong);
-            border-radius: 0;
+            border-radius: var(--radius-control);
             font-family: var(--font-body);
             font-size: 0.62rem;
             font-weight: 500;
@@ -938,7 +938,7 @@
             font-weight: 600;
             text-transform: none;
             letter-spacing: normal;
-            border-radius: 2px;
+            border-radius: var(--radius-control);
             background: var(--r-accent-wash);
             border: 1px dotted var(--r-accent);
             color: var(--color-accent-text);
