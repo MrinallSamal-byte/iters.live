@@ -95,23 +95,41 @@
         counters.forEach((counter) => observer.observe(counter));
     }
 
-    function initStatusRotation() {
-        const statusElement = document.getElementById('liveStatus');
-        if (!statusElement) {
-            return;
-        }
+    // The "one ordinary Tuesday" rule fills, and its clock advances, as the section scrolls past
+    function initDayTimeline() {
+        const list = document.querySelector('.day');
+        if (!list) return;
+        const items = Array.from(list.children);
+        const clock = document.getElementById('dayNow');
+        const minutes = items.map((li) => {
+            const [h, m] = (li.querySelector('time')?.textContent || '0:0').split(':').map(Number);
+            return h * 60 + m;
+        });
+        const still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-        const messages = [
-            'Simple. Useful. Fast.',
-            'Built for direct access.',
-            'Premium without the clutter.'
-        ];
+        const update = () => {
+            const rect = list.getBoundingClientRect();
+            const height = window.innerHeight || 800;
+            // starts as the list enters the lower edge, ends once it is fully in comfortable view
+            const travel = Math.max(height * 0.45, rect.height);
+            const progress = still ? 1 : Math.min(1, Math.max(0, (height * 0.95 - rect.top) / travel));
+            const position = progress * items.length;
+            items.forEach((li, i) => {
+                const fill = Math.min(1, Math.max(0, position - i));
+                li.style.setProperty('--fill', fill.toFixed(3));
+                li.classList.toggle('is-reached', fill > 0);
+            });
+            if (clock) {
+                const i = Math.min(items.length - 1, Math.floor(position));
+                const next = minutes[Math.min(i + 1, items.length - 1)];
+                const now = Math.round(minutes[i] + (next - minutes[i]) * Math.min(1, position - i));
+                clock.textContent = `${String(Math.floor(now / 60)).padStart(2, '0')}:${String(now % 60).padStart(2, '0')}`;
+            }
+        };
 
-        let index = 0;
-        window.setInterval(() => {
-            index = (index + 1) % messages.length;
-            statusElement.textContent = messages[index];
-        }, 2400);
+        window.addEventListener('scroll', update, { passive: true });
+        window.addEventListener('resize', update, { passive: true });
+        update();
     }
 
     function initCurrentYear() {
@@ -382,7 +400,11 @@
         tabs.forEach((tab, idx) => {
             tab.addEventListener('click', () => selectTab(idx, true));
             tab.addEventListener('keydown', (e) => {
-                if (e.key === 'ArrowRight') {
+                if (e.key === 'Home' || e.key === 'End') {
+                    e.preventDefault();
+                    selectTab(e.key === 'Home' ? 0 : tabs.length - 1, true);
+                    tabs[currentIndex].focus();
+                } else if (e.key === 'ArrowRight') {
                     e.preventDefault();
                     selectTab(idx + 1, true);
                     tabs[currentIndex].focus();
@@ -399,6 +421,12 @@
         });
         shell.addEventListener('mouseleave', () => {
             if (!paused) scheduleNext();
+        });
+
+        // Keyboard users get the same pause that hovering gives
+        shell.addEventListener('focusin', () => window.clearTimeout(timerId));
+        shell.addEventListener('focusout', (event) => {
+            if (!paused && !shell.contains(event.relatedTarget)) scheduleNext();
         });
 
         // Interactive bookmarks in Notes preview
@@ -438,7 +466,7 @@
         initScrollProgress();
         initHeroConsole();
         initCounters();
-        initStatusRotation();
+        initDayTimeline();
         initCurrentYear();
         initLogoShortcut();
         initPrimaryNavLinks();

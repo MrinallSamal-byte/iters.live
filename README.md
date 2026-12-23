@@ -49,7 +49,7 @@
 
 - One-time import from the official SOA portal, where you solve the CAPTCHA yourself
 - Light and dark themes, built for phones and desktops
-- Installable PWA with offline caching
+- Installable PWA that caches public pages and assets; signed-in pages need a connection
 - "Jump to page" search (`Ctrl K`)
 - Live notifications over Socket.IO, with REST polling on serverless hosts
 

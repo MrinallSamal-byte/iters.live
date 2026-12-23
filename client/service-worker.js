@@ -1,5 +1,5 @@
 // ITERasn hub service worker — offline-first caching strategies
-const CACHE_VERSION = 'v15-campus-register';
+const CACHE_VERSION = 'v16-ruled-register';
 const CACHE_NAME = `iter-core-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `iter-runtime-${CACHE_VERSION}`;
 const STATIC_CACHE = `iter-static-${CACHE_VERSION}`;
@@ -16,6 +16,7 @@ const PRECACHE_URLS = [
   '/css/site/tokens.css',
   '/css/site/base.css',
   '/css/site/site.css',
+  '/css/site/landing.css',
   '/css/site/chatbot.css',
   // Post-login CSS (app.css, notification-center.css, universal-profile.css)
   // is deliberately NOT precached: only dashboard/connect pages use it, those

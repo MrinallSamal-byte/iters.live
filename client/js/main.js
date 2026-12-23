@@ -779,8 +779,9 @@ const Socket = {
             return null;
         }
 
-        const socketUrl = window.location.hostname === 'localhost'
-            ? 'http://localhost:5000'
+        // Same server as the API: the page's own origin, or port 5000 in split dev
+        const socketUrl = API_URL.startsWith('http')
+            ? API_URL.replace(/\/api$/, '')
             : window.location.origin;
 
         socket = io(socketUrl, {

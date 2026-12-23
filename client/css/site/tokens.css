@@ -1,5 +1,6 @@
 /* "Campus register": the things an ITER day is made of. A chalkboard (the SOA seal's green), a highlighter
- * over the line that matters, ruled paper, and the seal's red kept for what needs attention. */
+ * over the line that matters, and the seal's red kept for what needs attention. Content sits on the page,
+ * separated by rules and space rather than boxed into cards; only menus and dialogs cast a shadow. */
 :root {
   --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px; --space-3xl: 96px; --space-4xl: 144px;
   --text-xs: 0.8125rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.1875rem; --text-xl: 1.5625rem; --text-2xl: 1.953rem; --text-3xl: 2.441rem;
@@ -17,7 +18,7 @@
   --display-weight: 700;
   --tracking-display: -0.028em;
 
-  --radius-card: 14px; --radius-control: 10px; --radius-pill: 999px; --rule-hair: 1px;
+  --radius-card: 6px; --radius-control: 5px; --radius-pill: 999px; --rule-hair: 1px;
   --app-topbar-h: 64px;
 
   /* The hand-drawn stroke under a title, and the crest red. Same in both themes. */
@@ -86,7 +87,7 @@ body.light-theme {
 
   --board: oklch(27.5% 0.048 170); --board-2: oklch(33% 0.056 170);
 
-  --shadow-card: 0 1px 2px oklch(25% 0.030 165 / 0.05), 0 10px 28px -20px oklch(25% 0.030 165 / 0.22);
+  --shadow-card: none;
   --shadow-lift: 0 22px 44px -22px oklch(25% 0.040 168 / 0.30);
   --shadow-popover: 0 24px 56px -16px oklch(25% 0.030 165 / 0.26);
   --shadow-float: 0 10px 26px oklch(25% 0.030 165 / 0.16);

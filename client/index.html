@@ -31,6 +31,7 @@
     <link rel="stylesheet" href="/css/site/base.css">
     <link rel="stylesheet" href="/css/site/chatbot.css">
     <link rel="stylesheet" href="/css/site/site.css">
+    <link rel="stylesheet" href="/css/site/landing.css">
     <link rel="manifest" href="/manifest.json">
     <link rel="icon" href="/assets/icon.png">
     <link rel="apple-touch-icon" href="/assets/icon.png">
@@ -224,7 +225,6 @@
                 <img src="/assets/soa-logo.png" alt="SOA University logo" class="logo-img">
                 <span class="logo-lockup">
                     <span class="logo-text">ITERasn hub</span>
-                    <span class="logo-subtext">Institute of Technical Education &amp; Research</span>
                 </span>
             </a>
 
@@ -255,26 +255,25 @@
         <section class="hero" aria-labelledby="hero-title">
             <div class="container intro-grid">
                 <div class="intro-copy">
-                    <p class="hero-eyebrow"><span class="hero-eyebrow-dot" aria-hidden="true"></span>ITER · SOA University · Student Portal</p>
+                    <p class="hero-eyebrow">ITER · SOA University · Student Portal</p>
                     <h1 class="display-title" id="hero-title">
                         <span class="hero-line">Know your day</span>
                         <span class="hero-line"><span class="marked">before</span> the</span>
-                        <span class="hero-line">first bell.</span>
+                        <span class="hero-line">first bell.<svg class="bell" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10 28c3-3 2-9 3-13a7 7 0 0 1 14 0c1 4 0 10 3 13z"/><path d="M17 33a3.2 3.2 0 0 0 6 0M20 8V5"/><path class="bell-wave" d="M5 17c0-4 1.500-7 4-9M35 17c0-4-1.500-7-4-9"/></svg></span>
                     </h1>
-                    <p class="lead">Attendance. Marks. Timetable. Import your official SOA portal data once, then check them, with notes and deadlines, in seconds, even offline.</p>
+                    <p class="lead">Attendance. Marks. Timetable. Import your official SOA portal data once, then check them, with notes and deadlines, in seconds.</p>
                     <div class="hero-actions">
                         <a href="/register.html" class="btn btn-primary btn-lg btn-arrow">Register <span aria-hidden="true">→</span></a>
                         <a href="/login.html" class="btn btn-outline btn-lg">Portal Login</a>
                     </div>
                     <p class="hero-meta">
                         <span>No install required</span>
-                        <span>Zero password storage</span>
-                        <span>Works offline</span>
+                        <span>SOA password never stored</span>
+                        <span>Phone and desktop</span>
                     </p>
                 </div>
 
                 <div class="hero-stage">
-                    <p class="scribble scribble-top" aria-hidden="true">go on, tap the tabs<svg class="doodle" viewBox="0 0 80 46" fill="none" aria-hidden="true"><path d="M4 6c26-2 52 8 62 32m0 0-11-6m11 6 3-13" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></p>
                 <figure class="console-shell" id="heroConsole" aria-label="Interactive preview of ITERasn hub">
                     <div class="console-frame">
                         <div class="console-chrome">
@@ -287,19 +286,19 @@
                         </div>
 
                         <div class="console-tabs" role="tablist" aria-label="Preview views">
-                            <button type="button" class="console-tab is-active" role="tab" aria-selected="true" aria-controls="panel-attendance" data-console-tab="attendance">
+                            <button type="button" class="console-tab is-active" role="tab" aria-selected="true" id="tab-attendance" aria-controls="panel-attendance" data-console-tab="attendance">
                                 <span class="console-tab-idx">01</span><span>Attendance</span>
                             </button>
-                            <button type="button" class="console-tab" role="tab" aria-selected="false" aria-controls="panel-marks" data-console-tab="marks">
+                            <button type="button" class="console-tab" role="tab" aria-selected="false" id="tab-marks" aria-controls="panel-marks" data-console-tab="marks" tabindex="-1">
                                 <span class="console-tab-idx">02</span><span>Marks</span>
                             </button>
-                            <button type="button" class="console-tab" role="tab" aria-selected="false" aria-controls="panel-timetable" data-console-tab="timetable">
+                            <button type="button" class="console-tab" role="tab" aria-selected="false" id="tab-timetable" aria-controls="panel-timetable" data-console-tab="timetable" tabindex="-1">
                                 <span class="console-tab-idx">03</span><span>Timetable</span>
                             </button>
-                            <button type="button" class="console-tab" role="tab" aria-selected="false" aria-controls="panel-notes" data-console-tab="notes">
+                            <button type="button" class="console-tab" role="tab" aria-selected="false" id="tab-notes" aria-controls="panel-notes" data-console-tab="notes" tabindex="-1">
                                 <span class="console-tab-idx">04</span><span>Notes</span>
                             </button>
-                            <button type="button" class="console-tab" role="tab" aria-selected="false" aria-controls="panel-deadlines" data-console-tab="deadlines">
+                            <button type="button" class="console-tab" role="tab" aria-selected="false" id="tab-deadlines" aria-controls="panel-deadlines" data-console-tab="deadlines" tabindex="-1">
                                 <span class="console-tab-idx">05</span><span>Deadlines</span>
                             </button>
                             <div class="console-progress-track" aria-hidden="true">
@@ -309,7 +308,7 @@
 
                         <div class="console-stage">
                             <!-- 01 Attendance -->
-                            <div class="console-panel is-active" id="panel-attendance" role="tabpanel" data-console-panel="attendance">
+                            <div class="console-panel is-active" id="panel-attendance" role="tabpanel" aria-labelledby="tab-attendance" data-console-panel="attendance">
                                 <div class="c-att-layout">
                                     <div class="c-ring-box">
                                         <svg class="c-ring" viewBox="0 0 120 120" aria-hidden="true">
@@ -348,7 +347,7 @@
                             </div>
 
                             <!-- 02 Marks -->
-                            <div class="console-panel" id="panel-marks" role="tabpanel" data-console-panel="marks" hidden>
+                            <div class="console-panel" id="panel-marks" role="tabpanel" aria-labelledby="tab-marks" data-console-panel="marks" hidden>
                                 <div class="c-marks-head">
                                     <div>
                                         <span class="c-mini-label">Cumulative GPA</span>
@@ -367,13 +366,13 @@
                                     <div class="c-col is-peak"><span class="c-col-val num">9.1</span><div class="c-col-track"><span class="c-col-fill" style="--h: 94%"></span></div><span class="c-col-lbl">S4</span></div>
                                 </div>
                                 <div class="c-panel-foot">
-                                    <span class="c-foot-tag">Offline cached</span>
-                                    <span>Last semester results stay readable with zero signal</span>
+                                    <span class="c-foot-tag">Trend</span>
+                                    <span>CGPA and each semester’s SGPA on one screen</span>
                                 </div>
                             </div>
 
                             <!-- 03 Timetable -->
-                            <div class="console-panel" id="panel-timetable" role="tabpanel" data-console-panel="timetable" hidden>
+                            <div class="console-panel" id="panel-timetable" role="tabpanel" aria-labelledby="tab-timetable" data-console-panel="timetable" hidden>
                                 <div class="c-tt-list">
                                     <div class="c-tt-row is-next">
                                         <span class="c-tt-time num">09:00</span>
@@ -403,7 +402,7 @@
                             </div>
 
                             <!-- 04 Notes -->
-                            <div class="console-panel" id="panel-notes" role="tabpanel" data-console-panel="notes" hidden>
+                            <div class="console-panel" id="panel-notes" role="tabpanel" aria-labelledby="tab-notes" data-console-panel="notes" hidden>
                                 <div class="c-notes-list">
                                     <div class="c-note-row">
                                         <span class="c-file-tag">PDF</span>
@@ -433,7 +432,7 @@
                             </div>
 
                             <!-- 05 Deadlines -->
-                            <div class="console-panel" id="panel-deadlines" role="tabpanel" data-console-panel="deadlines" hidden>
+                            <div class="console-panel" id="panel-deadlines" role="tabpanel" aria-labelledby="tab-deadlines" data-console-panel="deadlines" hidden>
                                 <div class="c-dl-list">
                                     <button type="button" class="c-dl-row" aria-pressed="false">
                                         <span class="c-dl-check" aria-hidden="true"></span>
@@ -463,18 +462,20 @@
                             <span class="console-sync-rail" aria-hidden="true"><span class="console-sync-pulse"></span></span>
                             <span class="console-sync-mid">Import once</span>
                             <span class="console-sync-rail" aria-hidden="true"><span class="console-sync-pulse console-sync-pulse-2"></span></span>
-                            <span>Your device</span>
+                            <span>Your hub</span>
                         </div>
                     </div>
                 </figure>
-                    <p class="sticky-note" aria-hidden="true">Networks is at 72%.<br>Attend the next 3!</p>
                 </div>
             </div>
         </section>
 
         <section class="day-strip" aria-labelledby="day-title">
             <div class="container">
-                <h2 id="day-title" class="day-title">One ordinary Tuesday</h2>
+                <div class="day-head">
+                    <h2 id="day-title" class="day-title">One ordinary Tuesday</h2>
+                    <p class="day-now" id="dayNow" aria-hidden="true">21:30</p>
+                </div>
                 <ol class="day">
                     <li><time>08:40</time><strong>Before you leave</strong><span>Check the bunk budget, subject by subject.</span></li>
                     <li><time>09:00</time><strong>First class</strong><span>The next class and its room, without asking the group chat.</span></li>
@@ -492,16 +493,16 @@
                 </header>
                 <div class="bento">
                     <article class="tile tile-wide reveal-on-scroll">
-                        <div class="art art-offline" aria-hidden="true">
-                            <span class="art-pill">No signal</span>
+                        <div class="art art-glance" aria-hidden="true">
+                            <span class="art-pill">Today</span>
                             <ul>
                                 <li><span>Attendance</span><b>84.5%</b></li>
                                 <li><span>CGPA</span><b>8.74</b></li>
                                 <li><span>Next class</span><b>E-204</b></li>
                             </ul>
                         </div>
-                        <h3>Offline after first load</h3>
-                        <p>Attendance, marks and timetable stay on your device, even without Wi-Fi.</p>
+                        <h3>Your day at a glance</h3>
+                        <p>Attendance, CGPA and your next class, together as soon as you sign in.</p>
                     </article>
                     <article class="tile reveal-on-scroll">
                         <div class="art art-import" aria-hidden="true">
@@ -510,7 +511,7 @@
                             <span class="node node-hub">Your hub</span>
                         </div>
                         <h3>One-click SOA import</h3>
-                        <p>Your credentials pass straight through and never touch our servers.</p>
+                        <p>Your SOA password is passed through for the import and never stored.</p>
                     </article>
                     <article class="tile reveal-on-scroll">
                         <div class="art art-chat" aria-hidden="true">
@@ -570,7 +571,7 @@
                     <li>
                         <span class="step-index" aria-hidden="true">3</span>
                         <h3>Check the day in seconds</h3>
-                        <p>Attendance, marks, timetable, notes and deadlines on any device, even without a connection.</p>
+                        <p>Attendance, marks, timetable, notes and deadlines on your phone or computer.</p>
                     </li>
                 </ol>
                 <div class="steps-actions reveal-on-scroll">
@@ -655,7 +656,6 @@
                         <div><dt>Placements</dt><dd class="fact-value">Career readiness</dd></div>
                         <div><dt>Digital layer</dt><dd class="fact-value">One portal, ITERasn hub</dd></div>
                     </dl>
-                    <div class="id-badge-code" aria-hidden="true"></div>
                 </div>
             </div>
         </section>
@@ -673,11 +673,11 @@
                     </details>
                     <details class="qa-item">
                         <summary>Is my SOA portal password stored?</summary>
-                        <p>No. Credentials pass straight through during an import and are never stored on our servers. You solve the CAPTCHA yourself, on the official portal.</p>
+                        <p>No. Credentials pass straight through during an import and are never stored on our servers. You solve the portal’s CAPTCHA yourself.</p>
                     </details>
                     <details class="qa-item">
-                        <summary>What works without a connection?</summary>
-                        <p>After the first load, attendance, marks and timetable stay on your device. Notes and deadlines are available too once they have been opened.</p>
+                        <summary>Do I need an internet connection?</summary>
+                        <p>Yes. Your dashboard loads from the server, so attendance, marks, timetable, notes and deadlines need a connection, even if you have installed the app.</p>
                     </details>
                     <details class="qa-item">
                         <summary>How current is the data?</summary>
@@ -744,7 +744,6 @@
             <div class="footer-bottom">
                 <span>&copy; <span id="currentYear"></span> ITERasn hub</span>
                 <span>Institute of Technical Education &amp; Research, SOA</span>
-                <span id="liveStatus">System ready.</span>
             </div>
         </div>
     </footer>
