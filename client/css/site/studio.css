@@ -526,6 +526,20 @@ body.portal-page .captcha-frame { border: 2px dashed color-mix(in oklab, var(--c
   .public-auth-page .login-form::before { content: ""; position: absolute; top: -11px; left: 50%; width: 110px; height: 24px; translate: -50% 0; background: color-mix(in oklab, var(--color-highlight) 66%, transparent); rotate: -2deg; }
 }
 
+/* ---------- Under maintenance (js/maintenance.js) ---------- */
+.maint { width: min(440px, calc(100% - 32px)); padding: 0; border: 0; background: transparent; overflow: visible; }
+.maint::backdrop { background: var(--color-scrim); backdrop-filter: blur(4px); }
+.maint-board { display: grid; justify-items: center; gap: 10px; padding: 28px 28px 26px; border: 14px solid oklch(56% 0.075 62); border-radius: 16px; background: oklch(29% 0.048 170); color: oklch(95% 0.012 120); text-align: center; box-shadow: inset 0 0 28px oklch(0% 0 0 / 0.35), 0 30px 60px -24px oklch(10% 0.02 60 / 0.7); }
+.maint-board .ghanti { width: 108px; height: 108px; }
+.maint-board .gh-air { stroke: var(--color-highlight); }
+.maint-board p { margin: 0; max-width: 32ch; line-height: 1.55; }
+.maint-board .maint-kicker { font-family: var(--font-hand); font-size: 1.6rem; font-weight: 700; color: var(--color-highlight); rotate: -3deg; }
+.maint-board h2 { font-size: 1.75rem; color: inherit; }
+.maint-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 10px; }
+.maint-home, .maint-close { display: inline-flex; align-items: center; min-height: 44px; padding: 0 20px; border-radius: 6px; font: inherit; font-size: 0.9rem; font-weight: 600; text-decoration: none; cursor: pointer; }
+.maint-home { background: var(--color-highlight); color: var(--color-highlight-ink); border: 1px solid var(--color-highlight); }
+.maint-close { background: transparent; color: inherit; border: 1px solid oklch(100% 0 0 / 0.32); }
+
 /* ---------- Narrower screens ---------- */
 @media (max-width: 74rem) {
   .studio-art { width: 148px; height: 104px; right: 18px; }

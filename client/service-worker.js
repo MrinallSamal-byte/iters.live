@@ -1,5 +1,5 @@
 // ITERasn hub service worker — offline-first caching strategies
-const CACHE_VERSION = 'v17-studio';
+const CACHE_VERSION = 'v18-maintenance';
 const CACHE_NAME = `iter-core-${CACHE_VERSION}`;
 const RUNTIME_CACHE = `iter-runtime-${CACHE_VERSION}`;
 const STATIC_CACHE = `iter-static-${CACHE_VERSION}`;

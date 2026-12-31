@@ -214,6 +214,8 @@ The native Android app has its own interface and does not use this system.
 
 The full guide is [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
+Cloudflare Pages publishes only `client/`, with no server behind it. There, the sign-in and registration pages show an "under maintenance" notice (`client/js/maintenance.js`). It disappears once `/api/health` answers with JSON.
+
 | Target | Files | Notes |
 | --- | --- | --- |
 | Vercel | `vercel.json`, `api/index.js` | Serverless: no Socket.IO push, uploads are not kept, SOA import needs your own Chromium |

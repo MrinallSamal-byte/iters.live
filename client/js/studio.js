@@ -276,6 +276,9 @@
         }, { passive: true });
     }
 
+    // The maintenance notice (js/maintenance.js) uses the same bell.
+    window.Studio = { ghanti };
+
     drawHeading();
     watchMain();
     drawPublic();
