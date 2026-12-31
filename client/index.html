@@ -187,9 +187,11 @@
             checkAuthAndRedirect();
         })();
     </script>
+    <link rel="stylesheet" href="/css/site/studio.css">
+    <link rel="stylesheet" href="/css/site/studio-home.css">
 </head>
 
-<body class="landing-page nothing-home">
+<body data-page="index" class="landing-page nothing-home">
     <script>
         // theme-bootstrap: apply the saved preference before the first paint
         (function () {
@@ -274,6 +276,9 @@
                 </div>
 
                 <div class="hero-stage">
+                <!-- Two notes stuck to the frame of the preview board (they repeat facts shown on the board) -->
+                <p class="board-note board-note--bell" aria-hidden="true"><span>Next bell in</span><strong>18 min</strong><span>DS · Room E-204</span></p>
+                <p class="board-note board-note--bunk" aria-hidden="true"><span>Bunk budget</span><strong>6 classes</strong><span>still safe to miss</span></p>
                 <figure class="console-shell" id="heroConsole" aria-label="Interactive preview of ITERasn hub">
                     <div class="console-frame">
                         <div class="console-chrome">
@@ -494,21 +499,48 @@
                 <div class="bento">
                     <article class="tile tile-wide reveal-on-scroll">
                         <div class="art art-glance" aria-hidden="true">
-                            <span class="art-pill">Today</span>
-                            <ul>
-                                <li><span>Attendance</span><b>84.5%</b></li>
-                                <li><span>CGPA</span><b>8.74</b></li>
-                                <li><span>Next class</span><b>E-204</b></li>
-                            </ul>
+                            <!-- Today's page of a class diary -->
+                            <div class="diary">
+                                <div class="diary-page diary-page--left">
+                                    <p class="diary-date">Thursday</p>
+                                    <p class="diary-line"><span>Attendance</span><b class="diary-ringed">84.5%</b></p>
+                                    <p class="diary-line"><span>CGPA</span><b>8.74</b></p>
+                                    <p class="diary-scribble">can still miss 6!</p>
+                                </div>
+                                <div class="diary-spine"></div>
+                                <div class="diary-page diary-page--right">
+                                    <p class="diary-date">next up · 09:00</p>
+                                    <p class="door-plate"><span>Room</span><b>E-204</b></p>
+                                    <p class="diary-subject">Data Structures</p>
+                                </div>
+                            </div>
                         </div>
                         <h3>Your day at a glance</h3>
                         <p>Attendance, CGPA and your next class, together as soon as you sign in.</p>
                     </article>
                     <article class="tile reveal-on-scroll">
                         <div class="art art-import" aria-hidden="true">
-                            <span class="node">SOA portal</span><i></i>
-                            <span class="node node-captcha">x7Kq2<small>you type this</small></span><i></i>
-                            <span class="node node-hub">Your hub</span>
+                            <svg class="import-drawing" viewBox="0 0 300 190" focusable="false">
+                                <!-- the portal, in a browser window -->
+                                <rect class="sk sk-paper" x="14" y="18" width="92" height="72" rx="7" />
+                                <path class="sk sk-thin" d="M14 36h92M24 27h1M34 27h1M44 27h1M28 52h50M28 64h64M28 76h38" />
+                                <text class="im-label" x="60" y="112">SOA portal</text>
+                                <!-- the CAPTCHA slip, filled in by hand -->
+                                <g transform="rotate(-7 150 140)">
+                                    <rect class="sk sk-mark sk-on" x="98" y="122" width="104" height="42" rx="5" />
+                                    <path class="sk sk-thin sk-on" d="M106 150c22-18 34 8 52-6s26 2 36-8" />
+                                    <text class="im-code" x="150" y="150">x7Kq2</text>
+                                </g>
+                                <text class="im-hand" x="152" y="184">you type this one</text>
+                                <!-- your hub, on the phone -->
+                                <rect class="sk sk-paper" x="222" y="10" width="62" height="104" rx="12" />
+                                <path class="sk sk-thin" d="M242 20h22M234 40h38M234 52h26M234 64h32" />
+                                <circle class="sk sk-leaf sk-thin" cx="253" cy="88" r="13" />
+                                <path class="sk" d="M247 88l4 4 8-9" />
+                                <text class="im-label" x="253" y="134">Your hub</text>
+                                <path class="sk sk-thin im-route" d="M112 46c32-30 66-30 100-6M204 30l10 11-14 3" />
+                                <path class="sk sk-thin im-route" d="M60 120c4 14 14 20 30 22" />
+                            </svg>
                         </div>
                         <h3>One-click SOA import</h3>
                         <p>Your SOA password is passed through for the import and never stored.</p>
@@ -690,8 +722,8 @@
         <section class="section" aria-labelledby="cta-title">
             <div class="container">
                 <div class="statement reveal-on-scroll">
-                    <h2 id="cta-title">Ready when you are.</h2>
-                    <p class="section-lead">One import. Everything you actually check, in seconds.</p>
+                    <h2 id="cta-title">Beat the first bell.</h2>
+                    <p class="section-lead">Import once tonight. Tomorrow you already know your day.</p>
                     <div class="hero-actions">
                         <a href="/login.html" class="btn btn-primary btn-lg">Portal Login</a>
                         <a href="/register.html" class="btn btn-outline btn-lg">Register</a>
@@ -796,6 +828,7 @@
             }
         })();
     </script>
+    <script defer src="/js/studio.js"></script>
 </body>
 
 </html>

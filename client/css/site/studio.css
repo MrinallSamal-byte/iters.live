@@ -1,0 +1,563 @@
+/* Studio layer: the hand-made side of the "campus register". Loaded last on every page.
+ * Each signed-in page heading is a different piece of campus stationery (chalkboard, ruled register, planner,
+ * ticket, pinboard, graph paper, file), with a kicker in the hand face and its own drawing (js/studio.js).
+ * The bell mascot sits in empty states. Colours come from tokens.css only. */
+
+/* ---------- Page headings: shared frame ---------- */
+body[data-surface] .dashboard-main :is(.page-hero, .ai-header, .soa-hero) {
+  --bn-bg: var(--color-paper-2);
+  --bn-ink: var(--color-ink);
+  --bn-sub: var(--color-muted);
+  --bn-hand: var(--color-seal);
+  --bn-edge: var(--color-rule);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  justify-content: center;
+  min-height: 168px;
+  padding: 24px 32px 26px !important;
+  border: 1px solid var(--bn-edge) !important;
+  border-radius: 14px !important;
+  background: var(--bn-bg) !important;
+  color: var(--bn-ink);
+}
+body:not(.light-theme)[data-surface] .dashboard-main :is(.page-hero, .ai-header, .soa-hero) { --bn-hand: var(--color-highlight); }
+body[data-surface] .dashboard-main :is(.page-hero, .ai-header) :is(h1, .page-title) { color: var(--bn-ink) !important; }
+body[data-surface] .dashboard-main .soa-hero :is(.soa-title) { color: var(--bn-ink); }
+body[data-surface] .dashboard-main :is(.page-hero, .ai-header) :is(.page-subtitle, .page-eyebrow) { color: var(--bn-sub) !important; }
+body[data-surface] .dashboard-main .page-hero .hero-content-inline { flex-direction: column; align-items: flex-start; gap: var(--space-md); }
+body[data-surface] .dashboard-main :is(.page-hero .hero-content-inline > div, .ai-header > :is(h1, p)) { max-width: min(100%, calc(100% - 232px)); }
+
+/* Several pages lay the title and its button out in their own <style>; the heading band needs them stacked. */
+body[data-surface] .dashboard-main :is(.page-hero, .ai-header) .page-title { display: block !important; }
+body[data-surface] .dashboard-main .page-hero .hero-content-inline > * { align-self: flex-start; }
+body[data-surface] .dashboard-main .page-hero .hero-content-inline .btn { align-self: flex-start; margin-inline: 0; }
+
+/* The hand-written line over the title, and the marigold stroke under it. */
+body[data-surface] .dashboard-main :is(.page-title, .soa-title)::before {
+  content: var(--kicker, none);
+  content: var(--kicker, none) / "";
+  display: block;
+  width: fit-content;
+  margin-bottom: 4px;
+  font-family: var(--font-hand);
+  font-size: 1.45rem;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 0;
+  color: var(--bn-hand);
+  rotate: -2deg;
+}
+body[data-surface] .dashboard-main :is(.page-title, .soa-title)::after {
+  content: "";
+  display: block;
+  width: 132px;
+  height: 11px;
+  margin-top: 8px;
+  background: var(--color-highlight);
+  -webkit-mask: var(--stroke-mark) center / 100% 100% no-repeat;
+  mask: var(--stroke-mark) center / 100% 100% no-repeat;
+}
+/* A dated greeting already sits over the title on the home dashboards. */
+body[data-surface] .dashboard-main .page-hero:has(.page-eyebrow) .page-title::before { content: none; }
+body[data-surface] .dashboard-main .page-hero .page-eyebrow { margin: 0 0 6px; font-family: var(--font-hand); font-size: 1.4rem; font-weight: 700; color: var(--bn-hand) !important; }
+
+body[data-surface] .dashboard-main :is(.page-hero, .ai-header) .current-class-badge { align-self: flex-start; text-align: start; }
+
+.studio-art {
+  position: absolute;
+  right: 24px;
+  top: 50%;
+  translate: 0 -50%;
+  width: 196px;
+  height: 138px;
+  color: var(--bn-ink, var(--color-ink));
+  pointer-events: none;
+}
+.studio-art svg { width: 100%; height: 100%; overflow: visible; }
+
+/* ---------- Kickers: one line for each page ---------- */
+body[data-page="admin-analytics"] { --kicker: "By the numbers"; }
+body[data-page="admin-announcements"] { --kicker: "Loud and clear"; }
+body[data-page="admin-approvals"] { --kicker: "Waiting on you"; }
+body[data-page="admin-departments"] { --kicker: "Across campus"; }
+body[data-page="admin-settings"] { --kicker: "Control room"; }
+body[data-page="admin-users"] { --kicker: "The register"; }
+body[data-page="student-admit-card"] { --kicker: "Exam day"; }
+body[data-page="student-ai-assistant"] { --kicker: "Study buddy"; }
+body[data-page="student-assignments"] { --kicker: "To hand in"; }
+body[data-page="student-attendance"] { --kicker: "Roll call"; }
+body[data-page="student-clubs"] { --kicker: "Find your people"; }
+body[data-page="student-events"] { --kicker: "On campus"; }
+body[data-page="student-forum"] { --kicker: "Ask around"; }
+body[data-page="student-hostel-menu"] { --kicker: "What’s cooking"; }
+body[data-page="student-marks"] { --kicker: "Report card"; }
+body[data-page="student-notes"] { --kicker: "The library shelf"; }
+body[data-page="student-payment-details"] { --kicker: "The receipt"; }
+body[data-page="student-payment-history"] { --kicker: "Paid and settled"; }
+body[data-page="student-payment-make"] { --kicker: "Fee counter"; }
+body[data-page="student-personal-info"] { --kicker: "From the records"; }
+body[data-page="student-timetable"] { --kicker: "Where to be"; }
+body[data-page="teacher-assignments"] { --kicker: "Set the work"; }
+body[data-page="teacher-attendance"] { --kicker: "Roll call"; }
+body[data-page="teacher-marks"] { --kicker: "The mark sheet"; }
+body[data-page="teacher-notes"] { --kicker: "Share the notes"; }
+body[data-page="teacher-question-bank"] { --kicker: "Paper setter"; }
+body[data-page="teacher-rubric-creator"] { --kicker: "Fair marking"; }
+body[data-page="teacher-students"] { --kicker: "Your class"; }
+
+/* ---------- Surfaces ---------- */
+/* Chalkboard with its wooden ledge: the home dashboards. */
+body[data-surface="board"] .dashboard-main .page-hero {
+  --bn-bg: radial-gradient(120% 90% at 12% 0%, oklch(100% 0 0 / 0.07), transparent 60%), var(--board);
+  --bn-ink: var(--board-ink);
+  --bn-sub: var(--board-muted);
+  --bn-hand: var(--color-highlight) !important;
+  --bn-edge: var(--board);
+  min-height: 188px;
+  border-bottom: 9px solid oklch(56% 0.075 65) !important;
+}
+body[data-surface="board"] .dashboard-main .page-hero .btn-outline { background: transparent; color: var(--board-ink); border-color: var(--board-rule); }
+/* Ruled register with its red margin: attendance, marks, student lists. */
+body[data-surface="register"] .dashboard-main :is(.page-hero, .ai-header) {
+  --bn-bg: linear-gradient(90deg, transparent 30px, color-mix(in oklab, var(--color-seal) 60%, transparent) 30px 31px, transparent 31px 35px, color-mix(in oklab, var(--color-seal) 60%, transparent) 35px 36px, transparent 36px),
+    repeating-linear-gradient(transparent 0 27px, color-mix(in oklab, var(--color-info) 20%, transparent) 27px 28px),
+    var(--color-paper-2);
+  padding-left: 56px !important;
+}
+/* Planner with binder rings: timetable, events, hostel menu. */
+body[data-surface="planner"] .dashboard-main .page-hero { padding-top: 40px !important; }
+body[data-surface="planner"] .dashboard-main .page-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 16px;
+  background:
+    radial-gradient(circle, var(--color-paper) 0 4px, transparent 4.5px) 14px 50% / 34px 16px repeat-x,
+    var(--color-seal);
+}
+/* Ticket stub with punched notches: admit card and payments. */
+body[data-surface="ticket"] .dashboard-main .page-hero {
+  --bn-bg: var(--color-highlight);
+  --bn-ink: var(--color-highlight-ink);
+  --bn-sub: color-mix(in oklab, var(--color-highlight-ink) 82%, transparent);
+  --bn-hand: var(--color-highlight-ink) !important;
+  --bn-edge: transparent;
+  --notch: radial-gradient(circle 13px at var(--x) 50%, #0000 96%, #000);
+  -webkit-mask: radial-gradient(circle 13px at 0 50%, #0000 96%, #000) left / 51% 100% no-repeat, radial-gradient(circle 13px at 100% 50%, #0000 96%, #000) right / 51% 100% no-repeat;
+  mask: radial-gradient(circle 13px at 0 50%, #0000 96%, #000) left / 51% 100% no-repeat, radial-gradient(circle 13px at 100% 50%, #0000 96%, #000) right / 51% 100% no-repeat;
+}
+body[data-surface="ticket"] .dashboard-main .page-hero::before { content: ""; position: absolute; top: 14px; bottom: 14px; right: 244px; border-left: 2px dashed color-mix(in oklab, var(--color-highlight-ink) 45%, transparent); }
+body[data-surface="ticket"] .dashboard-main .page-title::after { background: var(--color-highlight-ink); }
+body[data-surface="ticket"] .dashboard-main .page-hero .btn-outline { background: transparent; color: var(--color-highlight-ink); border-color: color-mix(in oklab, var(--color-highlight-ink) 55%, transparent); }
+/* Pinboard with tape: notes, forum, clubs, announcements, assignments. */
+body[data-surface="pin"] .dashboard-main .page-hero {
+  --bn-bg: radial-gradient(var(--dot-grid) 1.4px, transparent 1.6px) 0 0 / 18px 18px, var(--color-paper-2);
+  padding-top: 32px !important;
+}
+body[data-surface="pin"] .dashboard-main .page-hero::before,
+body[data-surface="pin"] .dashboard-main .page-hero::after {
+  content: "";
+  position: absolute;
+  top: -5px;
+  width: 92px;
+  height: 22px;
+  background: color-mix(in oklab, var(--color-highlight) 62%, transparent);
+}
+body[data-surface="pin"] .dashboard-main .page-hero::before { left: 24px; rotate: -4deg; }
+body[data-surface="pin"] .dashboard-main .page-hero::after { right: 40px; rotate: 3deg; }
+/* Graph paper: AI assistant, question bank, rubrics, analytics. */
+body[data-surface="lab"] .dashboard-main :is(.page-hero, .ai-header) {
+  --bn-bg: linear-gradient(color-mix(in oklab, var(--color-accent) 13%, transparent) 1px, transparent 1px) 0 0 / 22px 22px,
+    linear-gradient(90deg, color-mix(in oklab, var(--color-accent) 13%, transparent) 1px, transparent 1px) 0 0 / 22px 22px,
+    var(--color-paper-2);
+}
+/* Office file: administration and imported records. */
+body[data-surface="file"] .dashboard-main :is(.page-hero, .soa-hero) {
+  --bn-bg: linear-gradient(105deg, color-mix(in oklab, var(--color-highlight) 17%, var(--color-paper-2)), var(--color-paper-2) 62%);
+  border-top: 6px solid var(--color-accent) !important;
+}
+body[data-surface="file"] .dashboard-main .soa-hero::before,
+body[data-surface="file"] .dashboard-main .soa-hero::after { content: none; }
+body.portal-page .hero-card { border-top: 6px solid var(--color-highlight) !important; }
+
+/* On the yellow ticket the drawing is printed on white stock. */
+body[data-surface="ticket"] .studio-art .sk-paper { fill: oklch(97% 0.012 95); }
+
+/* ---------- Drawings (classes used by js/studio.js) ---------- */
+.sk { fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.sk-thin { stroke-width: 1.8; }
+.sk-mark { fill: var(--color-highlight); }
+.sk-seal { fill: var(--color-seal); }
+.sk-paper { fill: var(--color-paper-2); }
+.sk-leaf { fill: color-mix(in oklab, var(--color-accent) 30%, var(--color-paper-2)); }
+/* On a filled shape the line must stay dark in both themes. */
+.sk-on { stroke: var(--color-highlight-ink); }
+
+/* ---------- The bell mascot ---------- */
+.ghanti { display: block; width: 92px; height: 92px; flex: none; overflow: visible; color: var(--color-highlight-ink); }
+.gh-line { fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.gh-brass { fill: var(--color-highlight); }
+.gh-eye { fill: currentColor; stroke: none; }
+.gh-cheek { fill: var(--color-seal); opacity: 0.45; }
+.gh-air { fill: none; stroke: var(--color-muted); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.gh-body { transform-origin: 60px 16px; }
+.ghanti--wave .gh-body, .ghanti--cheer .gh-body { animation: gh-swing 2.6s var(--ease-in-out) 3; }
+.ghanti--sleep .gh-body { animation: gh-doze 3.4s var(--ease-in-out) infinite; }
+.ghanti--sleep .gh-air { animation: gh-zz 3.4s var(--ease-in-out) infinite; }
+.ghanti:hover .gh-body { animation: gh-swing 0.9s var(--ease-in-out); }
+@keyframes gh-swing { 0%, 100% { rotate: 0deg; } 20% { rotate: 11deg; } 45% { rotate: -9deg; } 70% { rotate: 5deg; } }
+@keyframes gh-doze { 0%, 100% { rotate: -4deg; } 50% { rotate: 1deg; } }
+@keyframes gh-zz { 0% { opacity: 0.2; translate: 0 4px; } 60% { opacity: 1; translate: 0 -3px; } 100% { opacity: 0.2; translate: 0 -6px; } }
+
+/* ---------- Empty and loading states ---------- */
+body .dashboard-main .studio-empty { text-align: center; }
+body .dashboard-main .studio-empty > .ghanti { margin: 0 auto var(--space-sm); }
+body .dashboard-main .studio-empty .empty-state-icon { display: none; }
+body .dashboard-main :is(.empty-state, .chart-empty, .chart-empty-state, .empty-deadlines, .empty-assignments, .loading-text).studio-empty:not(td) {
+  width: 100%;
+  padding: var(--space-lg) var(--space-md) !important;
+  border: 1.5px dashed color-mix(in oklab, var(--color-ink) 18%, transparent) !important;
+  border-radius: 14px !important;
+  background: color-mix(in oklab, var(--color-paper-2) 55%, transparent) !important;
+}
+body .dashboard-main .studio-loading::after {
+  content: "";
+  display: block;
+  width: 56px;
+  height: 8px;
+  margin: 10px auto 0;
+  background: radial-gradient(circle, var(--color-highlight) 0 3.5px, transparent 4px) 0 50% / 20px 8px repeat-x;
+  animation: studio-dots 1s steps(4) infinite;
+  -webkit-mask: linear-gradient(90deg, #000 0 100%);
+  mask: linear-gradient(90deg, #000 0 100%);
+}
+@keyframes studio-dots { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 -34% 0 0); } }
+
+/* teacher.js lays its chart message out in a row. */
+body .dashboard-main .chart-empty-state.studio-empty { flex-direction: column; }
+
+/* A figure that has no data yet reads as waiting, not broken. */
+body .dashboard-main :is(.stat-number, .today-value, .badge-value).studio-blank { color: color-mix(in oklab, var(--color-ink) 34%, transparent) !important; }
+
+/* ---------- Figures, section titles, sidebar ---------- */
+body .dashboard-main .quick-stats {
+  gap: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-rule);
+  border-radius: 12px;
+  background: repeating-linear-gradient(transparent 0 27px, color-mix(in oklab, var(--color-info) 14%, transparent) 27px 28px), var(--color-paper-2);
+}
+body .dashboard-main .quick-stats .stat-box {
+  padding: 16px 20px 14px !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: -1.5px 0 0 var(--color-rule), 0 -1.5px 0 var(--color-rule) !important;
+  transition: background-color var(--dur-micro) var(--ease-out);
+}
+body .dashboard-main .quick-stats .stat-box:hover { background: color-mix(in oklab, var(--color-highlight) 14%, transparent) !important; }
+body .dashboard-main .quick-stats .stat-text { font-family: var(--font-hand); font-size: 1.3rem !important; font-weight: 700; line-height: 1.15; color: var(--color-accent-text); }
+body .dashboard-main .quick-stats .stat-number { font-size: clamp(2rem, 2.6vw, 2.7rem); }
+
+/* The day at a glance: a tear-off slip. */
+body .dashboard-main .today-strip.today-strip { overflow: hidden; padding-top: 8px; border: 1px solid var(--color-rule) !important; border-radius: 12px !important; background: radial-gradient(circle, var(--color-paper) 0 3px, transparent 3.5px) 0 -4px / 18px 12px repeat-x, var(--color-paper-2) !important; }
+body .dashboard-main .today-strip .today-cell, body .dashboard-main .today-strip .today-cell:first-child { padding: 14px 20px; border-inline-start: 1.5px dashed var(--color-rule); }
+body .dashboard-main .today-strip .today-cell:first-child { border-inline-start: 0; }
+body .dashboard-main .today-label { font-family: var(--font-hand); font-size: 1.25rem; font-weight: 700; color: var(--color-accent-text); }
+
+/* Filters: the sorting tray. */
+body .dashboard-main .dashboard-section > :is(.filter-container, .filters-container, .search-filter-bar, .search-filter-row),
+body .dashboard-main .dashboard-section > form > .filter-container,
+body .dashboard-main :is(.filter-container, .filters-container, .search-filter-bar) {
+  padding: 18px 20px 20px !important;
+  border: 1px solid color-mix(in oklab, var(--color-accent) 30%, var(--color-rule)) !important;
+  border-left: 8px solid var(--color-highlight) !important;
+  border-radius: 12px !important;
+  background: color-mix(in oklab, var(--color-accent) 7%, var(--color-paper-2)) !important;
+}
+
+/* Forms: a slip to fill in. */
+body .dashboard-main .dashboard-section > :is(form, .upload-form, .exam-form, .payment-form):not(.filter-container) {
+  padding: 24px !important;
+  border: 1px solid var(--color-rule) !important;
+  border-top: 2px dashed color-mix(in oklab, var(--color-ink) 34%, transparent) !important;
+  border-radius: 4px 4px 14px 14px !important;
+  background: color-mix(in oklab, var(--color-paper-2) 72%, transparent) !important;
+}
+
+/* Tables: a ledger with a chalk heading row and the red margin. */
+body .dashboard-main table { overflow: hidden; border-radius: 10px 10px 0 0; }
+body .dashboard-main table th { background: var(--board) !important; color: var(--board-ink) !important; border-bottom: 3px solid var(--color-highlight) !important; }
+body .dashboard-main tbody tr:nth-child(even) > td:not([colspan]) { background: color-mix(in oklab, var(--color-info) 6%, transparent); }
+body .dashboard-main tbody tr:hover > td:not([colspan]) { background: color-mix(in oklab, var(--color-highlight) 18%, transparent); }
+body .dashboard-main tbody td:first-child:not([colspan]) { border-right: 1px solid color-mix(in oklab, var(--color-seal) 45%, transparent); }
+
+/* The assistant's four tools: notes stuck to the page. */
+body .dashboard-main .feature-card {
+  padding: 22px 20px !important;
+  border: 0 !important;
+  border-radius: 3px !important;
+  background: var(--color-highlight) !important;
+  color: var(--color-highlight-ink) !important;
+  box-shadow: 0 12px 18px -12px oklch(20% 0.03 80 / 0.55) !important;
+  rotate: -1.2deg;
+}
+body .dashboard-main .feature-card:nth-child(2) { background: oklch(90% 0.06 165) !important; rotate: 1deg; }
+body .dashboard-main .feature-card:nth-child(3) { background: oklch(89% 0.055 30) !important; rotate: 0.6deg; }
+body .dashboard-main .feature-card:nth-child(4) { background: oklch(90% 0.045 250) !important; rotate: -0.8deg; }
+body .dashboard-main .feature-card * { color: var(--color-highlight-ink) !important; }
+body .dashboard-main .feature-card-title { font-family: var(--font-hand) !important; font-size: 1.6rem !important; line-height: 1.1; }
+body .dashboard-main .feature-icon { font-family: var(--font-hand) !important; font-size: 1.8rem !important; }
+
+/* Forum categories and rubric templates: index tabs and loose sheets. */
+body .dashboard-main .category-btn { position: relative; border-radius: 4px 14px 4px 4px !important; }
+body .dashboard-main .category-btn:not(.active):hover { translate: 0 -3px; }
+body .dashboard-main .category-btn.active { box-shadow: inset 0 -5px 0 var(--color-highlight); }
+body .dashboard-main .template-item { position: relative; background: linear-gradient(225deg, var(--color-paper) 0 14px, color-mix(in oklab, var(--color-ink) 16%, transparent) 14px 15px, var(--color-paper-2) 15px) !important; transition: rotate var(--dur-short) var(--ease-out); }
+body .dashboard-main .template-item:hover { rotate: -1.5deg; }
+
+/* Club notices keep an edge on the night board. */
+body .dashboard-main .club-card .club-header { border: 1px solid var(--board-rule) !important; border-bottom: 5px solid var(--color-highlight) !important; }
+body .dashboard-main .section-header-formal .section-title-formal {
+  width: fit-content !important;
+  background: linear-gradient(color-mix(in oklab, var(--color-highlight) 52%, transparent), color-mix(in oklab, var(--color-highlight) 52%, transparent)) 0 86% / 100% 0.36em no-repeat;
+}
+body .dashboard-main :is(.dashboard-section, .settings-section) > :is(h2, h3)::before,
+body .dashboard-main .ai-container h2::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 10px;
+  background: var(--color-highlight);
+  rotate: 8deg;
+}
+body .universal-sidebar { background-image: radial-gradient(90% 34% at 0% 0%, oklch(100% 0 0 / 0.08), transparent 70%), radial-gradient(70% 30% at 100% 100%, oklch(100% 0 0 / 0.05), transparent 70%); }
+body .sidebar-nav-section-label { font-family: var(--font-hand); font-size: 1.05rem; font-weight: 700; color: var(--board-mark); }
+body .sidebar-nav-icon { transition: translate var(--dur-micro) var(--ease-out); }
+body .sidebar-nav-link:hover .sidebar-nav-icon { translate: 2px 0; }
+body .dashboard-main .btn:not(:disabled):active { translate: 0 1px; }
+
+/* ---------- Semester folders and club notices ---------- */
+body .dashboard-main .semester-links-grid { padding-top: 10px; row-gap: 26px; }
+body .dashboard-main .semester-link {
+  --folder: color-mix(in oklab, var(--color-highlight) 17%, var(--color-paper-2));
+  --folder-edge: color-mix(in oklab, var(--color-highlight) 62%, var(--color-rule));
+  position: relative;
+  overflow: visible;
+  border: 1px solid var(--folder-edge) !important;
+  border-radius: 0 10px 10px 10px !important;
+  background: var(--folder) !important;
+  transition: translate var(--dur-short) var(--ease-out);
+}
+body .dashboard-main .semester-link::before { content: ""; display: block; position: absolute; left: -1px; top: -11px; width: 44%; height: 11px; border: 1px solid var(--folder-edge); border-bottom: 0; border-radius: 8px 8px 0 0; background: var(--folder); }
+body .dashboard-main a.semester-link:hover { translate: 0 -3px; }
+body .dashboard-main .club-header .studio-club, body .dashboard-main .my-club-icon .studio-club { display: block; width: 62px; height: 62px; color: var(--board-ink); }
+
+/* ---------- Back to top ---------- */
+.studio-top {
+  position: fixed;
+  right: 22px;
+  bottom: 88px;
+  z-index: var(--z-sticky);
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--color-rule);
+  border-radius: 50%;
+  background: var(--color-paper-2);
+  color: var(--color-ink);
+  box-shadow: var(--shadow-float);
+  cursor: pointer;
+  opacity: 0;
+  visibility: hidden;
+  translate: 0 10px;
+  transition: opacity var(--dur-short) var(--ease-out), translate var(--dur-short) var(--ease-out), visibility 0s linear var(--dur-short);
+}
+.studio-top.is-on { opacity: 1; visibility: visible; translate: 0 0; transition-delay: 0s; }
+.studio-top svg { width: 18px; height: 18px; }
+
+/* ---------- Public pages ---------- */
+.landing-page .hero { position: relative; }
+.studio-note { display: flex; justify-content: flex-end; align-items: flex-start; gap: 8px; margin: 14px 8px 0 0; font-family: var(--font-hand); font-size: 1.5rem; font-weight: 700; line-height: 1.1; color: var(--color-accent-text); rotate: -2deg; }
+.studio-note svg { width: 44px; height: 34px; }
+
+.landing-page .statement { position: relative; }
+.studio-peek { position: absolute; right: 4%; top: -6px; }
+.studio-peek .ghanti { width: 176px; height: 176px; }
+
+/* A chalk drawing of the campus runs along the top of the footer. */
+.site-footer { position: relative; }
+.studio-skyline { display: block; width: 100%; height: 92px; margin-bottom: var(--space-xl); color: var(--board-muted); opacity: 0.6; }
+
+.public-auth-page .auth-brand { background-image: radial-gradient(80% 50% at 10% 0%, oklch(100% 0 0 / 0.08), transparent 70%); border-bottom: 10px solid oklch(56% 0.075 65); }
+.public-auth-page .auth-brand .auth-eyebrow { font-family: var(--font-hand); font-size: 1.5rem; }
+.studio-auth-mascot { position: absolute; right: 34px; top: 30px; }
+.studio-auth-mascot .ghanti { width: 112px; height: 112px; }
+.studio-auth-mascot .gh-air { stroke: var(--board-muted); }
+
+/* ---------- Landing hero: the preview is the classroom board ----------
+ * The console keeps its markup and script; only its colours are re-pointed, so every view is drawn in chalk. */
+.landing-page .hero-stage { position: relative; padding-top: 18px; }
+.landing-page .console-shell { position: relative; }
+.landing-page .console-frame {
+  --chalk: oklch(95% 0.012 120);
+  --slate: oklch(29% 0.048 170);
+  --color-ink: var(--chalk);
+  --color-ink-2: oklch(86% 0.022 150);
+  --color-muted: oklch(77% 0.038 160);
+  --color-rule: oklch(100% 0 0 / 0.14);
+  --color-paper: transparent;
+  --color-paper-2: transparent;
+  --color-paper-3: oklch(100% 0 0 / 0.09);
+  --color-accent: var(--color-highlight);
+  --color-accent-ink: var(--color-highlight-ink);
+  --color-accent-text: var(--color-highlight);
+  --color-error: oklch(76% 0.15 30);
+  --color-warn: oklch(76% 0.15 30);
+  position: relative;
+  border: 16px solid transparent;
+  border-radius: 14px;
+  color: var(--chalk);
+  background:
+    radial-gradient(46% 30% at 18% 24%, oklch(100% 0 0 / 0.07), transparent 70%) padding-box,
+    radial-gradient(38% 22% at 82% 70%, oklch(100% 0 0 / 0.055), transparent 70%) padding-box,
+    radial-gradient(60% 12% at 40% 92%, oklch(100% 0 0 / 0.05), transparent 70%) padding-box,
+    linear-gradient(var(--slate), var(--slate)) padding-box,
+    repeating-linear-gradient(94deg, oklch(100% 0 0 / 0.07) 0 2px, transparent 2px 9px, oklch(0% 0 0 / 0.08) 9px 11px, transparent 11px 23px) border-box,
+    linear-gradient(160deg, oklch(66% 0.085 68), oklch(48% 0.075 55)) border-box;
+  box-shadow: inset 0 0 0 1px oklch(0% 0 0 / 0.35), inset 0 0 28px oklch(0% 0 0 / 0.35), 0 30px 50px -30px oklch(20% 0.04 60 / 0.65);
+}
+.landing-page .console-chrome { border-bottom: 0; padding: 14px 20px 4px; justify-content: flex-start; gap: var(--space-lg); }
+.landing-page .console-brand, .landing-page .console-chip { font-family: var(--font-hand); line-height: 1; }
+.landing-page .console-brand { font-size: 1.55rem; font-weight: 700; }
+.landing-page .console-chip { font-size: 1.15rem; color: var(--color-highlight); rotate: -3deg; }
+.landing-page .console-clock { font-size: 0.82rem; }
+.landing-page .console-tabs { padding-inline: 8px; border-bottom: 2px dashed var(--color-rule); }
+.landing-page .console-tab { align-items: center; padding: 8px 2px 12px; font-family: var(--font-hand); font-size: 1.22rem; font-weight: 600; line-height: 1.1; }
+.landing-page .console-tab > span:last-child { overflow: visible; }
+.landing-page .console-tab.is-active { color: var(--color-highlight); font-weight: 700; }
+.landing-page .console-tab.is-active::after { content: ""; position: absolute; left: 12%; right: 12%; bottom: 3px; height: 9px; background: var(--color-highlight); -webkit-mask: var(--stroke-mark) center / 100% 100% no-repeat; mask: var(--stroke-mark) center / 100% 100% no-repeat; }
+.landing-page .console-progress-bar { opacity: 0.4; }
+.landing-page .console-stage { min-height: 310px; padding: 20px 24px 16px; }
+
+/* what is written on the board */
+.landing-page :is(.c-bar-meta > span:first-child, .c-tt-body strong, .c-note-body strong, .c-dl-body strong, .c-foot-tag) { font-family: var(--font-hand); font-size: 1.32rem; font-weight: 700; line-height: 1.1; }
+.landing-page .c-bar-track { height: 10px; border-radius: 3px; background: oklch(100% 0 0 / 0.07); }
+.landing-page .c-bar-fill, .landing-page .c-col-fill { opacity: 1; background: repeating-linear-gradient(-58deg, var(--chalk) 0 3px, oklch(100% 0 0 / 0.45) 3px 5px, transparent 5px 7px); }
+.landing-page .c-bar-row.is-warn .c-bar-fill, .landing-page .c-col.is-peak .c-col-fill { background: repeating-linear-gradient(-58deg, var(--color-highlight) 0 3px, color-mix(in oklab, var(--color-highlight) 60%, transparent) 3px 5px, transparent 5px 7px); }
+.landing-page .c-ring circle { stroke-width: 8; }
+.landing-page .c-ring-fg { stroke: var(--color-highlight); }
+.landing-page .c-ring-readout strong { font-family: var(--font-hand); font-size: 2rem; font-weight: 700; }
+.landing-page .c-big-num { font-family: var(--font-hand); font-size: 3.6rem; color: var(--color-highlight); }
+.landing-page .c-grade-pill { border: 1.5px solid var(--color-rule); border-radius: 48% 52% 46% 54% / 60% 55% 45% 40%; padding: 4px 10px; }
+.landing-page .c-col-track { background: oklch(100% 0 0 / 0.05); }
+.landing-page .c-tt-row, .landing-page .c-note-row, .landing-page .c-dl-row { border-bottom-style: dashed; }
+.landing-page .c-tt-row.is-next .c-tt-time { position: relative; }
+.landing-page .c-tt-row.is-next .c-tt-time::after { content: ""; position: absolute; left: -10px; right: -2px; top: -9px; bottom: -9px; border: 2px solid var(--color-highlight); border-radius: 52% 48% 55% 45% / 58% 52% 48% 42%; rotate: -5deg; }
+.landing-page .c-file-tag { justify-self: start; padding: 2px 5px; border: 1.5px solid var(--color-rule); border-radius: 3px; rotate: -4deg; }
+.landing-page .c-dl-check { border-color: var(--chalk); background: transparent; border-radius: 3px 6px 4px 5px; }
+.landing-page .c-dl-row.is-done .c-dl-check { background: var(--color-highlight); border-color: var(--color-highlight); }
+.landing-page .c-panel-foot { border-top: 2px solid var(--color-rule); }
+.landing-page .c-foot-tag { color: var(--color-highlight); }
+.landing-page .console-sync-bar { border-top: 0; margin: 0 100px 14px 14px; padding: 8px 12px; border: 1.5px dashed var(--color-rule); border-radius: 8px; }
+.landing-page .console-sync-rail { height: 2px; }
+
+/* the ledge */
+.board-ledge { position: relative; z-index: 1; height: 16px; margin: -3px -12px 0; border-radius: 3px 3px 7px 7px; background: linear-gradient(oklch(70% 0.085 70), oklch(50% 0.075 55) 55%, oklch(40% 0.06 50)); box-shadow: 0 16px 22px -14px oklch(20% 0.04 60 / 0.7); }
+.board-chalk, .board-duster { position: absolute; bottom: 12px; display: block; }
+.board-chalk { width: 36px; height: 8px; border-radius: 3px; background: oklch(96% 0.005 100); }
+.board-chalk--white { left: 156px; rotate: -3deg; }
+.board-chalk--gold { left: 202px; width: 26px; background: var(--color-highlight); rotate: 5deg; }
+.board-chalk--red { left: 238px; width: 20px; background: oklch(68% 0.16 28); }
+.board-duster { right: 118px; width: 74px; height: 20px; border-radius: 4px 4px 2px 2px; background: linear-gradient(oklch(62% 0.08 62) 0 62%, oklch(38% 0.02 170) 62%); }
+.board-ledge .ghanti { position: absolute; right: 14px; bottom: 8px; width: 84px; height: 84px; }
+.board-ledge .gh-air { stroke: var(--color-highlight); }
+
+/* the two stuck notes */
+.board-note { position: absolute; z-index: 3; display: grid; margin: 0; padding: 12px 16px 14px; color: var(--color-highlight-ink); font-family: var(--font-hand); font-weight: 600; line-height: 1.05; text-align: center; box-shadow: 0 12px 18px -10px oklch(20% 0.03 80 / 0.55); pointer-events: none; }
+.board-note span { font-size: 1.1rem; }
+.board-note strong { font-size: 2.1rem; font-weight: 700; }
+.board-note::before { content: ""; position: absolute; top: -9px; left: 50%; width: 58px; height: 18px; translate: -50% 0; background: color-mix(in oklab, oklch(92% 0.03 90) 75%, transparent); }
+.board-note--bell { top: -30px; right: -22px; rotate: 6deg; background: var(--color-highlight); animation: note-drop 620ms var(--ease-out) 900ms both; }
+.board-note--bunk { bottom: -20px; left: -34px; rotate: -5deg; background: oklch(96% 0.02 95); animation: note-drop 620ms var(--ease-out) 1100ms both; }
+@keyframes note-drop { from { opacity: 0; translate: 0 -16px; scale: 1.08; } to { opacity: 1; translate: 0 0; scale: 1; } }
+.landing-page .studio-note { justify-content: flex-end; margin-top: 22px; }
+
+@media (max-width: 75rem) { .landing-page .hero-stage { max-width: 600px; margin-inline: auto; width: 100%; } }
+@media (max-width: 46rem) {
+  .board-note { display: none; }
+  .landing-page .hero-stage { padding-top: 0; }
+}
+@media (max-width: 40rem) {
+  .landing-page .console-frame { border-width: 10px; }
+  .landing-page .console-tab { font-size: 1.2rem; }
+  .landing-page .console-tab > span:last-child { font-size: 1.2rem; }
+  .landing-page .console-stage { padding: 14px; min-height: 0; }
+  .landing-page .console-brand { font-size: 1.35rem; }
+  .board-duster, .board-chalk--red { display: none; }
+  .board-ledge { margin-inline: -4px; }
+  .board-ledge .ghanti { width: 62px; height: 62px; right: 8px; }
+  .landing-page .console-sync-bar { margin-right: 74px; }
+  .landing-page .console-chrome { gap: var(--space-sm); }
+}
+@media (prefers-reduced-motion: reduce) { .board-note { animation: none; } }
+
+/* ---------- Connect SOA Portal: an admission desk with numbered tokens ---------- */
+body.portal-page .hero-card { position: relative; overflow: hidden; border-radius: 14px !important; background: linear-gradient(oklch(100% 0 0 / 0.08) 1px, transparent 1px) 0 0 / 24px 24px, linear-gradient(90deg, oklch(100% 0 0 / 0.08) 1px, transparent 1px) 0 0 / 24px 24px, var(--board) !important; color: var(--board-ink); }
+body.portal-page .hero-card :is(.hero-title, .hero-note, .hero-note *) { color: var(--board-ink) !important; }
+body.portal-page .hero-card :is(.hero-copy) { color: var(--board-muted) !important; }
+body.portal-page .hero-card .hero-kicker { font-family: var(--font-hand); font-size: 1.6rem !important; font-weight: 700; text-transform: none !important; letter-spacing: 0 !important; color: var(--color-highlight) !important; background: transparent !important; border: 0 !important; padding: 0 !important; rotate: -2deg; width: fit-content; }
+body.portal-page .hero-card .hero-note { background: oklch(100% 0 0 / 0.07) !important; border: 1.5px dashed oklch(100% 0 0 / 0.3) !important; border-radius: 10px !important; }
+body.portal-page .hero-card .btn-secondary { background: var(--color-highlight) !important; border-color: var(--color-highlight) !important; color: var(--color-highlight-ink) !important; }
+body.portal-page .step-item { border: 1px solid var(--color-rule) !important; border-left: 6px solid var(--color-rule) !important; }
+body.portal-page .step-item.active { border-left-color: var(--color-highlight) !important; }
+body.portal-page .step-number { display: grid !important; place-items: center; flex: none; width: 42px; height: 40px; border: 2.5px solid var(--color-seal) !important; border-radius: 52% 48% 55% 45% / 58% 50% 50% 42% !important; background: transparent !important; font-family: var(--font-hand) !important; font-size: 1.5rem !important; font-weight: 700; color: var(--color-seal) !important; rotate: -6deg; }
+body.portal-page .captcha-frame { border: 2px dashed color-mix(in oklab, var(--color-ink) 30%, transparent) !important; border-radius: 8px !important; }
+
+/* ---------- Sign in and register: an admission slip beside the board ---------- */
+.public-auth-page .auth-brand-flow-index { font-family: var(--font-hand); font-size: 1.9rem; font-weight: 700; line-height: 1; rotate: -6deg; }
+.public-auth-page .auth-brand-flow-label { font-family: var(--font-hand); font-size: 1.45rem; line-height: 1.1; }
+@media (min-width: 62.0625rem) {
+  .public-auth-page .auth-panel { position: relative; }
+  .public-auth-page .auth-panel :is(.login-form) { position: relative; padding: 30px 26px 26px; border: 1px solid var(--color-rule); border-radius: 4px 4px 14px 14px; background: var(--color-paper-2); box-shadow: 0 22px 34px -28px oklch(22% 0.04 70 / 0.55); }
+  .public-auth-page .login-form::before { content: ""; position: absolute; top: -11px; left: 50%; width: 110px; height: 24px; translate: -50% 0; background: color-mix(in oklab, var(--color-highlight) 66%, transparent); rotate: -2deg; }
+}
+
+/* ---------- Narrower screens ---------- */
+@media (max-width: 74rem) {
+  .studio-art { width: 148px; height: 104px; right: 18px; }
+  body[data-surface] .dashboard-main :is(.page-hero .hero-content-inline > div, .ai-header > :is(h1, p)) { max-width: calc(100% - 164px); }
+  body[data-surface="ticket"] .dashboard-main .page-hero::before { right: 182px; }
+  .studio-peek .ghanti { width: 132px; height: 132px; }
+}
+@media (max-width: 62rem) {
+  .studio-peek { display: none; }
+  .studio-auth-mascot .ghanti { width: 72px; height: 72px; }
+  .studio-auth-mascot { right: 18px; top: 18px; }
+}
+@media (max-width: 40rem) {
+  .studio-art { display: none; }
+  body .dashboard-main .quick-stats .stat-box { padding: 12px 14px !important; }
+  body .dashboard-main .today-strip .today-cell { padding: 10px 14px; }
+  body .dashboard-main .dashboard-section > :is(form, .upload-form, .exam-form, .payment-form):not(.filter-container) { padding: 16px 14px !important; }
+  body[data-surface] .dashboard-main :is(.page-hero, .ai-header, .soa-hero) { min-height: 0; padding: 20px 18px 22px !important; }
+  body[data-surface="register"] .dashboard-main :is(.page-hero, .ai-header) { padding-left: 46px !important; }
+  body[data-surface="planner"] .dashboard-main .page-hero { padding-top: 34px !important; }
+  body[data-surface="pin"] .dashboard-main .page-hero { padding-top: 28px !important; }
+  body[data-surface] .dashboard-main :is(.page-hero .hero-content-inline > div, .ai-header > :is(h1, p)) { max-width: 100%; }
+  body[data-surface="ticket"] .dashboard-main .page-hero::before { content: none; }
+  .studio-skyline { height: 56px; }
+  .studio-top { right: 14px; bottom: 136px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ghanti .gh-body, .ghanti .gh-air, body .dashboard-main .studio-loading::after { animation: none !important; }
+}
+@media print {
+  .studio-art, .studio-top, .studio-note, .studio-peek, .studio-skyline, .studio-auth-mascot, .ghanti { display: none !important; }
+}
+
+/* The Show button sat on top of the typed password. */
+body.portal-page .password-field input { padding-right: 62px !important; }

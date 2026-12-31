@@ -205,6 +205,7 @@ The web interface uses one visual system, "campus register": chalkboard green fo
 - Colours, type, spacing and radii live in [client/css/site/tokens.css](client/css/site/tokens.css). Change them there rather than in individual pages.
 - Fonts (Google Fonts): Bricolage Grotesque for headings, Instrument Sans for text, Spline Sans Mono for figures and Caveat for handwritten notes.
 - Public pages are styled by `site.css`, signed-in pages by `app.css`.
+- The hand-made layer is `studio.css` (every page) and `studio-home.css` (landing and creator), loaded after those. It holds the per-page headings, chalkboards, paper objects and empty states; the drawings and the bell mascot are in `client/js/studio.js`. A new signed-in page needs `data-page` and `data-surface` on its `<body>`.
 - When you change cached files, bump `CACHE_VERSION` in `client/service-worker.js`.
 
 The native Android app has its own interface and does not use this system.
